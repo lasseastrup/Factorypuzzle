@@ -64,6 +64,9 @@ vec3 heatGlow(float h){ return vec3(1., .16, .015) * h * h * 2.2 + vec3(1., .5, 
 
 /* Turns the numbers kit.ts wrote on each vertex into a finish. */
 const GLSL_SURFACE = /* glsl */`
+#ifndef SNOWK
+#define SNOWK 1.
+#endif
 void finish(inout vec3 base, inout float metal, inout float rough, inout vec3 emit, vec4 S, vec3 op, vec3 on, vec3 wp, vec3 wn){
   float pat = floor(S.w + .02), edge = step(.2, fract(S.w + .02));
   vec3 an = abs(on);
@@ -101,7 +104,7 @@ void finish(inout vec3 base, inout float metal, inout float rough, inout vec3 em
   /* weather */
   float up = smoothstep(.35, .85, wn.y + (n.r - .5) * .7);
   if (pat < 5.5 || pat > 6.5) {
-    float snow = up * uWeather.y * smoothstep(.0, .3, f.r); base = mix(base, vec3(.86, .9, .97), snow); metal *= 1. - snow; rough = mix(rough, .86, snow);
+    float snow = up * uWeather.y * smoothstep(.0, .3, f.r) * SNOWK; base = mix(base, vec3(.86, .9, .97), snow); metal *= 1. - snow; rough = mix(rough, .86, snow);
     base = mix(base, base * vec3(1.05, .98, .8) + vec3(.09, .075, .03), up * uWeather.z * .8); rough = mix(rough, .85, up * uWeather.z * .5);
     float wet = uWeather.x * smoothstep(.2, .8, n.r + wn.y * .4); base *= 1. - wet * .22 * (1. - metal); rough = mix(rough, rough * .45, wet);
   }
@@ -150,6 +153,7 @@ vec4 worldPosition = wpos;
 #endif`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
+${o.batch ? '#define SNOWK .3' : ''}
 ${GLSL_COMMON}
 varying vec3 vWorld, vObj, vObjN, vWN;
 ${o.surf ? 'varying vec4 vSurf;' : ''}

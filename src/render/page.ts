@@ -9,10 +9,10 @@ import { U, dress } from './shade.ts';
 
 export interface PageStyle { paper: number; paper2: number; ink: number; gold: number; rough: number; metal: number; inkGlow: number; goldGlow: number; edge: number; side: number; plank?: boolean; mirror?: number }
 export const STYLES: Record<string, PageStyle> = {
-  meadow: { paper: 0xf6ecd6, paper2: 0xe6d6b4, ink: 0x4c3322, gold: 0xc78a2e, rough: 0.62, metal: 0, inkGlow: 0, goldGlow: 0, edge: 0xb9822f, side: 0x8f7a5c },
-  highlands: { paper: 0x45535a, paper2: 0x36434a, ink: 0xe2e6dc, gold: 0xd98a5a, rough: 0.5, metal: 0, inkGlow: 0.03, goldGlow: 0, edge: 0xb06a42, side: 0x2c363b },
+  meadow: { paper: 0xeee2c8, paper2: 0xdecca6, ink: 0x4c3322, gold: 0xc78a2e, rough: 0.62, metal: 0, inkGlow: 0, goldGlow: 0, edge: 0xb9822f, side: 0x8f7a5c },
+  highlands: { paper: 0x4d6470, paper2: 0x3c505b, ink: 0xe2e6dc, gold: 0xd98a5a, rough: 0.5, metal: 0, inkGlow: 0.03, goldGlow: 0, edge: 0xb06a42, side: 0x2c363b },
   sea: { paper: 0xe4e8e2, paper2: 0xc3cfcd, ink: 0x1c3f63, gold: 0xcf9740, rough: 0.5, metal: 0, inkGlow: 0, goldGlow: 0, edge: 0xd9a044, side: 0x8a7a66, plank: true },
-  snow: { paper: 0x123b70, paper2: 0x0b2850, ink: 0xc4e6ff, gold: 0xffcf7a, rough: 0.42, metal: 0, inkGlow: 0.62, goldGlow: 0.5, edge: 0x9fb4c8, side: 0x1a2c48 },
+  snow: { paper: 0x25506f, paper2: 0x1a3d5a, ink: 0xd4eeff, gold: 0xffcf7a, rough: 0.42, metal: 0, inkGlow: 0.62, goldGlow: 0.5, edge: 0x9fb4c8, side: 0x1a2c48 },
   void: { paper: 0x07070c, paper2: 0x0a0a14, ink: 0xffcf80, gold: 0xffcf80, rough: 0.12, metal: 0.2, inkGlow: 0.42, goldGlow: 1.9, edge: 0xf2bd55, side: 0x0b0a12 },
   box: { paper: 0xe6d6b4, paper2: 0xcfb98d, ink: 0x5a3b22, gold: 0xc78a2e, rough: 0.55, metal: 0, inkGlow: 0, goldGlow: 0, edge: 0xd9a044, side: 0x7a4726 },
 };
@@ -103,7 +103,7 @@ export function pageMaterial(st: PageStyle, mask: THREE.Texture | null, W: numbe
       glowOut += uInk * ink * uPg.z * uWake + uGold * au * uPg.w * uWake;
       for (int i = 0; i < 4; i++) { vec4 R = uRing[i]; if (R.z >= 0.) { float d = distance(pq, R.xy), w = .16 + R.z * .05; glowOut += uGold * R.w * exp(-pow((d - R.z) / w, 2.)) * 1.2; } }
       rg = mix(rg, rg * .4, uWeather.x * smoothstep(.35, .75, pn.r)); diffuseColor.rgb *= 1. - .2 * uWeather.x;
-      { float sn = uWeather.y * smoothstep(.62, .82, pn.r + .35 * (1. - worn)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86, .9, .97), sn * .8); rg = mix(rg, .85, sn); }`,
+      { float rim = 1. - smoothstep(-.1, .9, min(eg.x, eg.y) + (pn.r - .5) * 2.6 + (pf.r - .5) * .6); float sn = uWeather.y * smoothstep(.35, .7, rim); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.8, .86, .95), sn * .75); rg = mix(rg, .85, sn); }`,
   });
   (m as any).page = uniforms;
   return m;

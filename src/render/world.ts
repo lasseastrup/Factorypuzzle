@@ -91,7 +91,7 @@ export class World {
           /* what can be seen of it from far off */ vec3 rd = -v; float b = dot(o, rd) , t = -2. * b; vec3 hit = o + rd * max(t, 0.); float gy = o.y / max(1e-3, -rd.y); vec3 g = o + rd * gy; c = (rd.y < 0. && length(g.xz) < ${GLASS_R.toFixed(1)}) ? uB * (.8 + .5 * texture2D(uNoise, g.xz * .2).r) : mix(uC, uA, smoothstep(0., .55, hit.y / ${GLASS_R.toFixed(1)}));
           if (uOn > .5) c = texture2D(tIn, gl_FragCoord.xy / uRes).rgb;
           c = mix(c, vec3(.006, .006, .012) + vec3(1., .75, .4) * .02 * texture2D(uNoise, o.xy * .2 + uTime * .01).r, uDark);
-          vec3 r = reflect(-v, N); float sp = pow(max(dot(r, uSunDir), 0.), 900.) * 30. + pow(max(dot(r, uSunDir), 0.), 60.) * .5; vec3 sk = uFogCol * smoothstep(-.1, .8, r.y); float band = smoothstep(.02, .0, abs(fract(atan(o.z, o.x) * 1.2732395) - .5) - .16) * smoothstep(.55, .9, N.y) * .0;
+          vec3 r = reflect(-v, N); float sd = max(dot(r, uSunDir), 0.), sp = pow(sd, 1400.) * 14. + pow(sd, 260.) * 1.2 + pow(sd, 40.) * .35; vec3 sk = uFogCol * smoothstep(-.1, .8, r.y); float band = smoothstep(.02, .0, abs(fract(atan(o.z, o.x) * 1.2732395) - .5) - .16) * smoothstep(.55, .9, N.y) * .0;
           c = c * (1. - f * .5) + (sk * (.04 + f * .75) + uSunCol * sp * .16 + band) * uFr; gl_FragColor = vec4(c, 1.); }` });
     const g = new THREE.SphereGeometry(GLASS_R, 72, 28, 0, Math.PI * 2, 0, Math.PI / 2); this.glass = new THREE.Mesh(g, m); this.glass.position.set(d.x, y, d.z); this.scene.add(this.glass);
     const bk = new Kit(); bk.mat(MAT.brass).at(0, GLASS_R, 0, (q) => q.turn([[0, -0.06], [0.42, -0.05], [0.34, 0.06], [0.12, 0.14], [0.09, 0.3], [0.17, 0.42], [0, 0.58]], 28, 0.02)); const top = this.add(bk.geo()); top.position.copy(this.glass.position);

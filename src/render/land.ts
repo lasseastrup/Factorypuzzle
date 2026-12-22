@@ -216,7 +216,7 @@ export function water(lu: LandU, s: WaterStyle, geo?: THREE.BufferGeometry): THR
       float T = uTime * uWv.w; vec2 q = vWorld.xz * uWv.z; float n1 = texture2D(uNoise, q * .05 + T * vec2(.008, .005)).r, n2 = texture2D(uNoise, q * .13 - T * vec2(.011, .013)).r, n3 = texture2D(uNoise, q * .31 + T * vec2(.02, -.016)).b;
       float k = 1. - exp(-max(dp, 0.) * uWv.x); diffuseColor.rgb = mix(uShal, uDeep, k); diffuseColor.a = clamp(k * 1.25 + .28, 0., .97);
       float sh = dp + (n1 - .5) * .5, lap = sin((dp * 7. - T * 1.1) + n1 * 7.) * .5 + .5, fo = smoothstep(.42, .0, sh) * (.35 + .65 * lap) * smoothstep(.36, .62, n2 + .1);
-      fo = max(fo, smoothstep(.9, .05, pg + (n1 - .5) * .8) * (.4 + .6 * lap) * smoothstep(.36, .6, n2 + .08)); fo = max(fo, smoothstep(.55, 1.05, vH / max(.02, uWv.y)) * smoothstep(.5, .66, n2) * .8);
+      fo = max(fo, smoothstep(.9, .05, pg + (n1 - .5) * .8) * (.4 + .6 * lap) * smoothstep(.36, .6, n2 + .08)); { float cr = texture2D(uNoise, vWorld.xz * vec2(.055, .21) + T * vec2(.01, .02)).r, cs = texture2D(uNoise, vWorld.xz * vec2(.31, .74) - T * vec2(.03, .01)).b; fo = max(fo, smoothstep(.62, 1.15, vH / max(.02, uWv.y)) * smoothstep(.56, .7, cr) * smoothstep(.45, .75, cs) * .75); }
       diffuseColor.rgb = mix(diffuseColor.rgb, uFoam, fo); diffuseColor.a = max(diffuseColor.a, fo); rg = mix(.07, .8, fo);
       { float ca = pow(1. - abs(texture2D(uNoise, q * .11 + T * .013).r - texture2D(uNoise, q * .1 - T * .016 + .4).r) * 2.6, 7.); diffuseColor.rgb += uShal * max(0., ca) * .5 * (1. - k) ; }`,
     normal: `{ float e = .22, T2 = uTime * uWv.w; vec2 q2 = vWorld.xz * uWv.z; 
