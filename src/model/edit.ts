@@ -432,6 +432,11 @@ function seat(p: Plot, e: Ent, x: number, z: number): string | null {
 
 export function place(p0: Plot, q: PlaceArgs, rules?: Rules): Attempt {
   const a = start(p0), p = a.plot, def = MACHINES[q.type];
+  /* a page dropped into a gap that already has one in it takes its place, belts and all */
+  if (q.type === 'box' && (q.self || q.def?.golden) && p.slot && Math.hypot(p.slot.x - q.x, p.slot.z - q.z) <= 7) {
+    const had = p.ents.find((e) => e.type === 'box' && (e.self || e.def?.golden));
+    if (had) { if (!!had.self === !!q.self && had.name === q.name) return fail(a, 'It is already there.'); had.def = q.def || null; had.self = q.self || undefined; had.name = q.name; delete (had as any).rt; delete had.portItems; a.ent = had; return a; }
+  }
   const e: Ent = { id: q.id || nid(p, 'm'), type: q.type, x: q.x, z: q.z, rot: q.rot || 0, recipe: q.recipe ?? (def.recipes.length === 1 ? def.recipes[0].id : null), def: q.def || null };
   if (q.design) e.design = q.design;
   if (q.self) e.self = true;

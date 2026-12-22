@@ -1,0 +1,380 @@
+/* The game: what is where, what happens each frame, and what happens when something is asked for.
+   Scenes are in director.ts, hands in hands.ts, words in story.ts. */
+
+import * as THREE from 'three';
+import { LEVELS, WORLDS, levelById, type Level } from '../data/levels.ts';
+import { ITEMS, MACHINES, marksPerTurn, type ItemId } from '../sim/defs.ts';
+import { openLevel, par, solved, type Score } from '../model/level.ts';
+import { pack, unpack } from '../model/pack.ts';
+import type { Attempt, Handle } from '../model/edit.ts';
+import { connect, place } from '../model/edit.ts';
+import { pointAt, type Pt } from '../model/path.ts';
+import { baseSize, entById, footprint, linkById, type Ent, type Link, type Plot } from '../model/types.ts';
+import { rtOfEnt, rtOfLink } from '../sim/transport.ts';
+import type { Engine } from '../render/engine.ts';
+import { beltShow } from '../render/belts.ts';
+import { GOLDEN, TRAY, type DrawArgs, type Ghost, type PlotView } from '../render/factory.ts';
+import type { Icons } from '../render/icons.ts';
+import { DOME, clamp, smooth } from '../render/land.ts';
+import { MARGIN, type PagePrint } from '../render/page.ts';
+import { Stage, type Shot } from '../render/stage.ts';
+import { PAGE_Y, World, childOf, parentOf, type Slot } from '../render/world.ts';
+import { ORDER } from '../render/worlds.ts';
+import type { Sound } from '../audio/sound.ts';
+import type { UI, TagInfo } from '../ui/ui.ts';
+import { fmt } from '../ui/ui.ts';
+import { Desk, type TrayCard } from './desk.ts';
+import { Director } from './director.ts';
+import { Hands } from './hands.ts';
+import type { Done, Store } from './save.ts';
+import { Story } from './story.ts';
+import { HINTS } from '../data/hints.ts';
+
+export const START = [0, 6, 12, 18, 22, 23];
+export const NUMERAL = ['I', 'II', 'III', 'IV', 'V'], ORDINAL = ['First', 'Second', 'Third', 'Fourth', 'Fifth'];
+const PITCH = 0.98, WIDE = 0.74, TAU = Math.PI * 2;
+/** a page that is not one of the twenty-three */
+export interface Extra { level: Level; kind: 'atelier' | 'daily' | 'visit'; day?: string }
+
+export class Game {
+  engine: Engine; stage: Stage; ui: UI; icons: Icons; store: Store; sound: Sound; story: Story; director: Director; hands: Hands; canvas: HTMLCanvasElement;
+  /** seconds since the machines were started. Every page in every world keeps the same time. */
+  clock = 0; speed = 1; speedTo = 1;
+  desk: Desk | null = null; slot = -1; home: Shot | null = null; extra: Extra | null = null;
+  /** a scene is playing and the camera is spoken for */
+  cine = false;
+  select: string | null = null; hover: string | null = null; armed: TrayCard | null = null; rot = 0; tier = 1;
+  ghosts: Ghost[] = []; skip: string | null = null; hint = new Map<string, number>(); rates = false; photo = false;
+  closing = 0; glory = 0; shutAt = -1; health = 0; worldId = 'meadow'; portrait = false; private look = { yaw: 0, pitch: 0 }; private uiT = 0; private seen = false; frameNo = 0; private labelled: number[] = []; private strain = 0;
+
+  constructor(o: { engine: Engine; ui: UI; icons: Icons; store: Store; sound: Sound; canvas: HTMLCanvasElement }) {
+    Object.assign(this, o); this.engine = o.engine; this.ui = o.ui; this.icons = o.icons; this.store = o.store; this.sound = o.sound; this.canvas = o.canvas;
+    this.stage = new Stage(this.engine, (id) => this.build(id)); this.story = new Story(this); this.director = new Director(this); this.hands = new Hands(this);
+    this.stage.drawSlot = (w, i, s, ppu) => this.drawSlot(w, i, s, ppu);
+    this.stage.mayLeave = (id) => this.mayLeave(id); this.stage.mayEnter = (id) => this.mayEnter(id);
+    this.stage.onCross = (from, to) => this.crossed(from, to);
+    this.ui.on = (k, v, e) => this.ask(k, v, e); this.rates = this.store.data.settings.rates; this.ui.btns({ rates: this.rates });
+  }
+
+  /* ------------------------------------------------------------------------ how far along */
+
+  get S() { return this.store.data; }
+  done(id: string): Done | null { return this.S.done[id] || null; }
+  /** the first page that is not finished, or null */
+  current(): Level | null { return LEVELS.find((l) => !this.S.done[l.id]) || null; }
+  open(l: Level) { return this.S.settings.all || !!this.S.done[l.id] || this.current()?.id === l.id; }
+  worldIndex(id = this.worldId) { return ORDER.indexOf(id); }
+  levelsOf(id: string) { const k = this.worldIndex(id); return LEVELS.slice(START[k], START[k + 1]); }
+  finishedWorld(id: string) { return this.levelsOf(id).every((l) => this.S.done[l.id]); }
+  get ended() { return !!this.S.flags.ended; }
+  mayLeave(id: string) { if (this.photo) return false; if (id === 'void') return this.ended && !this.director.busy; return this.finishedWorld(id) || this.S.settings.all; }
+  mayEnter(id: string) { if (this.photo) return false; if (id === 'void') return this.ended || (this.S.settings.all && this.worldId === 'meadow'); return true; }
+
+  /* ------------------------------------------------------------------------ worlds and pages */
+
+  get world(): World { return this.stage.main; }
+  get view(): PlotView | null { return this.slot < 0 ? null : this.world.slots[this.slot]?.view || null; }
+  get level(): Level | null { return this.desk?.level || null; }
+  levelAt(world: string, slot: number): Level | null { return this.levelsOf(world)[slot] || null; }
+
+  private build(id: string): World {
+    const L = this.levelsOf(id), sizes = L.map((l) => ({ w: l.w, h: l.h })); if (id === 'void') sizes.push({ w: ATELIER.w, h: ATELIER.h });
+    const w = new World(this.engine, id, sizes); w.clock = this.clock;
+    L.forEach((l, i) => { if (this.open(l)) this.lay(w, i, l, true); }); if (id === 'void' && (this.ended || this.S.settings.all)) this.lay(w, 1, ATELIER, true);
+    if (this.finishedWorld(id)) w.lifeAll = 1; if (w.glassU && id === 'meadow') w.glassU.uDark.value = this.ended ? 0 : 1; return w;
+  }
+  printOf(l: Level): PagePrint {
+    const n = LEVELS.indexOf(l), k = l.world; if (n < 0) return { title: l.title, folio: '', movement: '', law: l.law || 'No box may contain itself.', golden: l.golden };
+    return { title: l.title, folio: String(n + 1), movement: `${ORDINAL[k]} movement`, law: 'No box may contain itself.', golden: l.golden, slot: !!l.golden && l.tray.some((c) => c.fold || c.self) };
+  }
+  plotOf(l: Level): Plot { const s = this.S.plots[l.id]; return (s && Desk.load(l, s)) || openLevel(l); }
+  /** put a page on the ground, or have it rise out of it */
+  lay(w: World, i: number, l: Level, raised: boolean) { const p = this.desk && this.desk.level === l && w === this.stage.main && this.slot === i ? this.desk.root : this.plotOf(l); w.open(i, p, this.printOf(l), raised); if (this.S.done[l.id] || l === ATELIER) w.wake(i, true); }
+
+  /** take a page in hand */
+  take(i: number, fly = true, ease = 0.55) {
+    const l = i === 6 && this.extra ? this.extra.level : this.worldId === 'void' && i === 1 ? ATELIER : this.levelAt(this.worldId, i); if (!l) return; const w = this.world; if (!w.slots[i].view) this.lay(w, i, l, true);
+    if (this.desk && this.slot === i && this.desk.level === l) { if (fly) this.frame(ease); this.dress(); return; }
+    this.drop(); this.slot = i; const root = w.slots[i].plot!;
+    const d = new Desk(l, root, (id) => { const o = this.S.won[id]; return o ? Desk.load(levelById(id), o) : null; });
+    d.onChange = (why) => this.changed(why); this.desk = d; w.edit(i, d.root); this.tier = l.tiers[0]; this.rot = 0; this.seen = false; this.shutAt = -1; this.ui.forgetCards(); this.S.last = l.id; this.store.touch();
+    for (const q of this.S.designs[l.id] ? Object.entries(this.S.designs[l.id]) : []) { const p = unpack(q[1]); if (p && !d.designs[q[0]]) d.designs[q[0]] = p; }
+    if (fly) this.frame(ease); this.dress();
+  }
+  /** let go of whatever is in hand */
+  drop() { this.unarm(); this.pick(null); this.hover = null; this.ghosts = []; this.skip = null; this.desk = null; this.slot = -1; this.home = null; this.hands.cancel(); this.ui.won(null); this.ui.point(null); this.ui.hand(null); this.wind(false); }
+
+  /** the words and dials for the page in hand */
+  dress() {
+    const d = this.desk, page = !!d && !this.cine && !this.photo;
+    if (d) {
+      const l = d.level, n = LEVELS.indexOf(l), inBox = d.path.length, b = inBox ? d.boxAt(d.path) : null;
+      this.ui.page(inBox ? `Inside, on page ${n + 1}` : n >= 0 ? `Page ${n + 1}` : this.extra?.kind === 'daily' ? this.extra.day! : 'No page', inBox ? (b?.self ? l.title : b?.name || 'Box') : l.title, inBox ? (d.sealed ? 'Folded pages are only for looking at.' : 'Every copy changes together.') : l.law || '');
+      this.ui.setDials(d.root.ents.filter((e) => e.type === 'bell').map((e) => ({ item: e.item!, want: e.rate!, free: !!e.free }))); this.cards(true); this.buttons();
+    }
+    this.ui.hud({ page, tray: page && !d!.sealed && !this.ui.wonOpen, labels: !d && !this.cine && !this.photo && !this.ui.titleOpen, menu: !this.cine && !this.photo && !this.ui.titleOpen });
+    if (!d && !this.cine && !this.ui.titleOpen) this.label(); else if (d || this.ui.titleOpen) this.ui.setPlacard(null);
+  }
+  cards(force = false) { const d = this.desk; if (d) this.ui.cards(d.sealed ? [] : d.cards().filter((c) => !(c.type === 'box' && !c.design && !c.fold && !c.self && d.path.length >= 3)), d.sealed ? [] : d.level.tiers, this.tier, force); }
+  buttons() { const d = this.desk; if (d) this.ui.btns({ undo: d.canUndo, redo: d.canRedo, hint: (this.hint.get(d.level.id) || 0) > 0, rates: this.rates, wind: this.speedTo > 1 }); }
+
+  /** names over the pages, seen from above */
+  label() {
+    const id = this.worldId, k = this.worldIndex(), L = this.levelsOf(id), cur = this.current(), w = this.world; this.labelled = [];
+    const list = L.flatMap((l, i) => { if (!w.slots[i].view) return []; this.labelled.push(i); const d = this.S.done[l.id]; return [{ i, title: l.title, folio: String(START[k] + i + 1), jewels: d ? d.jewels : null, next: cur === l }]; });
+    if (id === 'void' && w.slots[1]?.view) { this.labelled.push(1); list.push({ i: 1, title: ATELIER.title, folio: '', jewels: null, next: false }); }
+    if (w.slots[6]?.view && this.extra) { this.labelled.push(6); list.push({ i: 6, title: this.extra.level.title, folio: this.extra.day || '', jewels: null, next: false }); }
+    this.ui.labels(list); this.ui.setPlacard(`${ORDINAL[k]} movement`, WORLDS[k].movement, WORLDS[k].name);
+  }
+
+  /* ------------------------------------------------------------------------ where to stand */
+
+  /** The closest the camera can be with the whole of a plot in the clear part of the window. */
+  fit(M: THREE.Matrix4, w: number, h: number, o: { pitch?: number; yaw?: number; ins?: { top: number; bottom: number; side: number }; pad?: number[]; tall?: number } = {}): Shot {
+    const s = new THREE.Vector3().setFromMatrixColumn(M, 0).length(), W = this.stage.cssW, H = this.stage.cssH, ins = o.ins || this.ui.insets(), base = Math.atan2(-M.elements[2], M.elements[0]), pad = o.pad || [0.7, 0.9, 0.7, 0.7], tall = o.tall ?? 1.5;
+    const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).applyMatrix4(M), pts = [V(-pad[3], 0, -pad[0]), V(w + pad[1], 0, -pad[0]), V(w + pad[1], 0, h + pad[2]), V(-pad[3], 0, h + pad[2]), V(0, tall, 0), V(w, tall, 0), V(0, tall, h), V(w, tall, h)];
+    const x0 = -1 + (2 * ins.side) / W, x1 = -x0, y1 = 1 - (2 * ins.top) / H, y0 = -1 + (2 * ins.bottom) / H, cam = new THREE.PerspectiveCamera(24, W / H, 1, 1e5), c = V(w / 2, 0, h / 2);
+    const tryYaw = (yaw: number) => {
+      const at: Shot = { x: c.x, y: c.y, z: c.z, dist: 1, pitch: o.pitch ?? PITCH, yaw: base + yaw, fov: 24, roll: 0, aperture: 0.5 }; let lo = 2 * s, hi = 500 * s;
+      const settle = (d: number) => { at.dist = d; at.x = c.x; at.y = c.y; at.z = c.z; let ok = false; for (let i = 0; i < 5; i++) {
+        this.stage.pose(cam, at); let a = 1e9, b = -1e9, p = 1e9, q = -1e9; for (const v of pts) { const n = v.clone().project(cam); a = Math.min(a, n.x); b = Math.max(b, n.x); p = Math.min(p, n.y); q = Math.max(q, n.y); }
+        ok = b - a <= x1 - x0 && q - p <= y1 - y0; const g = (nx: number, ny: number) => { const r = new THREE.Raycaster(); r.setFromCamera(new THREE.Vector2(clamp(nx, -0.98, 0.98), clamp(ny, -0.98, 0.98)), cam); const t = (c.y - r.ray.origin.y) / r.ray.direction.y; return r.ray.at(Number.isFinite(t) && t > 0 ? t : d, new THREE.Vector3()); };
+        const e = g((a + b) / 2, (p + q) / 2).sub(g((x0 + x1) / 2, (y0 + y1) / 2)); at.x += e.x; at.z += e.z; } return ok; };
+      for (let i = 0; i < 20; i++) { const m = Math.sqrt(lo * hi); if (settle(m)) hi = m; else lo = m; } settle(hi); return { ...at };
+    };
+    if (o.yaw != null) return tryYaw(o.yaw); const a = tryYaw(0); if (W >= H) return a; const b = tryYaw(Math.PI / 2); this.portrait = b.dist < a.dist * 0.87; return this.portrait ? b : a;
+  }
+  /** the plot in hand, as it will be once it has finished rising */
+  frameMatrix(path = this.desk?.path || []): THREE.Matrix4 { const w = this.world, s = w.slots[this.slot], v = s.view!; if (!path.length) return new THREE.Matrix4().makeTranslation(s.x - s.w / 2, PAGE_Y, s.z - s.h / 2); return v.frameOf(path); }
+  frame(ease = 0.5) { const d = this.desk; if (!d || this.slot < 0) return; const p = d.plot, box = d.path.length > 0; this.look.yaw = this.look.pitch = 0; this.home = this.fit(this.frameMatrix(), p.w, p.h, { pad: box ? [0.4, 0.3, 0.3, 0.3] : [0.7, 0.6, 0.9, 0.6] }); this.stage.go({ ...this.home }, ease); }
+  /** above everything */
+  above(id = this.worldId, ease = 0.9, dist = 128) { const n = this.stage.cssW < this.stage.cssH; this.stage.go({ x: 0, y: 0, z: id === 'void' ? 0 : 2, dist: id === 'void' ? 62 : n ? dist * 1.35 : dist, pitch: WIDE, yaw: 0, roll: 0, fov: 24, aperture: 0.25 }, ease); }
+
+  /** back out by one: from inside a box to the page, from the page to the world, from the world to the one it stands in */
+  back() {
+    if (this.cine) return; const d = this.desk; if (this.ui.sheetOpen) { this.ui.closeSheet(); return; }
+    if (d && d.path.length) { this.unarm(); this.pick(null); d.leave(); this.sound.ui('leave'); return; }
+    if (d) { this.leavePage(); return; }
+    if (this.mayLeave(this.worldId)) void this.director.stepOut();
+  }
+  leavePage() { if (this.director.coaching) this.director.stopCoach(); this.story.stop(); this.drop(); this.above(); this.sound.ui('out'); this.dress(); }
+  enterBox(id: string) { const d = this.desk!; if (this.director.busy || !d.enter(id)) return false; this.unarm(); this.pick(null); this.sound.ui('enter'); return true; }
+
+  /** wheel and pinch: everything between the inside of a box and the next world out is one movement */
+  zoom(k: number, px: number, py: number) {
+    if (this.cine || this.ui.titleOpen) return; const T = this.stage.to, d = this.desk; this.stage.ease = 0.16;
+    if (d && this.home) {
+      const lo = this.home.dist * 0.2, hi = this.home.dist * 1.55, want = T.dist * k; if (k > 1 && want > hi) { this.back(); return; }
+      if (k < 1 && want < lo * 1.6 && !d.path.length === !d.path.length) { const h = this.hands.at(px, py), e = h.ent && d.ent(h.ent); if (e && e.type === 'box' && (e.def || e.self) && this.enterBox(e.id)) return; }
+      this.zoomAt(clamp(want, lo, hi), px, py, this.frameY()); this.hold(); return;
+    }
+    const w = this.world, D = w.def.dome, near = D ? Math.hypot(T.x - D.x, T.z - D.z) : 1e9, out = this.mayLeave(this.worldId); let want = T.dist * k; const inDome = D && this.mayEnter(D.world) && near < 12;
+    if (k > 1 && want > 176 && !out) want = 176; if (k < 1) want = Math.max(want, inDome ? 3 : 26);
+    this.zoomAt(want, px, py, inDome ? w.glass!.position.y + 1.2 : 0.5); if (k < 1 && inDome && T.dist < 40) { const q = smooth(40, 9, T.dist) * 0.5; T.x += (D!.x - T.x) * q; T.z += (D!.z - T.z) * q; T.y += (w.glass!.position.y + 1.4 - T.y) * q; } else if (T.dist > 40) T.y += (0 - T.y) * 0.2;
+    this.roam(); if (k < 1) this.settle(px, py);
+  }
+  private frameY() { const M = this.frameMatrix(); return M.elements[13] + 0.2 * new THREE.Vector3().setFromMatrixColumn(M, 0).length(); }
+  private zoomAt(want: number, px: number, py: number, y: number) { const T = this.stage.to, g = this.stage.ground(px, py, y, T), f = want / T.dist; if (g) { T.x = g.x + (T.x - g.x) * f; T.z = g.z + (T.z - g.z) * f; } T.dist = want; }
+  /** close enough over a page to be working on it? */
+  private settle(px: number, py: number) {
+    const T = this.stage.to, g = this.stage.ground(px, py, 0.5, T); if (!g) return; const w = this.world;
+    w.slots.forEach((s, i) => { if (!s.view || s.goal < 1 || this.desk) return; if (Math.abs(g.x - s.x) < s.w / 2 + 2 && Math.abs(g.z - s.z) < s.h / 2 + 2 && T.dist < (this.fit(new THREE.Matrix4().makeTranslation(s.x - s.w / 2, PAGE_Y, s.z - s.h / 2), s.w, s.h).dist) * 1.35) this.go(i, 0.4); });
+  }
+  /** visit a page, from wherever */
+  go(i: number, ease = 0.6) { if (this.cine) return; this.sound.ui('in'); const l = this.levelAt(this.worldId, i); this.take(i, true, ease); if (l && !this.S.done[l.id]) this.director.greet(l); else if (this.worldId === 'void' && i === 1) this.director.greetAtelier(); }
+  /** drag the ground */
+  pan(x0: number, y0: number, x1: number, y1: number) {
+    if (this.cine) return; const T = this.stage.to, y = this.desk ? this.frameY() : 0.5, a = this.stage.ground(x0, y0, y, T), b = this.stage.ground(x1, y1, y, T); if (!a || !b) return; this.stage.ease = 0.07; T.x += clamp(a.x - b.x, -T.dist, T.dist); T.z += clamp(a.z - b.z, -T.dist, T.dist); if (this.desk) this.hold(); else this.roam();
+  }
+  /** lean and turn a little; it springs back when you leave */
+  orbit(dx: number, dy: number) { if (this.cine) return; const T = this.stage.to; this.stage.ease = 0.1; this.look.yaw = clamp(this.look.yaw - dx * 0.005, -0.9, 0.9); T.yaw = (this.home && this.desk ? this.home.yaw : 0) + this.look.yaw; T.pitch = clamp(T.pitch + dy * 0.004, 0.36, 1.45); }
+  private hold() { const T = this.stage.to, d = this.desk!, M = this.frameMatrix(), k = new THREE.Vector3().setFromMatrixColumn(M, 0).length(), p = d.plot, c = new THREE.Vector3(p.w / 2, 0, p.h / 2).applyMatrix4(M), R = Math.max(p.w, p.h) * 0.62 * k; T.x = clamp(T.x, c.x - R, c.x + R); T.z = clamp(T.z, c.z - R, c.z + R); }
+  private roam() { const T = this.stage.to, R = this.mayLeave(this.worldId) ? 90 : 78, r = Math.hypot(T.x, T.z); if (r > R) { T.x *= R / r; T.z *= R / r; } if (T.dist > 120) { const q = smooth(120, 170, T.dist) * 0.25; T.x *= 1 - q; T.z *= 1 - q; } T.pitch += (WIDE - T.pitch) * 0.2; }
+
+  private crossed(from: string, to: string) {
+    this.worldId = to; this.ui.world(to); this.stage.main.apply(); this.sound.scene('cross', ORDER.indexOf(to)); if (this.director.crossed(from, to)) return;
+    this.story.bark('bark.cross', true); this.dress(); if (this.stage.to.dist < 30 && this.stage.to.dist > 4) { /* carry on outward: come to rest where the glass can be seen for what it is */ if (parentOf(from) === to) this.stage.go({ dist: Math.max(this.stage.to.dist, 30) }, 0.7); }
+    setTimeout(() => this.stage.prune(), 3000); this.warmSoon();
+  }
+  /** what will be wanted next, made ready while nothing much is happening */
+  warmSoon() { const id = this.worldId, k = childOf(id); if (k && k !== 'void' && !this.stage.worlds.has(k)) this.stage.get(k); }
+
+  /* ------------------------------------------------------------------------ things asked for */
+
+  ask(k: string, v?: any, e?: Event) {
+    const d = this.desk; if (k !== 'wind' && k !== 'skip') this.sound.unlock();
+    switch (k) {
+      case 'home': this.back(); break;
+      case 'undo': if (d && !this.hands.busy) { this.sound.ui(d.undo() ? 'undo' : 'no'); this.pick(null); } break;
+      case 'redo': if (d && !this.hands.busy) { this.sound.ui(d.redo() ? 'redo' : 'no'); this.pick(null); } break;
+      case 'wind': this.wind(this.speedTo === 1); break;
+      case 'rates': this.rates = !this.rates; this.S.settings.rates = this.rates; this.store.touch(); this.sound.ui('tick'); this.buttons(); break;
+      case 'hint': this.nextHint(); break;
+      case 'menu': this.sound.ui('open'); this.director.menu(); break;
+      case 'card': this.hands.lift(v, e as PointerEvent); break;
+      case 'cardkey': this.arm(this.armed?.key === v.key ? null : v); break;
+      case 'tier': this.tier = v; this.sound.ui('tick', v); this.cards(true); break;
+      case 'retier': if (d && this.select) { const a = d.tier(this.select, v); this.sound.ui(a.ok ? 'tick' : 'no', v); this.tier = v; this.cards(true); } break;
+      case 'recipe': if (d && this.select) { this.sound.ui('tick'); d.recipe(this.select, v); } break;
+      case 'act': this.act(v); break;
+      case 'fan': this.hands.fanned(v); break;
+      case 'go': this.go(v); break;
+      case 'skip': if (!this.director.skip()) this.story.hurry(); break;
+      default: this.director.ask(k, v);
+    }
+  }
+  act(k: string) {
+    const d = this.desk, id = this.select; if (!d || !id) return; const e = d.ent(id);
+    if (k === 'bin') { const a = d.remove(id); this.pick(null); if (a.ok) this.sound.ui('remove'); else this.no(a.why); }
+    else if (k === 'turn') { const a = d.turn(id); if (a && !a.ok) this.no(a.why || 'There is not enough room to turn it.'); else this.sound.ui('turn'); }
+    else if (k === 'copy' && e) { const c = d.cards().find((q) => (e.type === 'box' ? q.design === e.design : q.type === e.type && (!q.recipe || q.recipe === e.recipe))); if (c && c.left !== 0) { this.pick(null); this.arm(c); this.rot = e.rot; } else this.no(c?.left === 0 ? 'There are no more of those.' : ''); }
+    else if (k === 'open' && e) this.enterBox(e.id);
+    else if (k === 'split' && e) { const a = d.separate(id); if (a.ok) { this.sound.ui('turn'); this.ui.toast('This one goes its own way now.'); this.cards(true); } else this.no(a.why); }
+    else if (k === 'pen' && e) this.director.nameBox(e);
+  }
+  no(why?: string) { this.sound.ui('no'); if (why) this.ui.toast(why, true); }
+  arm(c: TrayCard | null) { if (c && c.left === 0) { this.no(c.fold || c.self ? 'It is already on the page.' : 'There are no more of those.'); return; } this.armed = c; this.ghosts = []; this.skip = null; this.desk?.forget(); if (c) { this.pick(null); this.sound.ui('lift'); } this.ui.arm(c ? c.key : null); }
+  unarm() { if (this.armed) this.arm(null); }
+  pick(id: string | null) { if (this.select === id) return; this.select = id; if (id) this.sound.ui('pick'); else this.ui.tag(null); }
+  wind(on: boolean) { this.speedTo = on ? 6 : 1; this.sound.scene('wind', on ? 1 : 0); this.buttons(); }
+
+  /** put something down, and if it was asked for by a belt, join it up in the same breath */
+  putDown(a: Attempt | null, why = 'place'): boolean { const d = this.desk!; if (!a || !a.ok) return false; const e = a.ent, ok = d.commit(a, why); if (ok && e) { d.learn(e); this.cards(true); this.sound.ui(e.type === 'box' ? 'box' : 'place', this.panOf(e)); this.thud(e); } return ok; }
+  private thud(e: Ent) { const v = this.view; if (!v) return; const M = v.frameOf(this.desk!.path), k = new THREE.Vector3().setFromMatrixColumn(M, 0).length(), f = footprint(e); for (let i = 0; i < 16; i++) { const a = (i / 16) * TAU, p = new THREE.Vector3(e.x + (Math.cos(a) * f.w) / 2, 0.05, e.z + (Math.sin(a) * f.h) / 2).applyMatrix4(M); this.world.fx.add(1, p.x, p.y, p.z, Math.cos(a) * 1.1 * k, 0.35 * k, Math.sin(a) * 1.1 * k, 0.2 * k, 0.8, 0.62, 0.57, 0.5, 0.34, { grow: 2, drag: 2.4 }); } if (this.stage.shake < 0.25 && !this.S.settings.calm) this.stage.shake = 0.25; }
+  panOf(e: { x: number; z: number }) { const v = this.view; if (!v) return 0; const p = v.toWorld(e.x, 0, e.z).project(this.stage.cam); return clamp(p.x, -1, 1); }
+  /** a machine chosen for the loose end of a belt */
+  answer(from: Handle, c: TrayCard, x: number, z: number, stroke: number[]): boolean {
+    const d = this.desk!; let last = ''; const f = d.fits(c.type, this.rot), s = stroke.slice(), n = s.length, dx = n >= 4 ? s[n - 2] - s[Math.max(0, n - 8)] : 1, dz = n >= 4 ? s[n - 1] - s[Math.max(1, n - 7)] : 0, l = Math.hypot(dx, dz) || 1;
+    for (const [ox, oz] of [[(dx / l) * (f.w + 0.3), (dz / l) * (f.h + 0.3)], [0, 0], [f.w, 0], [0, f.h], [0, -f.h], [f.w * 2, 0], [-f.w, 0]]) {
+      const a = d.do((p) => { const q = place(p, d.args(c, x + ox, z + oz, this.rot), d.rules); if (!q.ok || !q.ent) return q; const b = connect(q.plot, from, { k: 'ent', id: q.ent.id }, { tier: this.tier, stroke: s, rules: d.rules }); if (!b.ok) return b; b.carry.unshift(...q.carry); b.ent = q.ent; return b; }, 'answer');
+      if (a.ok) { if (a.ent) { d.learn(d.ent(a.ent.id)); this.thud(a.ent); } this.cards(true); this.sound.ui('place'); return true; } last ||= a.why || '';
+    }
+    this.no(last); return false;
+  }
+
+  /** the plot is not what it was */
+  private changed(why: string) {
+    const d = this.desk!; const w = this.world; w.edit(this.slot, d.root); this.ghosts = []; this.skip = null;
+    if (this.select && !d.ent(this.select) && !d.link(this.select)) this.pick(null); this.hover = null;
+    if (why === 'enter' || why === 'leave') { this.frame(0.5); this.dress(); }
+    if (d.path.length === 0 && this.stage.to.dist < 6) this.frame(0.5);
+    this.S.plots[d.level.id] = d.save(); if (Object.keys(d.designs).length) { const o: any = {}; for (const k in d.designs) o[k] = pack(d.designs[k]); this.S.designs[d.level.id] = o; } this.store.touch(); this.cards(); this.buttons();
+    if (why !== 'enter' && why !== 'leave') { this.shutAt = -1; this.seen = false; if (this.ui.wonOpen) { this.ui.won(null); this.dress(); } }
+    if (why === 'undo' && d.undos === 12) this.story.bark('bark.undo'); this.director.edited(why);
+  }
+
+  /* ------------------------------------------------------------------------ help */
+
+  nextHint() {
+    const d = this.desk; if (!d) return; const id = d.level.id, h = HINTS[id]; if (!h) { this.ui.toast('This page has no answer. That is the point of it.'); return; }
+    const n = Math.min(3, (this.hint.get(id) || 0) + 1); this.hint.set(id, n); this.sound.ui('hint'); this.buttons();
+    if (n === 1) this.ui.toast(h, false, 6500); else if (n === 2) this.ui.toast('Where the machines go.'); else this.ui.toast('And how they join up.');
+  }
+  /** what is still to be done, from the reference solution, drawn in blue */
+  private blueprint(v: PlotView): Ghost[] {
+    const d = this.desk!, n = this.hint.get(d.level.id) || 0; if (n < 2) return []; const S = solved(d.level.id); let q: Plot | null = S.plot;
+    if (d.path.length) { const b = d.boxAt(d.path); if (d.sealed || !b?.design) return []; const s = S.plot.ents.find((e) => e.type === 'box' && e.def && !e.def.golden); q = s ? (s.def as Plot) : null; } if (!q) return [];
+    const p = d.view, out: Ghost[] = []; for (const e of q.ents) { if (e.fixed || e.type === 'junction' || MACHINES[e.type].kind === 'term') continue; if (p.ents.some((o) => o.type === e.type && Math.hypot(o.x - e.x, o.z - e.z) < 1.1)) continue; out.push({ type: e.type, x: e.x, z: e.z, rot: e.rot, item: e.recipe as ItemId, def: e.def as Plot, self: e.self, ok: true, blue: true, a: 0.8 }); }
+    if (n >= 3) { v.G.copy(this.desk!.path.length ? v.frameOf(d.path) : v.M); const t = this.clock; for (const l of q.links) { const N = Math.max(2, Math.round(l.path.len / 0.5)); for (let i = 0; i < N; i++) { const s = ((i + ((t * 1.2) % 1)) / N) * l.path.len; pointAt(l.path, Math.min(s, l.path.len), PT); v.mark(PT.x, 0.06, PT.z, Math.atan2(PT.tx, PT.tz), 0.12, 0.3, [0.3, 0.85, 1.5], 0.95); } } }
+    return out;
+  }
+
+  /* ------------------------------------------------------------------------ what a thing is up to */
+
+  private tagOf(id: string): { t: TagInfo; x: number; y: number; z: number } | null {
+    const d = this.desk!, e = d.ent(id); if (e) return this.entTag(e); const l = d.link(id); return l ? this.linkTag(l) : null;
+  }
+  private entTag(e: Ent) {
+    const d = this.desk!, m = MACHINES[e.type], kind = m.kind, r = m.recipes.find((q) => q.id === e.recipe) || (m.recipes.length === 1 ? m.recipes[0] : null), sealed = d.sealed, io: TagInfo['io'] = [], acts: TagInfo['acts'] = [], p = d.plot; let state = '', bad = false;
+    const inOf = (i: ItemId) => p.links.filter((l) => l.to === e.id && l.item === i).reduce((a, l) => a + (l.flow || 0), 0), outOf = (i: ItemId) => p.links.filter((l) => l.from === e.id && l.item === i).reduce((a, l) => a + (l.flow || 0), 0);
+    if (r) {
+      for (const i in r.in) { const got = inOf(i as ItemId), want = (r.in as any)[i]; io.push({ item: i as ItemId, got, want, low: got < want - 0.05 }); } for (const i in r.out) io.push({ item: i as ItemId, got: outOf(i as ItemId), want: (r.out as any)[i], out: true });
+      const miss = Object.keys(r.in).filter((i) => inOf(i as ItemId) < 0.05) as ItemId[], low = Object.keys(r.in).filter((i) => inOf(i as ItemId) < (r.in as any)[i] - 0.05) as ItemId[], idle = Object.keys(r.out).filter((i) => !p.links.some((l) => l.from === e.id && l.item === i)) as ItemId[], f = e.f || 0;
+      if (miss.length) { state = `Waiting for ${list(miss.map((i) => ITEMS[i].plural))}.`; bad = true; } else if (idle.length && f < 0.05) { state = `Full. Its ${list(idle.map((i) => ITEMS[i].plural))} ${idle.length > 1 ? 'have' : 'has'} nowhere to go.`.replace(/(\w+s|glass|slag|light|memory|bellows) has/, (q, w) => (/s$/.test(w) && w !== 'glass' && w !== 'bellows' ? w + ' have' : q)); bad = true; } else if (e.state === 'blocked' || e.state === 'throttled') { state = f < 0.05 ? 'It\'s not broken. It\'s full.' : 'Making more than is being taken away.'; bad = f < 0.05; } else if (low.length) { state = `Could do with more ${list(low.map((i) => ITEMS[i].plural))}.`; bad = f < 0.5; } else state = 'Running at full speed.';
+    } else if (kind === 'machine') { state = m.recipes.length > 1 ? 'It has not decided what to make.' : ''; }
+    else if (kind === 'drill' || kind === 'source') { const got = outOf(e.item!) || p.links.filter((l) => l.from === e.id).reduce((a, l) => a + (l.flow || 0), 0); io.push({ item: e.item!, got, want: e.rate!, out: true }); state = got < 0.05 ? 'Nothing is taking what it gives.' : got < e.rate! - 0.05 ? 'It could give more.' : kind === 'drill' ? 'The ore does not mind.' : 'All of it is being used.'; bad = got < 0.05; }
+    else if (kind === 'bell') { const got = (e.avail && e.avail[e.item!]) || 0; io.push({ item: e.item!, got, want: e.rate! }); const lit = this.view?.litOf(rootOf(d, e)) || 0, n = marksPerTurn(e.rate!); state = got >= e.rate! - 0.01 ? (lit >= n || e.free ? 'The shape has closed.' : `${lit} of ${n} strokes.`) : got > 0.05 ? `${fmt(e.rate! - got)} a minute short.` : `It wants ${ITEMS[e.item!].plural}.`; bad = got > 0.05 && got < e.rate! - 0.01; if (e.inMax === 1 && got < e.rate! - 0.01) state += ' It takes one belt.'; }
+    else if (kind === 'junction') { const n = p.links.filter((l) => l.from === e.id).length, k = p.links.filter((l) => l.to === e.id).length; state = n > 1 && k > 1 ? 'Joins, then shares out evenly.' : n > 1 ? `Shares evenly, ${n} ways.` : 'Brings belts together.'; const i = p.links.find((l) => l.from === e.id && l.item)?.item; if (i) io.push({ item: i, got: p.links.filter((l) => l.from === e.id).reduce((a, l) => a + (l.flow || 0), 0), want: p.links.filter((l) => l.from === e.id).reduce((a, l) => a + (l.cap || 0), 0), out: true }); }
+    else if (kind === 'box') { const n = d.root.ents.filter((q) => q.design === e.design && e.design).length; state = e.self ? 'It is this page.' : e.def?.golden ? 'A finished page, folded.' : n > 1 ? `One of ${n}. They change together.` : 'Larger on the inside.'; for (const i of new Set(p.links.filter((l) => l.to === e.id).map((l) => l.item).filter(Boolean) as ItemId[])) io.push({ item: i, got: inOf(i), want: p.links.filter((l) => l.to === e.id && l.item === i).reduce((a, l) => a + (l.cap || 0), 0) }); for (const i of new Set(p.links.filter((l) => l.from === e.id).map((l) => l.item).filter(Boolean) as ItemId[])) io.push({ item: i, got: outOf(i), want: p.links.filter((l) => l.from === e.id && l.item === i).reduce((a, l) => a + (l.cap || 0), 0), out: true }); }
+    else if (kind === 'term') state = e.type === 'termIn' ? 'What comes in from outside.' : 'What goes out again.';
+    if (kind === 'box') { acts.push({ k: 'open', icon: 'open', label: e.def?.golden || e.self ? 'Look in' : 'Open' }); if (!e.self && !e.def?.golden && !sealed) { acts.push({ k: 'pen', icon: 'pen', label: 'Name' }); if (d.root.ents.filter((q) => q.design === e.design).length > 1) acts.push({ k: 'split', icon: 'split', label: 'Separate' }); } }
+    if (!e.fixed && !sealed && kind !== 'junction') { const golden = e.self || e.def?.golden; if (kind === 'machine' || (kind === 'box' && !golden)) acts.push({ k: 'turn', icon: 'turn', label: 'Turn' }, { k: 'copy', icon: 'copy', label: 'Another' }); if (kind !== 'term' || p.ents.filter((q) => q.type === e.type).length > 1) acts.push({ k: 'bin', icon: 'bin', label: 'Remove' }); } else if (kind === 'junction' && !sealed) acts.push({ k: 'bin', icon: 'bin', label: 'Remove' });
+    const title = e.name || (kind === 'bell' ? 'Bell' : m.name), s = baseSize(e), up = e.type === 'box' ? 0.9 : kind === 'bell' ? 1.6 : kind === 'junction' ? 0.6 : 2.2; void s;
+    const t: TagInfo = { id: e.id, title, pct: r && kind === 'machine' ? `${Math.round((e.f || 0) * 100)}%` : undefined, state, bad, io, acts, recipes: m.recipes.length > 1 && !m.auto && !sealed && !d.level.tray.some((c) => c.recipe && c.type === e.type) ? m.recipes.map((q) => ({ id: q.id, label: q.label, on: q.id === e.recipe })) : undefined };
+    return { t, x: e.x, y: up, z: e.z };
+  }
+  private linkTag(l: Link) {
+    const d = this.desk!, cap = l.cap || 60, full = (l.flow || 0) >= cap - 0.05, rt = rtOfLink(l); pointAt(l.path, l.path.len / 2, PT);
+    const state = l.wrong ? 'It does not want these.' : !l.item ? 'Empty.' : full ? 'As much as it can carry.' : rt.backed ? 'It\'s not broken. It\'s full.' : (l.flow || 0) < 0.05 ? 'Nothing is moving.' : `Room for ${fmt(cap - (l.flow || 0))} more.`;
+    const t: TagInfo = { id: l.id, title: 'Belt', state, bad: !!l.wrong, io: l.item ? [{ item: l.item, got: l.flow || 0, want: cap }] : [], acts: d.sealed ? [] : [{ k: 'bin', icon: 'bin', label: 'Remove' }], tiers: d.sealed || d.level.tiers.length < 2 ? undefined : { list: d.level.tiers, on: l.tier || 1 } };
+    return { t, x: PT.x, y: 0.7, z: PT.z };
+  }
+  /** a point on the plot in hand, in window pixels */
+  toScreen(x: number, y: number, z: number) { const v = this.view!, M = this.desk!.path.length ? v.frameOf(this.desk!.path) : v.M; return this.stage.project(new THREE.Vector3(x, y, z).applyMatrix4(M)); }
+
+  /* ------------------------------------------------------------------------ frames */
+
+  private drawSlot(w: World, i: number, s: Slot, ppu: number) {
+    const v = s.view!, mine = w === this.stage.main && i === this.slot && !!this.desk, o: DrawArgs = { ppu, fx: w.fx };
+    if (!mine) { v.draw(o); return; } const d = this.desk!; v.plot = d.view; o.path = d.path.length ? d.path.join('/') + '/' : ''; const quiet = this.cine || this.photo; if (quiet) o.quiet = this.photo;
+    if (!quiet) {
+      o.hover = this.hover; o.select = this.select; o.fresh = d.trial?.ok ? d.trial.fresh : null; o.skip = this.skip; const lit = new Map<string, number>(), focus = this.select || this.hover; if (focus) for (const l of d.plot.links) if (l.from === focus || l.to === focus) lit.set(l.id, this.select ? 0.5 : 0.25); o.lit = lit;
+      o.ghosts = [...this.ghosts, ...(this.hint.size ? this.blueprint(v) : [])]; v.G.copy(d.path.length ? v.frameOf(d.path) : v.M); this.director.draw(v); if (this.hands.wire) { const q = this.hands.wire; v.ringAt(q.x, 0.4, q.z, 0.42 + 0.05 * Math.sin(this.clock * 6), q.ok ? [1.2, 0.95, 0.5] : [1.8, 0.25, 0.15], 0.9); }
+    }
+    v.draw(o); v.plot = d.root;
+  }
+
+  tick(dt: number) {
+    dt = Math.min(dt, 0.12); this.frameNo++; const st = this.stage; this.speed += (this.speedTo - this.speed) * (1 - Math.exp(-dt * 5)); if (Math.abs(this.speed - this.speedTo) < 0.01) this.speed = this.speedTo; const sdt = dt * this.speed;
+    this.hands.step(dt); this.director.step(dt); this.story.step(dt);
+    /* every world that exists keeps running, watched or not */
+    const cam = st.cam.position, main = st.main;
+    for (const w of st.worlds.values()) { const loudest = w === main; if (!loudest && w !== st.portal && this.frameNo % 3 && this.speed === 1) { w.owed = (w.owed || 0) + sdt; continue; } const k = sdt + (w.owed || 0); w.owed = 0; w.simulate(k, loudest ? this.slot : -1, (i, v) => { if (!v.sim.events.length) return; this.hear(w, i, v, cam, loudest); }); }
+    this.clock += sdt; this.judge(dt); st.step(dt); this.sound.frame(dt, { world: this.worldId, dist: st.at.dist, health: this.health, closing: this.closing, glory: this.glory, title: this.ui.titleOpen ? 1 : 0, night: this.worldId === 'snow' || this.worldId === 'void' ? 1 : 0, speed: this.speed, clock: this.clock, level: this.level?.id || null, paused: false });
+    this.chrome(dt);
+  }
+  private hear(w: World, i: number, v: PlotView, cam: THREE.Vector3, main: boolean) {
+    const s = w.slots[i]; if (!main) { const g = this.stage.main.glass, near = g ? smooth(60, 8, cam.distanceTo(g.position)) * 0.4 : 0; if (near > 0.02 && this.stage.main.def.dome?.world === w.id) this.sound.hear(v.sim.events, v, near, 0, this.clock); return; }
+    const d = Math.hypot(Math.max(0, Math.abs(this.stage.at.x - s.x) - s.w / 2), Math.max(0, Math.abs(this.stage.at.z - s.z) - s.h / 2)), near = i === this.slot ? 1 : smooth(60, 0, d) * smooth(170, 40, this.stage.at.dist) * (this.slot >= 0 ? 0.12 : 0.6); if (near < 0.015) return; const p = new THREE.Vector3(s.x, 0, s.z).project(this.stage.cam); this.sound.hear(v.sim.events, v, near, i === this.slot ? 0 : clamp(p.x, -1, 1) * 0.8, this.clock);
+  }
+  /** is it done? */
+  private judge(dt: number) {
+    const d = this.desk, v = this.view; if (!d || !v) { this.closing += (0 - this.closing) * Math.min(1, dt * 2); this.health += (0.6 - this.health) * Math.min(1, dt); this.glory += (0 - this.glory) * Math.min(1, dt); return; }
+    const bells = d.root.ents.filter((e) => e.type === 'bell'), ver = d.verdict(); let c = 1, all = bells.length > 0; bells.forEach((e, i) => { const n = marksPerTurn(e.rate!), free = !!e.free, lit = free ? rtOfEnt(e).marks.filter((m) => m.t <= v.sim.t && m.t > v.sim.t - 12).length : v.litOf(e), got = (e.avail && e.avail[e.item!]) || 0, ok = got >= e.rate! - 0.01 && (free ? !!d.root.ents.find((q) => q.self) : true); c = Math.min(c, clamp(lit / n)); if (!ok || (!free && lit < n)) all = false; if (free && lit < 12) all = false; if (!this.cine) this.ui.dial(i, got, e.rate!, free ? 0 : Math.min(lit, n), ok); });
+    this.closing += (c - this.closing) * Math.min(1, dt * 3); const M = d.root.ents.filter((e) => MACHINES[e.type].kind === 'machine' || MACHINES[e.type].kind === 'drill'), run = M.length ? M.reduce((a, e) => a + clamp(e.f ?? (rtOfEnt(e).duty || 0)), 0) / M.length : 0; this.health += (run - this.health) * Math.min(1, dt * 0.8);
+    if (all && ver.ok) { if (this.shutAt < 0) this.shutAt = this.clock; } else this.shutAt = -1; this.glory += ((this.shutAt >= 0 ? 1 : 0) - this.glory) * Math.min(1, dt * 1.2);
+    if (this.shutAt >= 0 && !this.seen && !this.hands.busy && (!d.path.length || this.S.done[d.level.id])) { this.seen = true; this.director.closed(d.level); }
+  }
+  /** write down how it went, and say what is new about it */
+  record(l: Level): { d: Done; fresh: boolean[]; first: boolean; score: Score } {
+    const s = this.desk!.score(), p = par(l.id), j: [boolean, boolean, boolean] = [s.machines <= p.machines, s.belt <= p.belt + 0.05, s.ore <= p.ore + 0.05], was = this.S.done[l.id];
+    const d: Done = was ? { ...was, jewels: was.jewels.map((q, i) => q || j[i]) as any, best: { machines: Math.min(was.best.machines, s.machines), belt: Math.min(was.best.belt, s.belt), ore: Math.min(was.best.ore, s.ore) } } : { at: 0, jewels: j, best: s, edits: this.desk!.edits, undos: this.desk!.undos };
+    this.S.done[l.id] = d; if (!was || j.some((q, i) => q && !was.jewels[i])) this.S.won[l.id] = this.desk!.save(); this.S.plots[l.id] = this.desk!.save(); this.store.touch(); return { d, fresh: j.map((q, i) => q && !(was && was.jewels[i])), first: !was, score: s };
+  }
+
+  /** everything on the glass that follows something in the world */
+  private chrome(dt: number) {
+    const ui = this.ui, d = this.desk; this.uiT += dt; if (this.cine || this.photo) { ui.tag(null); ui.setRates([]); beltShow.value.x = 0; return; }
+    beltShow.value.x += ((this.rates && d ? 1 : 0) - beltShow.value.x) * Math.min(1, dt * 8);
+    if (d && this.view) {
+      if (this.select && !this.hands.busy && !this.armed) { const q = this.tagOf(this.select); if (q) { const s = this.toScreen(q.x, q.y, q.z); ui.tag(q.t, s.x, s.y); } else ui.tag(null); } else ui.tag(null);
+      if (this.rates) { const out: any[] = []; for (const l of d.plot.links) { if (l.path.len < 1.4 || !l.item) continue; pointAt(l.path, l.path.len * 0.5, PT); const s = this.toScreen(PT.x, 0.7, PT.z); out.push({ x: s.x, y: s.y, item: l.item, text: `${fmt(l.flow || 0)}/${l.cap}`, cls: (l.flow || 0) >= (l.cap || 0) - 0.05 || rtOfLink(l).backed ? 'full' : '' }); } for (const e of d.plot.ents) if (MACHINES[e.type].kind === 'machine') { const s = this.toScreen(e.x, 0.4, e.z + footprint(e).h / 2 + 0.15); out.push({ x: s.x, y: s.y, text: `${Math.round((e.f || 0) * 100)}%`, cls: 'mac' }); } ui.setRates(out); } else ui.setRates([]);
+    } else { ui.setRates([]); if (!ui.titleOpen) this.labelled.forEach((i, k) => { const s = this.world.slots[i], n = this.stage.cssW < 620, p = this.stage.project(new THREE.Vector3(s.x, 0.5, s.z - (n ? 0 : s.h / 2 + 1.5))); ui.labelAt(k, p.x, p.y, p.z < 1 && p.x > -80 && p.x < this.stage.cssW + 80 && p.y > 40 && p.y < this.stage.cssH - 10 && this.stage.at.dist < 190 && this.stage.at.dist > 14); }); }
+  }
+  render(dt: number, to: THREE.WebGLRenderTarget | null = null) { this.stage.render(dt, to); }
+  /** a picture, developed at any size */
+  async still(w: number, h: number, type = 'image/png'): Promise<string> {
+    const e = this.engine, st = this.stage, W = st.cssW, H = st.cssH, gl = e.gl, a = W / H; h = Math.round(w / a); const k = e.q; e.q = { ...k, dpr: 1, scale: 1 }; gl.setPixelRatio?.(1); const t = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false }); st.cssW = w; st.cssH = h; e.size(w, h, 1); st.render(0, t); st.render(0, t);
+    const px = new Uint8Array(w * h * 4); gl.readRenderTargetPixels(t, 0, 0, w, h, px); gl.setRenderTarget(null); t.dispose(); e.q = k; st.cssW = W; st.cssH = H; e.size(W, H); st.render(0);
+    const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d')!, im = x.createImageData(w, h); for (let y = 0; y < h; y++) im.data.set(px.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4); x.putImageData(im, 0, 0); return URL.createObjectURL(await new Promise<Blob>((r) => c.toBlob((b) => r(b!), type)));
+  }
+  resize(w: number, h: number) { this.stage.resize(w, h); if (this.desk && !this.cine) this.frame(0.2); }
+}
+const PT: Pt = { x: 0, y: 0, z: 0, tx: 0, tz: 1, slope: 0 };
+const list = (a: string[]) => (a.length < 2 ? a[0] || '' : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
+/** marks live on the page's own bells */
+const rootOf = (d: Desk, e: Ent) => entById(d.root, e.id) || e;
+void linkById; void DOME; void GOLDEN; void TRAY; void MARGIN;
+
+/** the page with nothing on it */
+export const ATELIER: Level = { id: 'atelier', world: 4, title: 'Atelier', w: 34, h: 21, nodes: [['ore', 60, 3, 3], ['ore', 60, 3, 7], ['cuore', 60, 3, 12], ['sand', 50, 3, 16.5]], bells: [['escape', 10, 31, 3], ['bellows', 10, 31, 8], ['lens', 10, 31, 13], ['screw', 90, 31, 18]], tray: ['drill', 'furnace', 'press', 'mill', 'lathe', 'crucible', 'tumbler', 'bench:escape', 'bench:bellows', 'bench:lens', 'box'].map((s) => { const [type, recipe] = s.split(':'); return { type: type as any, ...(recipe ? { recipe } : {}) }; }), tiers: [1, 2, 3], boxes: true, solution: [] };

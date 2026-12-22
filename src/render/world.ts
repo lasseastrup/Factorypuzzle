@@ -14,7 +14,7 @@ import { LAMPS, LIVES, U } from './shade.ts';
 import { ORDER, WORLD_DEFS, plinth, type WorldDef } from './worlds.ts';
 
 export const PAGE_Y = 0.42, GLASS_R = 5, GLASS_K = GLASS_R / DOME;
-export interface Slot { view: PlotView | null; page: Page | null; furniture: THREE.Mesh | null; up: number; goal: number; x: number; z: number; w: number; h: number; print: PagePrint | null; plot: Plot | null }
+export interface Slot { view: PlotView | null; page: Page | null; furniture: THREE.Mesh | null; up: number; goal: number; x: number; z: number; w: number; h: number; print: PagePrint | null; plot: Plot | null; rings: { x: number; z: number; t: number }[] }
 
 export class World {
   id: string; def: WorldDef; scene = new THREE.Scene(); shop = new Shop(); fx = new Particles(); map: LandMap; lu: LandU; q: Quality; engine: Engine;
@@ -22,12 +22,12 @@ export class World {
   life = Array.from({ length: LIVES }, () => new THREE.Vector4(0, 0, -100, 9)); lifeAll = 0; private on = new Float32Array(LIVES); private waves: { i: number; speed: number; max: number }[] = [];
   private ticks: ((t: number, dt: number) => void)[] = []; private lamps: THREE.Vector4[] = []; private motes: THREE.Points[] = [];
   fox: any = null; focus = new THREE.Vector3(); private statics = new Kit(); glass: THREE.Mesh | null = null; glassU: any = null; domeAt = new THREE.Matrix4(); private ground: THREE.Mesh | null = null;
-  dist = 60;
+  dist = 60; clock = 0; owed = 0;
 
   constructor(engine: Engine, id: string, sizes: { w: number; h: number }[]) {
-    this.engine = engine; this.id = id; this.def = WORLD_DEFS[id]; this.q = engine.q; this.sizes = sizes; const D = this.def;
+    this.engine = engine; this.id = id; this.def = WORLD_DEFS[id]; this.q = engine.q; this.sizes = sizes; const D = this.def; this.shop.style = D.style;
     this.look = defaultLook(); D.look(this.look);
-    D.spots.forEach(([x, z], i) => this.slots.push({ view: null, page: null, furniture: null, up: 0, goal: 0, x, z, w: sizes[i]?.w || 21, h: sizes[i]?.h || 13, print: null, plot: null }));
+    D.spots.forEach(([x, z], i) => this.slots.push({ view: null, page: null, furniture: null, up: 0, goal: 0, x, z, w: sizes[i]?.w || 21, h: sizes[i]?.h || 13, print: null, plot: null, rings: [] }));
     const keepOf = (x: number, z: number) => (pad: number) => { let k = 1; for (const s of this.slots) { const dx = Math.max(0, Math.abs(x - s.x) - s.w / 2 - MARGIN.x), dz = Math.max(0, Math.abs(z - s.z) - s.h / 2 - MARGIN.top); k = Math.min(k, smooth(pad, pad + 11, Math.hypot(dx, dz))); } return k; };
     this.map = new LandMap((x, z) => D.land(x, z, keepOf(x, z))); this.lu = landUniforms(this.map);
     this.slots.forEach((s, i) => { this.lu.uPages.value[i].set(s.x, s.z - (MARGIN.top - MARGIN.foot) / 2, s.w / 2 + MARGIN.x + 0.15, (s.h + MARGIN.top + MARGIN.foot) / 2 + 0.15); });
@@ -69,15 +69,21 @@ export class World {
   matrix(i: number, out = new THREE.Matrix4()) { const s = this.slots[i]; return out.makeTranslation(s.x - s.w / 2, PAGE_Y - (1 - s.up) * 2.2, s.z - s.h / 2); }
   open(i: number, plot: Plot, print: PagePrint, raised = true) {
     const s = this.slots[i]; this.close(i); s.w = plot.w; s.h = plot.h; s.plot = plot; s.print = print; s.up = raised ? 1 : 0; s.goal = 1;
-    const M = this.matrix(i); s.view = new PlotView(this.shop, plot, M); s.page = new Page(plot, STYLES[this.def.style], print, this.q.name === 'low' ? 1400 : 2560); s.page.group.matrixAutoUpdate = false; this.scene.add(s.page.group);
+    const M = this.matrix(i); s.view = new PlotView(this.shop, plot, M, this.clock); s.page = new Page(plot, STYLES[this.def.style], print, this.q.name === 'low' ? 1400 : 2560); s.page.group.matrixAutoUpdate = false; this.scene.add(s.page.group);
     s.furniture = s.view.furnish(this.id); this.scene.add(s.furniture); this.lift(i); return s.view;
   }
-  close(i: number) { const s = this.slots[i]; if (s.view) s.view.dispose(); if (s.page) { this.scene.remove(s.page.group); s.page.dispose(); } if (s.furniture) s.furniture.removeFromParent(); s.view = null; s.page = null; s.furniture = null; s.up = 0; s.goal = 0; this.lu.uPageUp.value[i] = 0; }
+  /** the player changed something */
+  edit(i: number, plot: Plot) { const s = this.slots[i]; s.plot = plot; s.view?.set(plot); }
+  close(i: number) { const s = this.slots[i]; s.rings = []; if (s.view) s.view.dispose(); if (s.page) { this.scene.remove(s.page.group); s.page.dispose(); } if (s.furniture) s.furniture.removeFromParent(); s.view = null; s.page = null; s.furniture = null; s.up = 0; s.goal = 0; this.lu.uPageUp.value[i] = 0; }
   private lift(i: number) { const s = this.slots[i], M = this.matrix(i); this.lu.uPageUp.value[i] = smooth(0.1, 0.7, s.up); if (s.view) s.view.place(M); if (s.page) { s.page.group.matrix.copy(M); s.page.group.matrixWorldNeedsUpdate = true; } if (s.furniture) { s.furniture.matrix.copy(M); s.furniture.matrixWorldNeedsUpdate = true; } }
   /** let colour spread from a page */
   wake(i: number, now = false, speed = 15) { const s = this.slots[i], L = this.life[i % LIVES]; if (L.z > -50) return; L.set(s.x, s.z, now ? 400 : 4, now ? 60 : 9); if (!now) this.waves.push({ i: i % LIVES, speed, max: this.reach(i) }); else L.z = this.reach(i); }
   private reach(i: number) { let far = 0; for (const s of this.slots) far = Math.max(far, 0); void i; void far; return 46; }
   wakeAll() { const L = this.life[LIVES - 1]; L.set(this.focus.x, this.focus.z, 2, 14); this.waves.push({ i: LIVES - 1, speed: 34, max: 420 }); }
+
+  /** nothing but the machines */
+  private shown: THREE.Object3D[] | null = null;
+  bare(on: boolean) { if (on && !this.shown) { this.shown = this.scene.children.filter((o) => o.visible && o !== this.shop.batch.group && o !== this.sun && o !== this.sun.target && !(o as any).isPoints); this.shown.forEach((o) => { o.visible = false; }); } else if (!on && this.shown) { this.shown.forEach((o) => { o.visible = true; }); this.shown = null; } }
 
   /* ------------------------------------------------------------------------ the glass */
 
@@ -111,7 +117,9 @@ export class World {
     const near = this.lamps.length > LAMPS ? [...this.lamps].sort((a, b) => (a.x - this.focus.x) ** 2 + (a.z - this.focus.z) ** 2 - (b.x - this.focus.x) ** 2 - (b.z - this.focus.z) ** 2) : this.lamps; for (let i = 0; i < LAMPS; i++) { const L = near[i]; if (L) U.uLamp.value[i].copy(L); else U.uLamp.value[i].w = 0; }
   }
   /** run the factories (fixed step), whether or not anybody is watching */
-  simulate(dt: number, active: number, loud: (slot: number, view: PlotView) => void) { this.slots.forEach((s, i) => { if (!s.view || s.up < 0.02) return; s.view.step(dt, i === active || this.dist < 170 ? this.fx : null); loud(i, s.view); s.view.sim.events.length = 0; }); }
+  simulate(dt: number, active: number, loud: (slot: number, view: PlotView) => void) { this.slots.forEach((s, i) => { if (!s.view || s.up < 0.02) return; s.view.step(dt, i === active || this.dist < 170 ? this.fx : null); loud(i, s.view);
+    for (const e of s.view.sim.events) if (e.k === 'drop' && !e.extra && s.page && s.plot?.ents.includes(e.ent as any)) s.rings.push({ x: (e.ent as any).x, z: (e.ent as any).z, t: e.land }); s.view.sim.events.length = 0; });
+    this.clock += dt; }
 
   /** Prepare to be drawn. `ppu`: how many pixels one of our metres covers near the focus. */
   update(dt: number, cam: THREE.PerspectiveCamera, focus: THREE.Vector3, dist: number, height: number, draw: (i: number, s: Slot, ppu: number) => void) {
@@ -120,12 +128,13 @@ export class World {
     this.slots.forEach((s, i) => { if (s.up !== s.goal) { const d = Math.sign(s.goal - s.up) * dt / 2.4; s.up = Math.abs(s.goal - s.up) <= Math.abs(d) ? s.goal : s.up + d; this.lift(i); if (s.view && s.up < 1 && s.up > 0.02) { for (let q = 0; q < 5; q++) { const e = Math.random() * 4 | 0, u = Math.random() * 2 - 1, W = s.w / 2 + 1.7, H = s.h / 2 + 2; const x = s.x + (e < 2 ? (e ? W : -W) : u * W), z = s.z + (e < 2 ? u * H : e === 2 ? H : -H); this.fx.add(FX.dust, x, 0.15, z, (Math.random() - 0.5) * 1.2, 0.8 + Math.random(), (Math.random() - 0.5) * 1.2, 0.5, 1.6, 0.72, 0.64, 0.5, 0.22, { grow: 2.4, drag: 1.4 }); } } } });
     this.apply();
     /* the sun follows whatever is being looked at; steps of one texel, so edges don't crawl */
-    const half = clamp(dist * 0.62, 6, DOME), sh = this.sun.shadow, k = sh.camera; if (Math.abs(k.right - half) / half > 0.12) { k.left = k.bottom = -half; k.right = k.top = half; k.near = 20; k.far = 420; k.updateProjectionMatrix(); sh.normalBias = 0.02 + half * 0.0011; }
+    const half = clamp(dist * 0.62, 1.6, DOME), sh = this.sun.shadow, k = sh.camera; if (Math.abs(k.right - half) / half > 0.12) { k.left = k.bottom = -half; k.right = k.top = half; k.near = 20; k.far = 420; k.updateProjectionMatrix(); sh.normalBias = Math.min(0.02, half * 0.0024) + half * 0.0011; }
     const tx = (k.right * 2) / this.q.shadow, dir = U.uSunDir.value, r = new THREE.Vector3(0, 1, 0).cross(dir).normalize(), up = dir.clone().cross(r), a = Math.round(focus.dot(r) / tx) * tx, b = Math.round(focus.dot(up) / tx) * tx, c = focus.dot(dir), f = r.multiplyScalar(a).add(up.multiplyScalar(b)).addScaledVector(dir, c); this.sun.target.position.copy(f); this.sun.position.copy(f).addScaledVector(dir, 200);
     if (this.grass) this.grass.at(focus.x, focus.z + Math.min(8, dist * 0.05), smooth(190, 95, dist));
     const px = height / (2 * Math.tan((cam.fov * Math.PI) / 360)); for (const m of this.motes) { const u = (m.material as THREE.ShaderMaterial).uniforms; u.uAt.value.copy(focus); u.uPx.value = px; m.visible = dist < 130; }
     this.shop.batch.begin(); for (const f2 of this.ticks) f2(this.t, dt);
-    this.slots.forEach((s, i) => { if (!s.view || s.up < 0.02) return; const d = Math.max(4, cam.position.distanceTo(new THREE.Vector3(clamp(focus.x, s.x - s.w / 2, s.x + s.w / 2), 0, clamp(focus.z, s.z - s.h / 2, s.z + s.h / 2)))); s.view.dtDraw = dt; draw(i, s, px / d); });
+    this.slots.forEach((s, i) => { if (!s.view || s.up < 0.02) return; const d = Math.max(4, cam.position.distanceTo(new THREE.Vector3(clamp(focus.x, s.x - s.w / 2, s.x + s.w / 2), 0, clamp(focus.z, s.z - s.h / 2, s.z + s.h / 2)))); s.view.dtDraw = dt; draw(i, s, px / d);
+      if (s.page) { const R = s.page.u.uRing.value as THREE.Vector4[], t = s.view.sim.t; while (s.rings.length && s.rings[0].t < t - 1.8) s.rings.shift(); const on = s.rings.filter((r) => r.t <= t).slice(-4); for (let k = 0; k < 4; k++) { const r = on[k]; if (!r) { R[k].z = -1; continue; } const a = t - r.t; R[k].set(r.x, r.z, 1.7 + a * 3.4, 0.34 * (1 - a / 1.8) ** 2); } } });
     this.shop.batch.end(); this.fx.step(dt, cam);
   }
   dispose() { this.slots.forEach((_, i) => this.close(i)); this.scene.traverse((o: any) => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material !== sharedSurf() && !o.isInstancedMesh) o.material.dispose?.(); }); this.scene.environment?.dispose(); this.map.tex.dispose(); }

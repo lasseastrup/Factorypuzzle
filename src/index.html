@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Ratio</title>
+<meta name="description" content="A manual, in five movements. Build machines that keep time, and listen to what they are saying.">
+<meta name="theme-color" content="#0b0a0d">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23120f16'/%3E%3Cpath d='M32 8 52.8 44H11.2z' fill='%23e2b968' opacity='.25'/%3E%3Cpath d='M32 8 52.8 44H11.2z' fill='none' stroke='%23e2b968' stroke-width='3'/%3E%3Ccircle cx='32' cy='32' r='26' fill='none' stroke='%23e2b968' stroke-width='2'/%3E%3C/svg%3E">
+<style>/*CSS*/</style>
+</head>
+<body>
+<canvas id="view" tabindex="-1" aria-label="The page"></canvas>
+<div class="load" role="status"><div style="text-align:center"><svg viewBox="0 0 64 64"><g fill="none" stroke="#e2b968"><circle cx="32" cy="32" r="28" stroke-width="1.5"/><g stroke-width="2" stroke-linecap="round"><path d="M32 4v5M56.2 18l-4.300 2.5M56.2 46l-4.300-2.5M32 60v-5M7.800 46l4.300-2.5M7.800 18l4.300 2.5"/></g><path class="arm" d="M32 32V12" stroke-width="2.5" stroke-linecap="round"/></g><circle cx="32" cy="32" r="2.5" fill="#e2b968"/></svg><span>Opening the book.</span></div></div>
+<noscript><p style="position:fixed;inset:0;display:grid;place-items:center;color:#e9d9b8;font:20px Georgia,serif">This book needs JavaScript to turn its pages.</p></noscript>
+<script>
+window.__fail = function (s) { var l = document.querySelector('.load'); if (!l) { l = document.createElement('div'); l.className = 'load'; document.body.appendChild(l); } l.classList.remove('gone'); l.innerHTML = '<div style="text-align:center;max-width:32em;padding:24px;line-height:1.4"></div>'; var t = /webgl|context/i.test(s) ? 'This book is printed in WebGL 2, and this browser will not open it. Turning on hardware acceleration, or a newer browser, usually helps.' : 'Something came loose. Opening the page again usually helps.'; l.firstChild.textContent = t; var p = document.createElement('p'); p.style.cssText = 'opacity:.5;font-size:14px'; p.textContent = s; l.firstChild.appendChild(p); };
+addEventListener('error', function (e) { if (!window.__ratio || !window.__ratio.ready) window.__fail(e.message || 'Unknown error'); });
+</script>
+<script>/*JS*/</script>
+</body>
+</html>

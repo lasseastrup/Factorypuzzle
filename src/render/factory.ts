@@ -46,10 +46,12 @@ const BITS: Record<string, (k: Kit) => void> = {
   'handle': (k) => { k.mat(glow(0xffffff, 2)).ball(0.13, 16, 10); },
 };
 
-let boxMask: THREE.Texture | null = null;
+let boxMask: THREE.Texture | null = null, goldMask: THREE.Texture | null = null;
 /** Everything one scene's factories are drawn with. */
 export class Shop {
   batch: Batch; private own = new Map<string, PartDef>(); private n = 0;
+  /** what folded pages are printed on */
+  style = 'void'; gold: any = null;
   constructor() {
     this.batch = new Batch((k) => this.part(k));
   }
@@ -61,6 +63,10 @@ export class Shop {
       boxMask ||= printPage(plot, { margins: false }, 1024);
       const g = new THREE.PlaneGeometry(21, 13).rotateX(-Math.PI / 2).translate(10.5, 0, 6.5);
       return { geo: g, mat: pageMaterial(STYLES.box, boxMask, 21, 13, 0, 0, { batch: true }), shadow: false };
+    }
+    if (k === 'box.goldpage') {
+      goldMask ||= printPage({ w: 21, h: 13, ents: [], links: [], nodes: [], rocks: [], seq: 0, golden: true, slot: { x: 17, z: 6.5, rot: 3 } } as Plot, { margins: false, golden: true, slot: false }, 2048);
+      const g = new THREE.PlaneGeometry(21, 13).rotateX(-Math.PI / 2).translate(10.5, 0, 6.5), mat = pageMaterial(STYLES[this.style] || STYLES.void, goldMask, 21, 13, 0, 0, { batch: true }); this.gold = (mat as any).page; return { geo: g, mat, shadow: false };
     }
     if (k === 'box.glass') { glassMat ||= dress(new THREE.MeshStandardMaterial({ color: 0x000000, roughness: 0.04, metalness: 0, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), { batch: true, key: 'glass' }); return { geo: new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), mat: glassMat, shadow: false, order: 9 }; }
     const g = BITS[k] ? (() => { const q = new Kit(); BITS[k](q); return q.geo(); })() : partGeo(k);
@@ -89,8 +95,12 @@ export interface DrawArgs {
   ghosts?: Ghost[]; fx?: Particles | null;
   quiet?: boolean;                   // no overlays
   path?: string;                     // which plot is being worked on: '' or 'b3/'
+  fresh?: Set<string> | null;        // belts that are only being considered
+  skip?: string | null;              // something drawn as a ghost instead
+  glory?: number;                    // the page is finished: a little light on everything
 }
 
+const HUES = ['void', 'meadow', 'highlands', 'sea', 'snow', 'void', 'void'];
 const pt: Pt = { x: 0, y: 0, z: 0, tx: 0, tz: 1, slope: 0 };
 const m1 = new THREE.Matrix4(), m2 = new THREE.Matrix4(), m3 = new THREE.Matrix4(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), C = new THREE.Color();
 const itemCol = new Map<string, [number, number, number]>();
@@ -101,9 +111,9 @@ const HOT: Partial<Record<ItemId, number>> = { ingot: 0.62, cuingot: 0.62, glass
 export class PlotView {
   shop: Shop; plot: Plot; solved!: Solved; sim = new Transport(); M = new THREE.Matrix4(); inv = new THREE.Matrix4(); scale = 1;
   private belts = new Map<string, Belts>(); private frame = 0; furniture: THREE.Mesh | null = null;
-  /** seconds this plot has been closing; set by the game */
-  glory = 0;
-  constructor(shop: Shop, plot: Plot, M: THREE.Matrix4) { this.shop = shop; this.plot = plot; this.place(M); this.set(plot); }
+  /** how many pages this page is itself inside of, for the ending; and whose paper they are on */
+  outer = 0; hue = 0; private echo = 0;
+  constructor(shop: Shop, plot: Plot, M: THREE.Matrix4, clock = 0) { this.shop = shop; this.plot = plot; this.sim.t = clock; this.place(M); this.set(plot); }
   place(M: THREE.Matrix4) { this.M.copy(M); this.inv.copy(M).invert(); this.scale = v1.setFromMatrixColumn(M, 0).length(); }
   toLocal(p: THREE.Vector3) { return p.applyMatrix4(this.inv); }
   toWorld(x: number, y: number, z: number, out = new THREE.Vector3()) { return out.set(x, y, z).applyMatrix4(this.M); }
@@ -158,10 +168,17 @@ export class PlotView {
 
   draw(o: DrawArgs) {
     this.frame++;
-    this.plotAt(this.plot, this.M, 1, '', o, !o.path, 0);
+    if (this.outer > 0) this.outward(o); else this.plotAt(this.plot, this.M, 1, '', o, !o.path, 0);
     if (o.ghosts?.length) { this.G.copy(o.path ? this.frameOf(o.path.split('/').filter(Boolean)) : this.M); for (const g of o.ghosts) this.ghost(g, o); }
     /* throw away belts nobody drew */
     for (const [k, b] of this.belts) if (b.seen < this.frame - 2) { this.shop.release(b.key); this.belts.delete(k); }
+  }
+
+  /** the same page, inside itself in both directions */
+  private outward(o: DrawArgs) {
+    const box = this.plot.ents.find((e) => e.self); if (!box) { this.plotAt(this.plot, this.M, 1, '', o, true, 0); return; } const T = this.frameOf([box.id]).premultiply(this.M.clone().invert()).invert(), M = this.M.clone(); let s = 1; for (let i = 0; i < this.outer; i++) { M.multiply(T); s /= GOLDEN.s; }
+    this.shop.batch.draw('box.goldpage', M); this.plotAt(this.plot, M, s, '', { ...o, quiet: true }, false, 0);
+    const G = this.shop.gold; if (G) { const L = HUES, i = Math.min(L.length - 2, Math.floor(this.hue)), f = this.hue - i, a = STYLES[L[i]], b = STYLES[L[i + 1]], mix = (u: any, x: number, y: number) => { u.value.setHex(x).lerp(C.setHex(y), f); }; mix(G.uP1, a.paper, b.paper); mix(G.uP2, a.paper2, b.paper2); mix(G.uInk, a.ink, b.ink); mix(G.uGold, a.gold, b.gold); G.uPg.value.set(a.rough + (b.rough - a.rough) * f, a.metal + (b.metal - a.metal) * f, a.inkGlow + (b.inkGlow - a.inkGlow) * f, a.goldGlow + (b.goldGlow - a.goldGlow) * f); }
   }
 
   private beltsOf(p: Plot, path: string): Belts | null {
@@ -186,13 +203,13 @@ export class PlotView {
       p.links.forEach((l, i) => {
         const v = [1.5, 2.25, 3][(l.tier || 1) - 1] || 1.5, hot = top ? (o.lit?.get(l.id) || 0) : 0, stuck = rtOfLink(l).backed ? 0.25 : 1;
         bs.scroll[i] = (bs.scroll[i] + v * stuck * (this.dtDraw || 0)) % 64;
-        bs.state.set(i, bs.scroll[i], hot, (l.flow || 0) / (l.cap || 60), 0);
+        bs.state.set(i, bs.scroll[i], Math.max(hot, top ? (o.select === l.id ? 1 : o.hover === l.id ? 0.55 : 0) : 0), (l.flow || 0) / (l.cap || 60), top && o.fresh?.has(l.id) ? 1 : 0);
       });
       bs.state.flush(); B.draw(bs.key, M);
     }
     /* what is riding on them */
     if (px > 3.2) for (const l of p.links) this.riders(l, M, s, o, top);
-    for (const e of p.ents) this.ent(e, p, M, s, path, o, top, deep);
+    for (const e of p.ents) if (!(top && o.skip === e.id)) this.ent(e, p, M, s, path, o, top, deep);
     if (px > 5) for (const l of p.links) this.hoods(l, p, M);
     void t;
   }
@@ -225,12 +242,12 @@ export class PlotView {
 
   private ent(e: Ent, p: Plot, M: THREE.Matrix4, s: number, path: string, o: DrawArgs, top: boolean, deep: number) {
     const B = this.shop.batch, rt = rtOfEnt(e), v = viewOf(rt), px = o.ppu * s;
-    local(m2, M, e.x, 0, e.z, 0, (e.rot * Math.PI) / 2, 0); v.m.copy(m2); v.s = s * this.scale;
+    local(m2, M, e.x, 0, e.z, 0, (e.rot * Math.PI) / 2, 0); if (!this.echo) { v.m.copy(m2); v.s = s * this.scale; }
     const rim = top ? (o.hover === e.id ? 0.75 : 0) + (o.select === e.id ? 1.1 : 0) : 0;
     if (px < 1.2) return;
     const kind = MACHINES[e.type].kind;
     if (kind === 'junction') { B.draw('fork', m2, 1, 1, 1, 1, 0, rim, 0); local(m1, m2, 0, 0.345, 0, 0, v.vane - (e.rot * Math.PI) / 2, 0); B.draw('fork.vane', m1, 1, 1, 1, 1, 0, rim, 0.35 * v.flash); return; }
-    if (kind === 'term') { const w = e.wall != null ? e.wall : e.type === 'termIn' ? 3 : 1; local(m2, M, e.x, 0, e.z, 0, ((w + 2) % 4) * Math.PI / 2, 0); v.m.copy(m2); B.draw('term', m2, 1, 1, 1, 1, 0, rim); return; }
+    if (kind === 'term') { const w = e.wall != null ? e.wall : e.type === 'termIn' ? 3 : 1; local(m2, M, e.x, 0, e.z, 0, ((w + 2) % 4) * Math.PI / 2, 0); if (!this.echo) v.m.copy(m2); B.draw('term', m2, 1, 1, 1, 1, 0, rim); return; }
     if (e.type === 'bell') { this.bell(e, p, M, s, rt, v, o, rim, top); return; }
     if (e.type === 'box') { this.box(e, p, m2.clone(), s, path, o, top, deep, rim); return; }
     if (e.type === 'source' && e.item && (e.item === 'escape' || e.item === 'bellows' || e.item === 'lens') && e.fixed) { B.draw('dome.base', m2, 1, 1, 1, 1, 0, rim); B.draw('dome.' + e.item, m2, 1, 1, 1, 1, 0, 0, 0.12 * v.flash); local(m1, m2, 0, 0.28, 0); B.draw('dome.glass', m1); }
@@ -261,9 +278,9 @@ export class PlotView {
     if (px * inner < 0.55 || deep > 24) return;
     local(m3, m, (-def.w / 2) * inner, k.y, (-def.h / 2) * inner, 0, 0, 0, inner);
     const I = m3.clone();
-    if (def.w === 21 && def.h === 13 && !gold) B.draw('box.page', I);
-    this.plotAt(def as Plot, I, s * inner, path + e.id + '/', o, o.path === path + e.id + '/', deep + 1);
-    if (!gold && px > 8) { local(m1, m, 0, 0.43, 0, 0, 0, 0, 4.7, 1, 2.7); B.draw('box.glass', m1); }
+    if (def.w === 21 && def.h === 13) B.draw(gold ? 'box.goldpage' : 'box.page', I);
+    if (e.self) this.echo++; this.plotAt(def as Plot, I, s * inner, path + e.id + '/', o, o.path === path + e.id + '/', deep + 1); if (e.self) this.echo--;
+    if (!gold && px > 8 && !o.path?.startsWith(path + e.id + '/')) { local(m1, m, 0, 0.43, 0, 0, 0, 0, 4.7, 1, 2.7); B.draw('box.glass', m1); }
   }
   private pips(e: Ent, p: Plot, i: number, way: string) {
     const d = (e.self ? p : e.def) as Plot | null; if (!d || way !== 'out' || e.self) return 0;
@@ -286,7 +303,7 @@ export class PlotView {
     } else {
       const seen: { a: number; at: number }[] = [];
       for (const m of marks) if (!m.extra && m.t <= t && m.t > t - TURN - 0.4) { seen.push({ a: angle(m.t), at: m.t }); if (m.t > t - TURN + 1e-3) lit++; lastHit = Math.max(lastHit, m.t); }
-      const whole = lit >= N, glory = v.done; v.done += ((whole ? 1 : 0) - v.done) * 0.06; v.count = lit;
+      const whole = lit >= N, glory = v.done; if (!this.echo) v.done += ((whole ? 1 : 0) - v.done) * 0.06; v.count = lit;
       for (let i = 0; i < seen.length; i++) {
         const q = seen[i], age = t - q.at, old = clamp((q.at - (t - TURN - 0.4)) / 0.9), hit = Math.exp(-age * 3.2);
         if (px > 4) { local(m1, base, Math.sin(q.a) * R, y - 0.02, Math.cos(q.a) * R, 0, 0, 0, (1.05 + hit) * old); B.draw('bell.pin', m1, 1, 1, 1, 1, 0, 0, 0.3 + 3 * hit + glory * 0.8); }
@@ -308,7 +325,7 @@ export class PlotView {
     const since = t - lastHit, hit = since < 6 ? Math.exp(-since * 2.1) : 0, sw = 0.24 * hit * Math.sin(since * 9.2);
     local(m1, base, 0, 1.24, 0, sw * 0.7, 0, sw); local(m3, m1, 0, -0.74, 0); B.draw('bell.bell', m3, 1, 1, 1, 1, 0, rim, 0.28 * hit * hit + 0.12 * v.done);
     if (!o.quiet && since < 1.1 && px > 6) { const r = 1.5 + since * 1.8; local(m1, base, 0, 0.03, 0, 0, 0, 0, r, 1, r); const a = (1 - since / 1.1) ** 2 * 0.8; B.draw('g.ring', m1, col[0] + 0.3, col[1] + 0.25, col[2] + 0.2, a); }
-    if (v.hit !== lastHit && since < 0.1) { v.hit = lastHit; if (o.fx && v.s > 0.1) { v1.set(Math.sin(LAND_A) * R, y + 0.08, Math.cos(LAND_A) * R).applyMatrix4(base); o.fx.add(FX.glint, v1.x, v1.y, v1.z, 0, 0, 0, 0.75 * v.s, 0.4, 2.6 * (col[0] + 0.4), 2.2 * (col[1] + 0.35), 1.8 * (col[2] + 0.2), 1); } }
+    if (v.hit !== lastHit && since < 0.1) { v.hit = lastHit; if (o.fx && v.s > 0.1 && !this.echo) { v1.set(Math.sin(LAND_A) * R, y + 0.08, Math.cos(LAND_A) * R).applyMatrix4(base); o.fx.add(FX.glint, v1.x, v1.y, v1.z, 0, 0, 0, 0.75 * v.s, 0.4, 2.6 * (col[0] + 0.4), 2.2 * (col[1] + 0.35), 1.8 * (col[2] + 0.2), 1); } }
     void top; void p;
   }
   private chord(m: THREE.Matrix4, a: number, b: number, R: number, y: number, e: number, c: [number, number, number], w: number, fill: number) {
@@ -334,6 +351,8 @@ export class PlotView {
   frameRect(x: number, z: number, w: number, h: number, c: number[], a: number) {
     const B = this.shop.batch, l = 0.07, y = 0.03; for (const [X, Z, W, H] of [[x, z - h / 2, w + l, l], [x, z + h / 2, w + l, l], [x - w / 2, z, l, h - l], [x + w / 2, z, l, h - l]]) { local(m1, this.G, X, y, Z, 0, 0, 0, W, 1, H); B.draw('g.quad', m1, c[0], c[1], c[2], a); }
   }
+  /** a short bright dash lying on the page */
+  mark(x: number, y: number, z: number, yaw: number, w: number, l: number, c: number[], a: number) { local(m1, this.G, x, y, z, 0, yaw, 0, w, 1, l); this.shop.batch.draw('g.quad', m1, c[0], c[1], c[2], a); }
   ringAt(x: number, y: number, z: number, r: number, c: number[], a: number) { local(m1, this.G, x, y, z, 0, 0, 0, r, 1, r); this.shop.batch.draw('g.ring', m1, c[0], c[1], c[2], a); }
   beam(x: number, z: number, w: number, h: number, c: number[], a: number, yaw = 0) { for (const q of [0, Math.PI / 2]) { local(m1, this.G, x, 0.02, z, 0, yaw + q, 0, w, h, w); this.shop.batch.draw('g.beam', m1, c[0], c[1], c[2], a, 1, 1); } }
 
@@ -352,7 +371,8 @@ export class PlotView {
   /** where in the world an entity is, `up` metres above its base */
   anchor(e: Ent, up = 0) { return this.toWorld(e.x, up, e.z); }
   matrixOf(e: Ent) { return viewOf(rtOfEnt(e)).m; }
-  litOf(e: Ent) { return viewOf(rtOfEnt(e)).count; }
+  /** how many strokes of the dial are filled just now */
+  litOf(e: Ent) { const t = this.sim.t, m = rtOfEnt(e).marks; let n = 0; for (let i = m.length - 1; i >= 0; i--) { if (m[i].t <= t - TURN + 1e-3) break; if (m[i].t <= t && !m[i].extra) n++; } return n; }
   dispose() { for (const b of this.belts.values()) this.shop.release(b.key); this.belts.clear(); if (this.furniture) { this.furniture.geometry.dispose(); this.furniture.removeFromParent(); } }
 
   /** seams, stones and whatever else the page was laid around */

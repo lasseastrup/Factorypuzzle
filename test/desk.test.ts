@@ -4,7 +4,8 @@ import { Desk } from '../src/game/desk.ts';
 import { LEVELS, levelById } from '../src/data/levels.ts';
 import { solved, verdict } from '../src/model/level.ts';
 import { fromCode, pack, toCode, unpack } from '../src/model/pack.ts';
-import { solvePlot } from '../src/sim/flatten.ts';
+import { flatten, solvePlot } from '../src/sim/flatten.ts';
+import { Transport, rtOfEnt } from '../src/sim/transport.ts';
 import { sound } from './edit.test.ts';
 
 describe('saving and sharing', () => {
@@ -52,6 +53,15 @@ describe('the desk', () => {
     const d = new Desk(levelById('three-two-again')), c = d.cards()[0]; assert.equal(c.key, 'fold:two-one'); assert.equal(c.left, 1);
     assert.ok(!d.consider(() => d.place(d.args(c, 3, 3))).ok); const a = d.consider(() => d.place(d.args(c, 16, 7))); assert.ok(a.ok, a.why); d.commit(); assert.equal(d.cards()[0].left, 0);
     d.enter(a.ent!.id); assert.ok(d.sealed);
+  });
+  test('one page swaps for another in the gap, and the belts stay', () => {
+    const L = levelById('self'), d = new Desk(L, Desk.load(L, pack(solved('self').plot))); assert.ok(d.verdict().ok); const n = d.root.links.length;
+    const five = d.cards().find((c) => c.key === 'fold:five-three')!; assert.equal(five.left, 1); const a = d.do(() => d.place(d.args(five, 17, 6.5))); assert.ok(a.ok, a.why); assert.equal(d.root.links.length, n);
+    const got = d.verdict().bells.map((b) => b.got); assert.ok(Math.abs(got[0] - 100 * 8 / 13) < 1e-6 && Math.abs(got[1] - 100 * 5 / 13) < 1e-6, 'eight to five: ' + got); assert.ok(!d.verdict().ok, 'close is not a ratio');
+    const self = d.cards().find((c) => c.key === 'self')!; assert.equal(self.left, 1); assert.ok(d.do(() => d.place(d.args(self, 17, 6.5))).ok); assert.ok(d.verdict().ok);
+  });
+  test('a view that starts late keeps the same time', () => {
+    for (const t0 of [0, 1234.5]) { const p = Desk.load(levelById('three-two'), pack(solved('three-two').plot))!; const flat = flatten(p); solvePlot(p, { flat }); const s = new Transport(); s.t = t0; s.load(flat); for (let i = 0; i < 60 * 30; i++) s.step(1 / 30); const b = p.ents.find((e) => e.type === 'bell')!; const m = rtOfEnt(b).marks.filter((q) => q.t > s.t - 12 && q.t <= s.t && !q.extra); assert.equal(m.length, 4, `from ${t0}`); }
   });
   test('cards that want what a belt carries', () => {
     const d = new Desk(levelById('fork')); const a = d.do(() => d.place(d.args(d.cards()[0], 3, 6.5)));

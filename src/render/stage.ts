@@ -26,7 +26,7 @@ export class Stage {
   /** now, and where it is heading */
   at: Shot = { x: 0, y: 0, z: 0, dist: 60, pitch: 0.94, yaw: 0, roll: 0, fov: 24, aperture: 0.6 }; to: Shot = { ...this.at };
   /** how quickly it gets there: seconds to cover most of the way */
-  ease = 0.35; shake = 0; fade = 0; white = 0; cssW = 1; cssH = 1; portrait = false; private n = 0; lookNow: Look = defaultLook();
+  ease = 0.35; shake = 0; fade = 0; white = 0; exposure = 1; cssW = 1; cssH = 1; portrait = false; private n = 0; lookNow: Look = defaultLook();
   onCross: ((from: string, to: string) => void) | null = null;
   /** may the camera leave through the glass, or enter it? */
   mayLeave: (id: string) => boolean = () => false; mayEnter: (id: string) => boolean = () => false;
@@ -45,10 +45,14 @@ export class Stage {
   go(s: Partial<Shot>, ease?: number) { Object.assign(this.to, s); if (ease != null) this.ease = ease; }
 
   /** ground point under a pixel, at a given height, in the main world */
-  ray(px: number, py: number, out = new THREE.Raycaster()) { const v = new THREE.Vector2((px / this.cssW) * 2 - 1, 1 - (py / this.cssH) * 2); this.cam.updateMatrixWorld(); out.setFromCamera(v, this.cam); return out.ray; }
+  ray(px: number, py: number, cam: THREE.PerspectiveCamera = this.cam, out = new THREE.Raycaster()) { const v = new THREE.Vector2((px / this.cssW) * 2 - 1, 1 - (py / this.cssH) * 2); cam.updateMatrixWorld(); out.setFromCamera(v, cam); return out.ray; }
+  /** the same, for where the camera is going rather than where it is; on the ground, or null if that is the sky */
+  ground(px: number, py: number, y: number, s: Shot | null = null) { let c = this.cam; if (s) { const k = this.shake; this.shake = 0; this.pose(c = this.spare, s); this.shake = k; } const r = this.ray(px, py, c); if (r.direction.y > -0.02) return null; const t = (y - r.origin.y) / r.direction.y; return t > 0 ? r.at(t, new THREE.Vector3()) : null; }
+  private spare = new THREE.PerspectiveCamera(24, 1, 1, 9000);
   project(p: THREE.Vector3) { const v = p.clone().project(this.cam); return { x: (v.x * 0.5 + 0.5) * this.cssW, y: (0.5 - v.y * 0.5) * this.cssH, z: v.z }; }
 
-  private pose(c: THREE.PerspectiveCamera, s: Shot) {
+  /** put a camera where a shot says */
+  pose(c: THREE.PerspectiveCamera, s: Shot) {
     const cp = Math.cos(s.pitch), X = s.x + Math.sin(s.yaw) * cp * s.dist, Y = s.y + Math.sin(s.pitch) * s.dist, Z = s.z + Math.cos(s.yaw) * cp * s.dist;
     c.position.set(X, Y, Z); c.up.set(0, 1, 0); if (s.pitch > 1.5) c.up.set(-Math.sin(s.yaw), 0, -Math.cos(s.yaw)); c.lookAt(s.x, s.y, s.z); if (s.roll) c.rotateZ(s.roll);
     if (this.shake > 0.001) { const q = this.shake * s.dist * 0.004, t = this.n * 0.9; c.position.x += Math.sin(t * 1.7) * q; c.position.y += Math.sin(t * 2.3 + 1) * q; }
@@ -91,7 +95,7 @@ export class Stage {
     }
     w.update(dt, this.cam, focus, a.dist, e.h, (i, s, ppu) => this.drawSlot(w, i, s, ppu));
     /* a world seen from just outside its own glass is still graded as itself */
-    let look = w.look; if (this.portal && near > 0) look = mixLook(w.look, this.portal.look, near); this.lookNow = look;
+    let look = w.look; if (this.portal && near > 0) look = mixLook(w.look, this.portal.look, near); if (this.exposure !== 1) look = { ...look, exposure: look.exposure * this.exposure }; this.lookNow = look;
     const unit = clamp(a.dist / 50, 0.02, 5); const sun = new THREE.Vector3(...w.def.sun).normalize();
     e.render({ scene: w.scene, camera: this.cam, look, focus: a.dist, aperture: a.aperture ?? 0.6, unit, sun, shaftCol: new THREE.Color(w.def.sunCol), fade: this.fade, white: this.white }, to);
   }

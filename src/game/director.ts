@@ -1,0 +1,237 @@
+/* Scenes: how a page arrives, what happens when its shape closes, how one world turns out to be standing
+   on another, and the ending. Written as plain code that waits (flow.ts). */
+
+import * as THREE from 'three';
+import { LEVELS, WORLDS, levelById, type Level } from '../data/levels.ts';
+import { par, solved } from '../model/level.ts';
+import type { Ent } from '../model/types.ts';
+import { rtOfEnt } from '../sim/transport.ts';
+import { clamp, smooth } from '../render/land.ts';
+import { GOLDEN, type PlotView } from '../render/factory.ts';
+import { childOf, parentOf } from '../render/world.ts';
+import { ORDER } from '../render/worlds.ts';
+import { SCRIPT } from '../story/script.ts';
+import { fmt } from '../ui/ui.ts';
+import { Flow } from './flow.ts';
+import { ATELIER, ORDINAL, START, type Game } from './game.ts';
+import * as sheets from './sheets.ts';
+
+const WIDE = 0.74, TAU = Math.PI * 2;
+interface Pull { rate: number; goal: number; k: number; x: number; y: number; z: number; pitch?: number; hug: number }
+
+export class Director {
+  g: Game; private scene: Flow | null = null; private coach: Flow | null = null; coaching = false; private pull: Pull | null = null; private orbit: { yaw: number; dist: number; pitch: number } | null = null; private life: { to: number; k: number } | null = null; private drift = 0; private greeted = new Set<string>();
+  /** the page that contains itself is only offered once it has been missed */
+  offered = false; private near = false; private beamAt: { x: number; z: number; until: () => boolean } | null = null; private hands: { a: () => [number, number] | null; b: () => [number, number] | null; t: number } | null = null; private onSkip: (() => void) | null = null;
+  /** falling into the page */
+  fall: { rate: number; goal: number; F: THREE.Vector3; yaw: number; n: number; loops: number; open: boolean } | null = null;
+  constructor(g: Game) { this.g = g; }
+  get busy() { return !!this.scene; }
+
+  private run(f: (q: Flow) => Promise<void>) { this.scene?.kill(); this.onSkip = null; const q = (this.scene = new Flow()); void f(q).then(() => { if (this.scene === q) { this.scene = null; this.onSkip = null; this.g.ui.skip(false); } }); return q; }
+  /** everything off the glass; the camera is ours */
+  private hush(on = true) { const g = this.g; g.cine = on; if (on) { g.unarm(); g.pick(null); g.hover = null; g.canvas.style.cursor = ''; } g.dress(); }
+  skip() { if (this.onSkip) { const f = this.onSkip; this.onSkip = null; this.g.ui.skip(false); f(); return true; } if (this.scene && this.g.story.speaking) { this.g.story.hurry(); this.scene.skip(); return true; } return false; }
+  tapped() { if (this.onSkip) this.g.ui.skip(true); }
+
+  step(dt: number) {
+    const g = this.g, st = g.stage; this.scene?.step(dt); this.coach?.step(dt);
+    if (this.pull) { const p = this.pull, a = st.at, e = 1 - Math.exp(-dt * p.k); p.rate += (p.goal - p.rate) * e; a.dist *= Math.exp(p.rate * dt); const h = 1 - Math.exp(-dt * p.hug); a.x += (p.x - a.x) * h; a.y += (p.y - a.y) * h; a.z += (p.z - a.z) * h; a.pitch += ((p.pitch ?? WIDE) - a.pitch) * h; a.yaw += (0 - a.yaw) * h; a.roll = (a.roll || 0) * (1 - h); a.aperture = (a.aperture || 0) + (0.35 - (a.aperture || 0)) * h; Object.assign(st.to, a); }
+    if (this.orbit) { const o = this.orbit; st.to.yaw += o.yaw * dt; st.to.dist *= Math.exp(o.dist * dt); st.to.pitch += (o.pitch - st.to.pitch) * Math.min(1, dt * 0.5); }
+    if (this.life) { const w = g.world, L = this.life; w.lifeAll += Math.sign(L.to - w.lifeAll) * Math.min(Math.abs(L.to - w.lifeAll), dt * L.k); if (w.lifeAll === L.to) this.life = null; }
+    if (g.ui.titleOpen && !this.scene) { this.drift += dt; st.to.yaw += dt * 0.011; st.to.dist = this.tdist + 3 * Math.sin(this.drift * 0.09); }
+    if (this.hands) { const q = this.hands, A = q.a(), B = q.b(); q.t += dt; if (A && B && !g.hands.busy && !g.armed) { const c = (q.t % 2.6) / 2.6, u = smooth(0.18, 0.72, c); g.ui.hand(A[0] + (B[0] - A[0]) * u, A[1] + (B[1] - A[1]) * u - Math.sin(u * Math.PI) * 30); } else g.ui.hand(null); }
+    if (this.fall) this.falling(dt);
+  }
+  /** things drawn on the page to point at something */
+  draw(v: PlotView) { const b = this.beamAt; if (!b) return; if (b.until()) { this.beamAt = null; return; } const t = this.g.clock, k = 0.5 + 0.5 * Math.sin(t * 3); v.beam(b.x, b.z, 2.2, 3.4, [1.3, 0.95, 0.5], 0.22 + 0.12 * k); v.ringAt(b.x, 0.06, b.z, 1.35 + 0.12 * k, [1.5, 1.1, 0.6], 0.9); }
+  private tdist = 46;
+
+  /* ------------------------------------------------------------------------ the cover */
+
+  /** what stands behind the title */
+  cover() {
+    const g = this.g, S = g.S, fresh = !Object.keys(S.done).length && !S.flags.begun; const cur = g.current(), wid = g.ended ? 'meadow' : cur ? ORDER[cur.world] : 'meadow'; g.worldId = wid; g.ui.world(wid); g.stage.enter(wid); const w = g.world;
+    if (fresh) { /* the way it should be */ LEVELS.slice(0, 6).forEach((l, i) => { w.open(i, solved(l.id).plot, g.printOf(l), true); }); w.lifeAll = 1; }
+    const n = innerWidth < innerHeight, at: Record<string, any> = { meadow: { x: 3, y: 1, z: 23, dist: 58, pitch: 0.3, yaw: -0.42 }, highlands: { x: 0, y: 1, z: 14, dist: 62, pitch: 0.3, yaw: 0.4 }, sea: { x: 0, y: 1, z: 14, dist: 66, pitch: 0.28, yaw: -0.4 }, snow: { x: 2, y: 1, z: 14, dist: 60, pitch: 0.28, yaw: 0.35 }, void: { x: 0, y: 1, z: 0, dist: 52, pitch: 0.4, yaw: 0.6 } };
+    const s = at[wid]; this.tdist = s.dist * (n ? 1.35 : 1); g.stage.ease = 1.2; g.stage.cut({ ...s, dist: this.tdist, roll: 0, fov: 24, aperture: 0.75 }); for (let i = 0; i < 45 * 12; i++) { const h = 1 / 12; for (const q of g.stage.worlds.values()) q.simulate(h, -1, () => {}); g.clock += h; } w.fx.clear?.();
+    g.ui.title({ sub: g.ended ? 'It remembers you.' : 'A manual, in five movements', begin: fresh ? 'Begin' : 'Continue', quick: !fresh, more: fresh ? [] : [{ k: 'contents', label: 'Contents' }] });
+    g.dress();
+  }
+  begin() {
+    const g = this.g, S = g.S, fresh = !Object.keys(S.done).length && !S.flags.begun; g.ui.title(null); g.sound.scene('begin'); S.flags.begun = 1; g.store.touch();
+    if (fresh) { void this.prologue(); return; }
+    if (g.ended) { this.run(async (q) => { this.hush(); g.above(g.worldId, 1.6, 118); if (g.store.once('after.back')) await g.story.tell('after.back', { flow: q, lead: 1 }); this.hush(false); }); return; }
+    const cur = g.current(), i = cur ? g.levelsOf(g.worldId).indexOf(cur) : -1; if (i >= 0) { g.take(i, true, 1.1); if (cur) setTimeout(() => this.greet(cur, true), 900); } else { g.above(); g.dress(); }
+  }
+  /** It was all here once. */
+  private async prologue() {
+    const g = this.g, w = g.world, L0 = LEVELS[0]; this.run(async (q) => {
+      this.hush(); this.allow(() => { w.slots.forEach((_, i) => { if (i) w.close(i); }); w.lifeAll = 0; this.life = null; this.firstPage(); });
+      g.stage.go({ x: -4, y: 0, z: 4, dist: innerWidth < innerHeight ? 170 : 128, pitch: 0.66, yaw: 0 }, 1.7); await q.wait(2.6);
+      g.sound.scene('drain'); this.life = { to: 0, k: 0.22 }; const order = [3, 4, 5, 2, 1, 0]; for (const i of order) { w.slots[i].goal = 0; await q.wait(0.42); } await q.wait(2.4); w.slots.forEach((_, i) => w.close(i)); await q.wait(0.6);
+      this.onSkip = null; g.ui.skip(false); await this.firstPageScene(q, L0);
+    });
+  }
+  private firstPage() { this.run((q) => this.firstPageScene(q, LEVELS[0])); }
+  private async firstPageScene(q: Flow, L0: Level) {
+    const g = this.g, w = g.world; g.cine = true; w.slots.forEach((_, i) => w.close(i)); g.lay(w, 0, L0, false); g.sound.scene('rise'); g.cine = false; g.take(0, false); g.cine = true; g.dress(); const f = g.fit(g.frameMatrix(), L0.w, L0.h, { ins: { top: 90, bottom: 190, side: 30 } }); g.stage.go({ ...f, dist: f.dist * 1.12, pitch: 0.8 }, 1.0);
+    await g.story.tell('open', { flow: q, lead: 1.2, gap: 0.7, cls: 's1' }); this.hush(false); g.frame(0.8); this.teach();
+  }
+  private allow(f: () => void) { this.onSkip = f; }
+
+  /* ------------------------------------------------------------------------ the first page, taught */
+
+  private teach() {
+    const g = this.g; this.coaching = true; this.coach?.kill(); const q = (this.coach = new Flow()), d = g.desk!, P = () => d.root, has = (t: string) => P().ents.find((e) => e.type === t), linked = (a?: Ent, b?: Ent) => !!a && !!b && P().links.some((l) => l.from === a.id && l.to === b.id); const n0 = P().nodes[0];
+    const mid = (k: string): [number, number] | null => { const r = g.ui.cardAt(k); return r ? [r.left + r.width / 2, r.top + r.height / 2] : null; }, on = (x: number, z: number): [number, number] | null => { if (!g.view || g.desk !== d) return null; const s = g.toScreen(x, 0.4, z); return [s.x, s.y]; }, over = (e?: Ent) => (e ? on(e.x, e.z) : null);
+    void (async () => {
+      if (!has('drill')) { this.say('between.drill'); g.ui.point('drill'); this.beamAt = { x: n0.x, z: n0.z, until: () => !!has('drill') || g.desk !== d }; await q.wait(1.2); this.hands = { a: () => mid('drill'), b: () => on(n0.x, n0.z), t: 0 }; await q.until(() => !!has('drill')); this.hands = null; g.ui.hand(null); await q.wait(0.4); }
+      if (!has('furnace')) { this.say('between.furnace'); g.ui.point('furnace'); this.beamAt = { x: 7.5, z: 4.5, until: () => !!has('furnace') || g.desk !== d }; await q.wait(2.4); if (!has('furnace')) this.hands = { a: () => mid('furnace'), b: () => on(7.5, 4.5), t: 0 }; await q.until(() => !!has('furnace')); this.hands = null; g.ui.hand(null); await q.wait(0.4); }
+      g.ui.point(null); if (!linked(has('drill'), has('furnace'))) { this.say('between.line'); await q.wait(1.2); this.hands = { a: () => over(has('drill')), b: () => over(has('furnace')), t: 0 }; await q.until(() => linked(has('drill'), has('furnace'))); this.hands = null; g.ui.hand(null); await q.wait(0.3); this.say('between.good'); await q.wait(3.4); }
+      const bell = P().ents.find((e) => e.type === 'bell')!; if (!linked(has('furnace'), bell)) { this.say('between.bell'); await q.wait(1); this.hands = { a: () => over(has('furnace')), b: () => over(P().ents.find((e) => e.type === 'bell')), t: 0 }; await q.until(() => linked(has('furnace'), P().ents.find((e) => e.type === 'bell'))); this.hands = null; g.ui.hand(null); }
+      const B = () => P().ents.find((e) => e.type === 'bell')!; await q.until(() => { const m = rtOfEnt(B()).marks; return m.some((x) => x.t <= (g.view?.sim.t || 0)); }); this.say('between.oh'); await q.wait(4); this.coaching = false; this.coach = null;
+    })();
+  }
+  private say(k: string) { void this.g.story.tell(k, { lead: 0.15 }); }
+  stopCoach() { this.coach?.kill(); this.coach = null; this.coaching = false; this.hands = null; this.beamAt = null; this.g.ui.hand(null); this.g.ui.point(null); }
+
+  /** a page met for the first time */
+  greet(l: Level, again = false) {
+    const g = this.g; if (l.id === 'self' && (g.S.done.self || (g.hint.get('self') || 0) > 0)) this.offered = true; if (l.id === 'between') { if (!g.S.done.between && !this.coaching) this.teach(); return; }
+    const k = l.id + '.in'; if (this.greeted.has(k) || !SCRIPT[k]) return; this.greeted.add(k); if (again && g.S.flags['said.' + k]) return; g.S.flags['said.' + k] = 1; void g.story.tell(k, { lead: 0.6 });
+  }
+  greetAtelier() { const g = this.g; if (g.store.once('atelier.greet')) void g.story.tell(g.ended ? 'atelier.after' : 'atelier.in', { lead: 0.8 }); }
+  fox() { const g = this.g; g.sound.ui('fox'); if (!g.story.speaking) void g.story.tell('bark.fox'); if (g.world.fox) g.world.fox.wait = 4; }
+
+  /** the player did something; does the Manual have anything to say about it? */
+  edited(why: string) {
+    const g = this.g, d = g.desk; if (!d || why === 'enter' || why === 'leave') return; const id = d.level.id;
+    if (id === 'ninety' && why === 'connect') { const jam = d.root.links.some((l) => l.item === 'screw' && l.cap === 60 && (l.flow || 0) > 59); if (jam && g.store.once('ninety.jam')) setTimeout(() => { if (g.desk === d) this.say('ninety.jam'); }, 3500); }
+    if (id === 'self' && !this.offered) { const b = d.root.ents.find((e) => e.type === 'box' && e.def?.golden), v = d.verdict(); if (b && v.bells.every((x) => x.got > 20) && !v.ok) this.offer(); }
+  }
+  private offer() { const g = this.g, d = g.desk; if (this.near) return; this.near = true; const q = (this.coach = new Flow()); void (async () => { await q.wait(2.5); if (g.desk !== d) { this.near = false; return; } void g.story.tell('self.close', { gap: 0.8 }); await q.until(() => g.story.speaking !== 'self.close', 40); await q.wait(1); this.offered = true; g.cards(true); g.sound.scene('card'); void g.story.tell('self.card', { gap: 0.9 }); this.coach = null; })(); }
+
+  /* ------------------------------------------------------------------------ a shape closes */
+
+  closed(l: Level) {
+    const g = this.g; if (l === ATELIER) return; if (g.extra && l === g.extra.level) { sheets.extraDone(g); return; } if (l.id === 'self') { this.stopCoach(); g.record(l); void this.finale(); return; }
+    if (l.id === 'between') this.stopCoach();
+    const { d, fresh, first, score } = g.record(l), p = par(l.id); if (!first && !fresh.some(Boolean)) return;
+    const i = LEVELS.indexOf(l), last = START.includes(i + 1), nx = LEVELS[i + 1], less = score.machines < p.machines || score.belt < p.belt - 0.5 || score.ore < p.ore;
+    const show = () => { g.ui.won({ title: first ? l.title : 'Better', line: less ? 'That is fewer than the manual uses.' : fresh.every(Boolean) ? 'Exactly as the manual would have it.' : first ? 'The shape has closed.' : 'One more jewel.', rows: [{ label: 'machines', got: String(score.machines), par: String(p.machines), on: d.jewels[0], fresh: fresh[0] }, { label: 'metres of belt', got: fmt(score.belt), par: fmt(p.belt), on: d.jewels[1], fresh: fresh[1] }, { label: 'ore a minute', got: fmt(score.ore), par: fmt(p.ore), on: d.jewels[2], fresh: fresh[2] }], next: first ? (last ? 'Step back' : 'Next page') : nx && g.S.done[nx.id] === undefined ? 'Next page' : null, again: 'Stay' }); g.sound.scene('jewels', d.jewels.filter(Boolean).length); };
+    if (!first) { show(); g.dress(); return; }
+    this.run(async (q) => {
+      this.hush(); g.wind(false); g.sound.scene('won'); const w = g.world, s = w.slots[g.slot]; w.wake(g.slot); if (!g.S.settings.calm) g.stage.shake = 0.35; const h = g.home!; g.stage.go({ dist: h.dist * 0.94, pitch: 0.66, aperture: 1.1, y: 1 }, 1.3); this.orbit = { yaw: 0.055, dist: 0.002, pitch: 0.62 }; void s;
+      await q.wait(1.5); const talk = g.story.tell(l.id + '.done', { flow: q, lead: 0.2, cls: 'low' }); let shown = false; const panel = () => { if (!shown) { shown = true; g.cine = false; g.ui.hud({ page: true, tray: false, menu: true }); show(); g.dress(); } };
+      void (async () => { await q.wait(2.2); panel(); })(); await talk; panel();
+      if (l.id === 'three-two-again') { const k = d.edits <= 6 && d.undos === 0 ? 'recall.first' : 'recall.moved'; if (g.S.done['three-two']) await g.story.tell(k, { flow: q, lead: 0.6 }); }
+    });
+  }
+  /** any touch of the camera, or 'Stay' */
+  settle() { if (this.orbit) { this.orbit = null; } }
+
+  ask(k: string, v?: any) {
+    const g = this.g; switch (k) {
+      case 'begin': this.begin(); break;
+      case 'stay': this.orbit = null; g.ui.won(null); g.cine = false; g.frame(0.7); g.dress(); break;
+      case 'next': this.next(); break;
+      case 'contents': sheets.contents(g); break;
+      default: sheets.ask(g, k, v);
+    }
+  }
+  next() {
+    const g = this.g, l = g.level; if (!l) return; this.orbit = null; this.scene?.kill(); this.scene = null; g.story.stop(); g.ui.won(null); g.cine = false; const i = LEVELS.indexOf(l); if (i < 0) { g.leavePage(); return; } g.sound.ui('page');
+    if (START.includes(i + 1) && i + 1 < LEVELS.length) { if (!g.store.flag('out.' + g.worldId)) this.lastPage(); else void this.stepOut(); return; } const n = LEVELS[i + 1]; if (!n) { g.leavePage(); return; } this.turnTo(i + 1 - START[l.world]);
+  }
+  /** the next page comes up out of the ground */
+  private turnTo(i: number) {
+    const g = this.g, w = g.world, l = g.levelAt(g.worldId, i)!, was = w.slots[g.slot], s = w.slots[i], isNew = !s.view; this.run(async (q) => {
+      g.drop(); this.hush(); const far = was ? Math.hypot(was.x - s.x, was.z - s.z) : 40; g.stage.go({ x: was ? (was.x + s.x) / 2 : s.x, y: 0, z: was ? (was.z + s.z) / 2 : s.z, dist: 62 + far * 0.5, pitch: 0.8, yaw: 0, aperture: 0.5 }, 0.55); await q.wait(isNew ? 1.0 : 0.5);
+      if (isNew) { g.lay(w, i, l, false); g.sound.scene('rise'); } g.cine = false; g.take(i, false); g.cine = true; g.dress(); g.frame(0.75); await q.wait(isNew ? 1.7 : 0.7); this.hush(false); g.frame(0.5); this.greet(l);
+      const c = childOf(g.worldId); void c; if (START.includes(LEVELS.indexOf(l) + 1)) g.stage.get(parentOf(g.worldId));
+    });
+  }
+
+  /* ------------------------------------------------------------------------ stepping back */
+
+  /** the last page of a movement has no words on it */
+  private lastPage() {
+    const g = this.g, id = g.worldId; this.run(async (q) => {
+      g.drop(); this.hush(); g.above(id, 1.5, 120); g.world.wakeAll(); g.sound.scene('world'); await q.wait(2.4); await g.story.tell(id + '.back', { flow: q, gap: 0.8 });
+      g.cine = false; g.dress(); g.ui.setPlacard(null); g.ui.toast(g.ui.touch ? 'Pinch. All the way out.' : 'Scroll. All the way out.', false, 9000); await q.until(() => g.worldId !== id || g.stage.to.dist > 165, 9); if (g.worldId === id) this.leaving(q);
+    });
+  }
+  private leaving(_q?: Flow) { const g = this.g; g.stage.get(parentOf(g.worldId)); this.hush(); g.sound.scene('out'); this.pull = { rate: 0.05, goal: 0.42, k: 1.1, x: 0, y: 0, z: 0, hug: 0.9 }; }
+  async stepOut() { const g = this.g; if (this.scene || !g.mayLeave(g.worldId)) return; this.run(async (q) => { g.drop(); const id = g.worldId; this.leaving(q); await q.until(() => g.worldId !== id, 25); }); }
+  /** through the glass, inwards */
+  stepIn() {
+    const g = this.g, D = g.world.def.dome; if (!D || this.scene || !g.mayEnter(D.world)) return; const from = g.worldId, y = g.world.glass!.position.y; this.run(async (q) => {
+      g.stage.get(D.world); this.hush(); g.sound.scene('in'); this.pull = { rate: -0.05, goal: -0.75, k: 1.4, x: D.x, y: y + 1.2, z: D.z, hug: 1.8 }; await q.until(() => g.worldId !== from, 25); if (g.worldId === from) { this.pull = null; this.hush(false); return; }
+      this.pull = null; if (g.worldId === 'void') { g.stage.go({ x: 0, y: 0, z: 0, dist: 62, pitch: WIDE, yaw: 0 }, 0.8); } else g.above(g.worldId, 0.8); await q.wait(1.3); this.hush(false);
+    });
+  }
+  /** called at the instant the glass is passed. True if a scene is looking after it. */
+  crossed(from: string, to: string): boolean {
+    const g = this.g, outward = parentOf(from) === to, D = g.world.def.dome; if (!outward) return !!this.pull; const w = g.world, y = w.glass!.position.y;
+    if (!g.store.flag('out.' + from) && from !== 'void') { this.arrive(from, to, this.pull?.rate ?? 0.35); return true; }
+    if (this.pull) { const p = this.pull; Object.assign(p, { x: D!.x, y: y + 1, z: D!.z, goal: 0.6 }); this.run(async (q) => { await q.until(() => g.stage.at.dist > 40, 10); this.pull = null; g.above(to, 1.0); await q.wait(1.4); this.hush(false); }); return true; } return false;
+  }
+  /** a world seen from outside for the first time, and the one it was standing in */
+  private arrive(from: string, to: string, rate: number) {
+    const g = this.g, w = g.world, D = w.def.dome!, y = w.glass!.position.y, k = ORDER.indexOf(to); this.run(async (q) => {
+      this.hush(); const p = (this.pull = { rate, goal: 0.11, k: 1.6, x: D.x, y: y + 1.3, z: D.z, hug: 0.7, pitch: 0.62 }); g.sound.scene('ah', k); await q.wait(1.4);
+      await g.story.tell(from + '.out', { flow: q, gap: 1.0, cls: 'low' }); g.S.flags['out.' + from] = 1; g.store.touch(); p.goal = 0.5; p.hug = 0.5; await q.until(() => g.stage.at.dist > 52, 8); p.goal = 0; await q.wait(0.6); this.pull = null;
+      g.stage.go({ x: 0, y: 0, z: 4, dist: to === 'void' ? 74 : 118, pitch: 0.6, yaw: 0, aperture: 0.4 }, 2.2); g.ui.setPlacard(`${ORDINAL[k]} movement`, WORLDS[k].movement, WORLDS[k].name); await g.story.tell(to + '.in', { flow: q, lead: 1.6, gap: 0.8 }); g.ui.setPlacard(null);
+      const i = g.levelsOf(to).findIndex((l) => !g.S.done[l.id]); if (i < 0) { this.hush(false); return; } const l = g.levelAt(to, i)!; if (!w.slots[i].view) { g.lay(w, i, l, false); g.sound.scene('rise'); } g.cine = false; g.take(i, false); g.cine = true; g.dress(); g.frame(1.0); await q.wait(2.4); this.hush(false); g.frame(0.5); this.greet(l); g.stage.prune();
+    });
+  }
+  /** somewhere else entirely, by way of the contents page */
+  travel(world: string, slot: number) {
+    const g = this.g; g.ui.closeSheet(); if (g.ui.titleOpen) { g.ui.title(null); g.sound.scene('begin'); } if (world === g.worldId) { g.cine = false; this.orbit = null; g.ui.won(null); if (slot >= 0) { g.take(slot, true, 0.7); const l = g.level; if (l) this.greet(l, true); } else { g.drop(); g.above(); g.dress(); } return; }
+    this.run(async (q) => {
+      g.drop(); this.orbit = null; this.hush(); g.story.stop(); const st = g.stage; for (let i = 0; i <= 12; i++) { st.fade = i / 12; await q.wait(0.03); } g.worldId = world; g.ui.world(world); st.enter(world); g.sound.scene('cross', ORDER.indexOf(world)); st.cut({ x: 0, y: 0, z: 0, dist: 150, pitch: WIDE, yaw: 0, roll: 0 }); if (slot >= 0) { g.cine = false; g.take(slot, false); g.cine = true; g.frame(0.8); } else g.above(world, 0.8); await q.wait(0.05); st.prune();
+      for (let i = 12; i >= 0; i--) { st.fade = i / 12; await q.wait(0.03); } this.hush(false); const l = g.level; if (l) { g.frame(0.5); if (l === ATELIER) this.greetAtelier(); else this.greet(l, true); }
+    });
+  }
+
+  /* ------------------------------------------------------------------------ the ending */
+
+  /** The page is put inside itself, and there is no longer a bottom. */
+  private async finale() {
+    const g = this.g; this.run(async (q) => {
+      const st = g.stage, first = !g.S.flags.ended; this.hush(); g.wind(false); g.sound.scene('fin'); g.world.wakeAll(); this.allow(() => { this.stopFall(); this.epilogue(first); }); g.stage.get('meadow');
+      st.go({ dist: g.home!.dist * 1.1, pitch: 1.12, aperture: 0.5 }, 2.2); await q.wait(3.2); this.startFall(); await q.wait(1.5); await g.story.tell('fin.fall', { flow: q, cls: 'mid', hold: true }); await q.wait(0.8); g.ui.say(null); await q.wait(2.2);
+      g.sound.scene('fin.i'); await g.story.tell('fin.i', { flow: q, gap: 1.3, cls: 'mid' }); await q.wait(1.6); const mood = ['fin.pulse', 'fin.breath', 'fin.sea', 'fin.build', 'fin.was']; await g.story.tell('fin.mine', { flow: q, gap: 1.5, cls: 'mid', onLine: (i) => { g.sound.scene(mood[i], i); this.hue = i + 1; } }); await q.wait(1.8);
+      this.fall!.goal = 1.5; g.sound.scene('fin.rush'); await g.story.tell('fin.you', { flow: q, gap: 0.9, cls: 'mid', hold: true, onLine: (i) => { if (i === 1) { g.sound.scene('fin.you'); this.flash = { t: 0, up: 1.7 }; } } }); await q.wait(0.4); this.onSkip = null; g.ui.skip(false); this.stopFall(); this.epilogue(first, q);
+    });
+  }
+  hue = 0; private hueNow = 0; flash: { t: number; up: number } | null = null;
+  private startFall() {
+    const g = this.g, v = g.view!, box = g.desk!.root.ents.find((e) => e.self)!, M = v.M, T = v.frameOf([box.id]).premultiply(M.clone().invert()), F = new THREE.Vector3(10, 0.2, 6);
+    /* the one point that is in the same place in every page */ for (let i = 0; i < 90; i++) F.applyMatrix4(T); F.applyMatrix4(M); this.fall = { rate: 0, goal: 0.3, F, yaw: Math.PI / 2, n: 0, loops: 0, open: false };
+    const c = new THREE.Vector3().setFromMatrixColumn(T, 0); this.fall.yaw = Math.atan2(-c.z, c.x);
+  }
+  private falling(dt: number) {
+    const f = this.fall!, st = this.g.stage, a = st.at, v = this.g.view!, K = 1 / GOLDEN.s, L = Math.log(K); f.rate += (f.goal - f.rate) * (1 - Math.exp(-dt * 0.5)); const h = 1 - Math.exp(-dt * 0.9); a.x += (f.F.x - a.x) * h; a.y += (f.F.y - a.y) * h; a.z += (f.F.z - a.z) * h; a.dist *= Math.exp(-f.rate * dt); a.yaw += ((f.yaw * f.rate) / L) * dt * smooth(0, 0.12, f.rate); const t = this.g.clock; a.pitch += (1.02 + 0.16 * Math.sin(t * 0.11) - a.pitch) * Math.min(1, dt * 0.4); a.aperture = 0.45;
+    /* once nothing outside the first box can be seen, there may as well be more of it outside */
+    if (!f.open && a.dist < 4.4) { f.open = true; v.outer = 7; this.g.world.bare(true); } if (f.open) while (a.dist < 12) { a.dist *= K; a.yaw -= f.yaw; f.n++; } Object.assign(st.to, a); this.hueNow += (this.hue - this.hueNow) * Math.min(1, dt * 0.7); v.hue = this.hueNow;
+    if (this.flash) { this.flash.t += dt; st.white = smooth(0, this.flash.up, this.flash.t); }
+  }
+  private stopFall() { const g = this.g, v = g.view; if (v) { v.outer = 0; v.hue = 0; } if (g.worldId === 'void') g.world.bare(false); this.fall = null; this.hue = this.hueNow = 0; }
+  private epilogue(first: boolean, q0?: Flow) {
+    const g = this.g; void q0; this.run(async (q) => {
+      const st = g.stage; g.S.flags.ended = 1; g.store.flush(); st.white = 1; g.cine = true; g.ui.say(null); g.drop(); g.dress(); g.stage.worlds.forEach((w, k) => { if (k === 'meadow') { w.dispose(); g.stage.worlds.delete(k); } }); g.worldId = 'meadow'; g.ui.world('meadow'); st.enter('meadow'); const w = g.world; w.lifeAll = 1; this.flash = null;
+      const s = w.slots[0]; st.cut({ x: s.x, y: 1.2, z: s.z, dist: 15, pitch: 0.5, yaw: -0.5, roll: 0, aperture: 1.2, fov: 24 }); st.to = { ...st.at }; g.sound.scene('home'); st.go({ x: 0, y: 1, z: 4, dist: 104, pitch: 0.34, yaw: 0.25, aperture: 0.5 }, 6); await q.wait(0.6); for (let i = 40; i >= 0; i--) { st.white = i / 40; await q.wait(0.05); }
+      await q.wait(3.2); await g.story.tell('fin.name', { flow: q, lead: 0.5, gap: 1.4, cls: 'low' }); sheets.word(g, true); g.sound.scene('title'); await q.wait(4.5); await g.story.tell('fin.thanks', { flow: q, cls: 'low' }); await q.wait(2.4); sheets.word(g, false);
+      const secs = 58; this.orbit = { yaw: 0.02, dist: 0.0012, pitch: 0.42 }; sheets.credits(g, secs); this.allow(() => { this.orbit = null; g.ui.credits(null); this.home(first); }); await q.wait(secs * 0.96); this.onSkip = null; g.ui.credits(null); this.home(first);
+    });
+  }
+  private home(first: boolean) { this.run(async (q) => { const g = this.g; this.orbit = null; g.above('meadow', 1.6); await q.wait(1.8); this.hush(false); if (first) g.ui.toast('There is a light on, under the glass on the hill.', false, 7000); }); }
+
+  menu() { sheets.menu(this.g); }
+  photo(on: boolean) { sheets.photo(this.g, on); }
+  mute() { const g = this.g, S = g.S.settings, m = S.music + S.sound + S.voice > 0; if (m) { g.S.flags.vol = [S.music, S.sound, S.voice]; S.music = S.sound = S.voice = 0; } else [S.music, S.sound, S.voice] = g.S.flags.vol || [0.8, 0.8, 1]; g.sound.levels(S.music, S.sound, S.voice); g.store.touch(); g.ui.toast(m ? 'Silence.' : 'Sound.'); }
+  nameBox(e: Ent) { sheets.nameBox(this.g, e); }
+}
+void clamp; void levelById; void TAU;

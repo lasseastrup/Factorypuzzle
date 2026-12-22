@@ -76,7 +76,7 @@ export function printPage(p: Plot, o: PagePrint, maxPx = 2560): THREE.CanvasText
     for (const [x, y] of [[-mx + 0.4, -mt + 0.4], [p.w + mx - 0.4, -mt + 0.4], [-mx + 0.4, p.h + mf - 0.4], [p.w + mx - 0.4, p.h + mf - 0.4]]) { ring(x, y, 0.2, 0.03, GOLD(0.95)); ring(x, y, 0.09, 0.05, GOLD(0.95)); }
     if (o.title) text(o.title, 0.02, -0.52, 0.92, INK(0.95), "'EB Garamond'", 'left', '500');
     if (o.folio) text(o.folio, p.w - 0.02, -0.52, 0.92, INK(0.95), "'EB Garamond'", 'right', '500');
-    if (o.movement) text(o.movement.toUpperCase(), p.w / 2, -0.6, 0.27, INK(0.75), "'Jost Variable'", 'center', '500', 0.14);
+    if (o.movement) text(o.movement.toUpperCase(), p.w / 2, -0.6, 0.27, INK(0.75), "Jost", 'center', '500', 0.14);
     if (o.law) {
       text(o.law, p.w / 2, p.h + 0.98, 0.5, INK(0.92), "'EB Garamond'", 'center', 'italic');
       const tw = 3.4; line(p.w / 2 - tw - 2.2, p.h + 0.82, p.w / 2 - tw, p.h + 0.82, 0.02, INK(0.6)); line(p.w / 2 + tw, p.h + 0.82, p.w / 2 + tw + 2.2, p.h + 0.82, 0.02, INK(0.6));

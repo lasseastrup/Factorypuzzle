@@ -105,8 +105,8 @@ export class Desk {
   cards(): TrayCard[] {
     const out: TrayCard[] = [], p = this.root;
     for (const c of this.level.tray) {
-      if (c.fold) { const L = levelById(c.fold); const there = p.ents.some((e) => e.type === 'box'); out.push({ ...c, key: 'fold:' + c.fold, name: L.title, left: there ? 0 : 1, def: this.folded(c.fold) }); continue; }
-      if (c.self) { out.push({ ...c, key: 'self', name: 'This page', left: p.ents.some((e) => e.type === 'box') ? 0 : 1 }); continue; }
+      if (c.fold) { const L = levelById(c.fold); const there = p.ents.some((e) => e.type === 'box' && !e.self && e.name === L.title); out.push({ ...c, key: 'fold:' + c.fold, name: L.title, left: there ? 0 : 1, def: this.folded(c.fold) }); continue; }
+      if (c.self) { out.push({ ...c, key: 'self', name: 'This page', left: p.ents.some((e) => e.type === 'box' && e.self) ? 0 : 1 }); continue; }
       const m = MACHINES[c.type], s = this.level.stock?.[c.type]; let left: number | null = s != null ? s - this.used(p, c.type) : null;
       if (c.type === 'drill') left = this.path.length ? 0 : p.nodes.length - p.ents.filter((e) => e.type === 'drill').length;
       const r = c.recipe ? m.recipes.find((q) => q.id === c.recipe) : null;
