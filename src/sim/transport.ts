@@ -38,7 +38,7 @@ export interface EntRT {
   owed: number[]; hold: { t: number }[];      // self-box: what is inside
   marks: Mark[]; lastLand: number; total: number;   // bells
 }
-export interface Mark { t: number; extra: boolean; item: ItemId; n: number }
+export interface Mark { t: number; extra: boolean; item: ItemId; n: number; at: number; link: HLink }
 
 export type SimEvent =
   | { k: 'soon'; ent: HEnt; item: ItemId; t: number; deep: number }
@@ -237,7 +237,7 @@ export class Transport {
       else { land = Math.abs(due - (rt.lastLand + T)) < 0.02 ? rt.lastLand + T : due; rt.lastLand = land; }
     }
     rt.total++;
-    const m: Mark = { t: land, extra, item, n: rt.total };
+    const m: Mark = { t: land, extra, item, n: rt.total, at: now, link: k.l.src };
     rt.marks.push(m);
     while (rt.marks.length && rt.marks[0].t < now - TURN * (free ? 24 : 2)) rt.marks.shift();
     this.events.push({ k: 'drop', ent: n.e.src, item, t: now, land, link: k.l.src, extra, n: rt.total });
