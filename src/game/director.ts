@@ -24,7 +24,9 @@ export class Director {
   /** the page that contains itself is only offered once it has been missed */
   offered = false; private near = false; private beamAt: { x: number; z: number; until: () => boolean } | null = null; private hands: { a: () => [number, number] | null; b: () => [number, number] | null; t: number } | null = null; private onSkip: (() => void) | null = null;
   /** falling into the page */
-  fall: { rate: number; goal: number; F: THREE.Vector3; yaw: number; n: number; loops: number; open: boolean } | null = null;
+  fall: { rate: number; goal: number; F: THREE.Vector3; yaw: number; n: number; loops: number; open: boolean; from: number; t: number } | null = null;
+  /** where the light comes from while falling, relative to whoever is falling */
+  side = -1.1;
   constructor(g: Game) { this.g = g; }
   get busy() { return !!this.scene; }
 
@@ -162,7 +164,7 @@ export class Director {
       g.cine = false; g.dress(); g.ui.setPlacard(null); g.ui.toast(g.ui.touch ? 'Pinch. All the way out.' : 'Scroll. All the way out.', false, 9000); await q.until(() => g.worldId !== id || g.stage.to.dist > 165, 9); if (g.worldId === id) this.leaving(q);
     });
   }
-  private leaving(_q?: Flow) { const g = this.g; g.stage.get(parentOf(g.worldId)); this.hush(); g.sound.scene('out'); this.pull = { rate: 0.05, goal: 0.42, k: 1.1, x: 0, y: 0, z: 0, hug: 0.9 }; }
+  private leaving(_q?: Flow) { const g = this.g; g.ui.toast(null); g.stage.get(parentOf(g.worldId)); this.hush(); g.sound.scene('out'); this.pull = { rate: 0.05, goal: 0.42, k: 1.1, x: 0, y: 0, z: 0, hug: 0.9 }; }
   async stepOut() { const g = this.g; if (this.scene || !g.mayLeave(g.worldId)) return; this.run(async (q) => { g.drop(); const id = g.worldId; this.leaving(q); await q.until(() => g.worldId !== id, 25); }); }
   /** through the glass, inwards */
   stepIn() {
@@ -181,7 +183,7 @@ export class Director {
   private arrive(from: string, to: string, rate: number) {
     const g = this.g, w = g.world, D = w.def.dome!, y = w.glass!.position.y, k = ORDER.indexOf(to); this.run(async (q) => {
       this.hush(); const p = (this.pull = { rate, goal: 0.11, k: 1.6, x: D.x, y: y + 1.3, z: D.z, hug: 0.7, pitch: 0.62 }); g.sound.scene('ah', k); await q.wait(1.4);
-      await g.story.tell(from + '.out', { flow: q, gap: 1.0, cls: 'low' }); g.S.flags['out.' + from] = 1; g.store.touch(); p.goal = 0.5; p.hug = 0.5; await q.until(() => g.stage.at.dist > 52, 8); p.goal = 0; await q.wait(0.6); this.pull = null;
+      await g.story.tell(from + '.out', { flow: q, gap: 1.0, cls: 's1' }); g.S.flags['out.' + from] = 1; g.store.touch(); p.goal = 0.5; p.hug = 0.5; await q.until(() => g.stage.at.dist > 52, 8); p.goal = 0; await q.wait(0.6); this.pull = null;
       g.stage.go({ x: 0, y: 0, z: 4, dist: to === 'void' ? 74 : 118, pitch: 0.6, yaw: 0, aperture: 0.4 }, 2.2); g.ui.setPlacard(`${ORDINAL[k]} movement`, WORLDS[k].movement, WORLDS[k].name); await g.story.tell(to + '.in', { flow: q, lead: 1.6, gap: 0.8 }); g.ui.setPlacard(null);
       const i = g.levelsOf(to).findIndex((l) => !g.S.done[l.id]); if (i < 0) { this.hush(false); return; } const l = g.levelAt(to, i)!; if (!w.slots[i].view) { g.lay(w, i, l, false); g.sound.scene('rise'); } g.cine = false; g.take(i, false); g.cine = true; g.dress(); g.frame(1.0); await q.wait(2.4); this.hush(false); g.frame(0.5); this.greet(l); g.stage.prune();
     });
@@ -201,7 +203,7 @@ export class Director {
   private async finale() {
     const g = this.g; this.run(async (q) => {
       const st = g.stage, first = !g.S.flags.ended; this.hush(); g.wind(false); g.sound.scene('fin'); g.world.wakeAll(); this.allow(() => { this.stopFall(); this.epilogue(first); }); g.stage.get('meadow');
-      st.go({ dist: g.home!.dist * 1.1, pitch: 1.12, aperture: 0.5 }, 2.2); await q.wait(3.2); this.startFall(); await q.wait(1.5); await g.story.tell('fin.fall', { flow: q, cls: 'mid', hold: true }); await q.wait(0.8); g.ui.say(null); await q.wait(2.2);
+      st.go({ dist: g.home!.dist * 1.1, pitch: 1.12, aperture: 0.5 }, 2.2); await q.wait(3.2); this.startFall(); await q.wait(1.5); await g.story.tell('fin.fall', { flow: q, cls: 'mid', gap: 0.9 }); await q.wait(2.6);
       g.sound.scene('fin.i'); await g.story.tell('fin.i', { flow: q, gap: 1.3, cls: 'mid' }); await q.wait(1.6); const mood = ['fin.pulse', 'fin.breath', 'fin.sea', 'fin.build', 'fin.was']; await g.story.tell('fin.mine', { flow: q, gap: 1.5, cls: 'mid', onLine: (i) => { g.sound.scene(mood[i], i); this.hue = i + 1; } }); await q.wait(1.8);
       this.fall!.goal = 1.5; g.sound.scene('fin.rush'); await g.story.tell('fin.you', { flow: q, gap: 0.9, cls: 'mid', hold: true, onLine: (i) => { if (i === 1) { g.sound.scene('fin.you'); this.flash = { t: 0, up: 1.7 }; } } }); await q.wait(0.4); this.onSkip = null; g.ui.skip(false); this.stopFall(); this.epilogue(first, q);
     });
@@ -209,21 +211,21 @@ export class Director {
   hue = 0; private hueNow = 0; flash: { t: number; up: number } | null = null;
   private startFall() {
     const g = this.g, v = g.view!, box = g.desk!.root.ents.find((e) => e.self)!, M = v.M, T = v.frameOf([box.id]).premultiply(M.clone().invert()), F = new THREE.Vector3(10, 0.2, 6);
-    /* the one point that is in the same place in every page */ for (let i = 0; i < 90; i++) F.applyMatrix4(T); F.applyMatrix4(M); this.fall = { rate: 0, goal: 0.3, F, yaw: Math.PI / 2, n: 0, loops: 0, open: false };
+    /* the one point that is in the same place in every page */ for (let i = 0; i < 90; i++) F.applyMatrix4(T); F.applyMatrix4(M); this.fall = { rate: 0, goal: 0.3, F, yaw: Math.PI / 2, n: 0, loops: 0, open: false, from: g.stage.at.yaw, t: 0 };
     const c = new THREE.Vector3().setFromMatrixColumn(T, 0); this.fall.yaw = Math.atan2(-c.z, c.x);
   }
   private falling(dt: number) {
-    const f = this.fall!, st = this.g.stage, a = st.at, v = this.g.view!, K = 1 / GOLDEN.s, L = Math.log(K); f.rate += (f.goal - f.rate) * (1 - Math.exp(-dt * 0.5)); const h = 1 - Math.exp(-dt * 0.9); a.x += (f.F.x - a.x) * h; a.y += (f.F.y - a.y) * h; a.z += (f.F.z - a.z) * h; a.dist *= Math.exp(-f.rate * dt); a.yaw += ((f.yaw * f.rate) / L) * dt * smooth(0, 0.12, f.rate); const t = this.g.clock; a.pitch += (1.02 + 0.16 * Math.sin(t * 0.11) - a.pitch) * Math.min(1, dt * 0.4); a.aperture = 0.45;
+    const f = this.fall!; f.t += dt; const st = this.g.stage, a = st.at, v = this.g.view!, K = 1 / GOLDEN.s, L = Math.log(K); f.rate += (f.goal - f.rate) * (1 - Math.exp(-dt * 0.5)); const h = 1 - Math.exp(-dt * 0.9); a.x += (f.F.x - a.x) * h; a.y += (f.F.y - a.y) * h; a.z += (f.F.z - a.z) * h; a.dist *= Math.exp(-f.rate * dt); a.yaw += ((f.yaw * f.rate) / L) * dt * smooth(0, 0.12, f.rate); const t = this.g.clock; a.pitch += (1.02 + 0.16 * Math.sin(t * 0.11) - a.pitch) * Math.min(1, dt * 0.4); a.aperture = 0.45;
     /* once nothing outside the first box can be seen, there may as well be more of it outside */
-    if (!f.open && a.dist < 4.4) { f.open = true; v.outer = 7; this.g.world.bare(true); } if (f.open) while (a.dist < 12) { a.dist *= K; a.yaw -= f.yaw; f.n++; } Object.assign(st.to, a); this.hueNow += (this.hue - this.hueNow) * Math.min(1, dt * 0.7); v.hue = this.hueNow;
+    if (!f.open && a.dist < 4.4) { f.open = true; v.outer = 7; this.g.world.bare(true); } if (f.open) while (a.dist < 12) { a.dist *= K; a.yaw -= f.yaw; f.n++; } this.g.world.turn = a.yaw - f.from + this.side * smooth(0, 7, f.t); Object.assign(st.to, a); this.hueNow += (this.hue - this.hueNow) * Math.min(1, dt * 0.7); v.hue = this.hueNow;
     if (this.flash) { this.flash.t += dt; st.white = smooth(0, this.flash.up, this.flash.t); }
   }
-  private stopFall() { const g = this.g, v = g.view; if (v) { v.outer = 0; v.hue = 0; } if (g.worldId === 'void') g.world.bare(false); this.fall = null; this.hue = this.hueNow = 0; }
+  private stopFall() { const g = this.g, v = g.view; if (v) { v.outer = 0; v.hue = 0; } if (g.worldId === 'void') { g.world.bare(false); g.world.turn = 0; } this.fall = null; this.hue = this.hueNow = 0; }
   private epilogue(first: boolean, q0?: Flow) {
     const g = this.g; void q0; this.run(async (q) => {
       const st = g.stage; g.S.flags.ended = 1; g.store.flush(); st.white = 1; g.cine = true; g.ui.say(null); g.drop(); g.dress(); g.stage.worlds.forEach((w, k) => { if (k === 'meadow') { w.dispose(); g.stage.worlds.delete(k); } }); g.worldId = 'meadow'; g.ui.world('meadow'); st.enter('meadow'); const w = g.world; w.lifeAll = 1; this.flash = null;
       const s = w.slots[0]; st.cut({ x: s.x, y: 1.2, z: s.z, dist: 15, pitch: 0.5, yaw: -0.5, roll: 0, aperture: 1.2, fov: 24 }); st.to = { ...st.at }; g.sound.scene('home'); st.go({ x: 0, y: 1, z: 4, dist: 104, pitch: 0.34, yaw: 0.25, aperture: 0.5 }, 6); await q.wait(0.6); for (let i = 40; i >= 0; i--) { st.white = i / 40; await q.wait(0.05); }
-      await q.wait(3.2); await g.story.tell('fin.name', { flow: q, lead: 0.5, gap: 1.4, cls: 'low' }); sheets.word(g, true); g.sound.scene('title'); await q.wait(4.5); await g.story.tell('fin.thanks', { flow: q, cls: 'low' }); await q.wait(2.4); sheets.word(g, false);
+      await q.wait(3.2); await g.story.tell('fin.name', { flow: q, lead: 0.5, gap: 1.4, cls: 's1' }); sheets.word(g, true); g.sound.scene('title'); await q.wait(4.5); await g.story.tell('fin.thanks', { flow: q, cls: 's1' }); await q.wait(2.4); sheets.word(g, false);
       const secs = 58; this.orbit = { yaw: 0.02, dist: 0.0012, pitch: 0.42 }; sheets.credits(g, secs); this.allow(() => { this.orbit = null; g.ui.credits(null); this.home(first); }); await q.wait(secs * 0.96); this.onSkip = null; g.ui.credits(null); this.home(first);
     });
   }

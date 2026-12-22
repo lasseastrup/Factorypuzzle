@@ -37,7 +37,7 @@ function settingsRows(g: Game): Kid[] {
   ];
 }
 function eraser(g: Game) { let sure = false; const b = btn('Forget', () => { if (!sure) { sure = true; b.lastChild!.textContent = 'Really?'; return; } g.store.wipe(); location.reload(); }, '.ghost'); return b; }
-export function words(g: Game) { const s = g.S.settings.subs; g.ui.sayStyle = s === 'large' ? 'big' : s === 'boxed' ? 'boxed' : s === 'off' ? 'hide' : ''; }
+export function words(g: Game) { const s = g.S.settings.subs; g.ui.sayStyle = s === 'large' ? 'big' : s === 'boxed' ? 'boxed' : s === 'off' ? 'hide2' : ''; }
 /** some pages may have opened or shut */
 function refresh(g: Game) { for (const [id, w] of g.stage.worlds) g.levelsOf(id).forEach((l, i) => { if (g.open(l) && !w.slots[i].view) g.lay(w, i, l, true); }); if (g.S.settings.all) { const v = g.stage.worlds.get('void'); if (v && !v.slots[1]?.view) g.lay(v, 1, ATELIER, true); const m = g.stage.worlds.get('meadow'); if (m?.glassU) m.glassU.uDark.value = 0; } g.dress(); }
 

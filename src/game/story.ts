@@ -20,5 +20,5 @@ export class Story {
   stop() { if (this.talk) { this.talk.kill(); this.talk = null; } if (this.speaking) { this.g.sound.hush(); this.g.ui.say(null); } this.speaking = null; }
   step(dt: number) { this.talk?.step(dt); if (!this.speaking) this.quietFor += dt; }
   hurry() { if (this.talk && this.speaking) { this.talk.skip(); return true; } return false; }
-  private style() { return { meadow: 's1', highlands: '', sea: '', snow: 'big', void: 's3' }[this.g.worldId] ?? ''; }
+  private style() { return this.g.cine ? 's1' : ''; }
 }

@@ -14,6 +14,7 @@ import { LAMPS, LIVES, U } from './shade.ts';
 import { ORDER, WORLD_DEFS, plinth, type WorldDef } from './worlds.ts';
 
 export const PAGE_Y = 0.42, GLASS_R = 5, GLASS_K = GLASS_R / DOME;
+const UP = new THREE.Vector3(0, 1, 0);
 export interface Slot { view: PlotView | null; page: Page | null; furniture: THREE.Mesh | null; up: number; goal: number; x: number; z: number; w: number; h: number; print: PagePrint | null; plot: Plot | null; rings: { x: number; z: number; t: number }[] }
 
 export class World {
@@ -110,7 +111,7 @@ export class World {
 
   /** write this world's weather and light into the shared uniforms */
   apply() {
-    const D = this.def, c = new THREE.Color(); U.uTime.value = this.t; U.uSunDir.value.set(...D.sun).normalize(); c.setHex(D.sunCol).multiplyScalar(D.sunI * 0.32); U.uSunCol.value.set(c.r, c.g, c.b);
+    const D = this.def, c = new THREE.Color(); U.uTime.value = this.t; U.uSunDir.value.set(...D.sun).normalize(); if (this.turn || this.scene.environmentRotation.y) { U.uSunDir.value.applyAxisAngle(UP, this.turn); this.scene.environmentRotation.y = this.turn; } c.setHex(D.sunCol).multiplyScalar(D.sunI * 0.32); U.uSunCol.value.set(c.r, c.g, c.b);
     c.setHex(D.fogCol); U.uFogCol.value.set(c.r, c.g, c.b); c.setHex(D.fogSun); U.uFogSun.value.set(c.r, c.g, c.b); U.uFog.value.set(...D.fog); U.uCloud.value.set(...D.cloud); U.uWeather.value.set(...D.weather); U.uWind.value.set(D.wind[0], D.wind[1], D.wind[2], 0);
     for (let i = 0; i < LIVES; i++) U.uLife.value[i].copy(this.life[i]); U.uLifeOn.value.set(this.on); U.uLifeAll.value = this.lifeAll;
     /* the nearest lanterns win */
@@ -121,11 +122,19 @@ export class World {
     for (const e of s.view.sim.events) if (e.k === 'drop' && !e.extra && s.page && s.plot?.ents.includes(e.ent as any)) s.rings.push({ x: (e.ent as any).x, z: (e.ent as any).z, t: e.land }); s.view.sim.events.length = 0; });
     this.clock += dt; }
 
-  /** Prepare to be drawn. `ppu`: how many pixels one of our metres covers near the focus. */
-  update(dt: number, cam: THREE.PerspectiveCamera, focus: THREE.Vector3, dist: number, height: number, draw: (i: number, s: Slot, ppu: number) => void) {
-    this.t += dt; this.focus.copy(focus); this.dist = dist;
+  /** the whole sky, swung round by so much */
+  turn = 0;
+  /** time passes, whether or not anybody is looking */
+  advance(dt: number) {
+    this.t += dt;
     for (let i = this.waves.length - 1; i >= 0; i--) { const w = this.waves[i], L = this.life[w.i]; L.z += w.speed * dt * (1 + L.z * 0.012); this.on[w.i] = smooth(w.max, w.max * 0.82, L.z); if (L.z >= w.max) { L.z = w.max; this.on[w.i] = 0; this.waves.splice(i, 1); } }
     this.slots.forEach((s, i) => { if (s.up !== s.goal) { const d = Math.sign(s.goal - s.up) * dt / 2.4; s.up = Math.abs(s.goal - s.up) <= Math.abs(d) ? s.goal : s.up + d; this.lift(i); if (s.view && s.up < 1 && s.up > 0.02) { for (let q = 0; q < 5; q++) { const e = Math.random() * 4 | 0, u = Math.random() * 2 - 1, W = s.w / 2 + 1.7, H = s.h / 2 + 2; const x = s.x + (e < 2 ? (e ? W : -W) : u * W), z = s.z + (e < 2 ? u * H : e === 2 ? H : -H); this.fx.add(FX.dust, x, 0.15, z, (Math.random() - 0.5) * 1.2, 0.8 + Math.random(), (Math.random() - 0.5) * 1.2, 0.5, 1.6, 0.72, 0.64, 0.5, 0.22, { grow: 2.4, drag: 1.4 }); } } } });
+  }
+  private drawn = 0;
+
+  /** Prepare to be drawn. `ppu`: how many pixels one of our metres covers near the focus. */
+  update(cam: THREE.PerspectiveCamera, focus: THREE.Vector3, dist: number, height: number, draw: (i: number, s: Slot, ppu: number) => void) {
+    const dt = clamp(this.t - this.drawn, 0, 0.25); this.drawn = this.t; this.focus.copy(focus); this.dist = dist;
     this.apply();
     /* the sun follows whatever is being looked at; steps of one texel, so edges don't crawl */
     const half = clamp(dist * 0.62, 1.6, DOME), sh = this.sun.shadow, k = sh.camera; if (Math.abs(k.right - half) / half > 0.12) { k.left = k.bottom = -half; k.right = k.top = half; k.near = 20; k.far = 420; k.updateProjectionMatrix(); sh.normalBias = Math.min(0.02, half * 0.0024) + half * 0.0011; }

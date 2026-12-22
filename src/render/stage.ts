@@ -63,7 +63,7 @@ export class Stage {
     const a = this.at, b = this.to, k = 1 - Math.exp(-dt / Math.max(0.001, this.ease)); this.n += dt * 60;
     for (const q of ['x', 'y', 'z', 'pitch', 'roll', 'fov', 'aperture'] as const) (a as any)[q] = ((a as any)[q] || 0) + (((b as any)[q] || 0) - ((a as any)[q] || 0)) * k;
     a.dist = Math.exp(Math.log(a.dist) + (Math.log(b.dist) - Math.log(a.dist)) * k); let d = b.yaw - a.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); a.yaw += d * k; if (Math.abs(a.yaw) > TAU) a.yaw %= TAU;
-    this.shake *= Math.exp(-dt * 3.5);
+    this.shake *= Math.exp(-dt * 3.5); this.engine.time += dt; for (const w of this.worlds.values()) w.advance(dt);
     this.cross();
   }
   private cross() {
@@ -76,8 +76,8 @@ export class Stage {
   }
   private shift(M: THREE.Matrix4, k: number) { for (const s of [this.at, this.to]) { const v = new THREE.Vector3(s.x, s.y, s.z).applyMatrix4(M); s.x = v.x; s.y = v.y; s.z = v.z; s.dist *= k; } }
 
-  render(dt: number, to: THREE.WebGLRenderTarget | null = null) {
-    const e = this.engine, w = this.main, a = this.at; e.time += dt; this.pose(this.cam, a);
+  render(to: THREE.WebGLRenderTarget | null = null) {
+    const e = this.engine, w = this.main, a = this.at; this.pose(this.cam, a);
     const focus = new THREE.Vector3(a.x, a.y, a.z), D = w.def.dome; let near = 0;
     /* what is under the glass? */
     this.portal = null;
@@ -89,16 +89,16 @@ export class Stage {
         if (!this.rt || this.rt.width !== W || this.rt.height !== H) { this.rt?.depthTexture?.dispose(); this.rt?.dispose(); this.rt = e.sceneTarget(W, H, e.q.msaa ? 4 : 0); }
         const m = w.inward(), ic = this.inner, k = 1 / GLASS_K; ic.position.copy(this.cam.position).applyMatrix4(m); ic.quaternion.copy(this.cam.quaternion); ic.fov = this.cam.fov; ic.aspect = this.cam.aspect; ic.near = Math.max(1, this.cam.near * k); ic.far = this.cam.far * k; ic.updateProjectionMatrix(); ic.updateMatrixWorld();
         const inF = focus.clone().applyMatrix4(m), id = ic.position.length(); if (inF.length() > DOME * 0.7) inF.set(0, 0, 0); if (inn.glassU) inn.glassU.uOn.value = 0;
-        inn.update(dt, ic, inF, id, H, (i, s, ppu) => s.view!.draw({ ppu, fx: null, quiet: true }));
+        inn.update(ic, inF, id, H, (i, s, ppu) => s.view!.draw({ ppu, fx: null, quiet: true }));
         e.gl.info.reset(); e.gl.setRenderTarget(this.rt); e.gl.setClearColor(0x000000, 1); e.gl.clear(true, true, false); e.gl.render(inn.scene, ic); w.glassU.tIn.value = this.rt.texture; w.glassU.uOn.value = 1; w.glassU.uRes.value.set(e.w, e.h);
       } else w.glassU.uOn.value = 0;
     }
-    w.update(dt, this.cam, focus, a.dist, e.h, (i, s, ppu) => this.drawSlot(w, i, s, ppu));
+    w.update(this.cam, focus, a.dist, e.h, (i, s, ppu) => this.drawSlot(w, i, s, ppu));
     /* a world seen from just outside its own glass is still graded as itself */
     let look = w.look; if (this.portal && near > 0) look = mixLook(w.look, this.portal.look, near); if (this.exposure !== 1) look = { ...look, exposure: look.exposure * this.exposure }; this.lookNow = look;
-    const unit = clamp(a.dist / 50, 0.02, 5); const sun = new THREE.Vector3(...w.def.sun).normalize();
+    const unit = clamp(a.dist / 50, 0.02, 5); const sun = new THREE.Vector3(...w.def.sun).normalize().applyAxisAngle(this.cam.up.set(0, 1, 0), w.turn);
     e.render({ scene: w.scene, camera: this.cam, look, focus: a.dist, aperture: a.aperture ?? 0.6, unit, sun, shaftCol: new THREE.Color(w.def.sunCol), fade: this.fade, white: this.white }, to);
   }
   /** build what will be needed, before it is */
-  warm(id: string) { const w = this.get(id); w.update(0, this.inner, new THREE.Vector3(), 160, 100, (_i, s) => s.view!.draw({ ppu: 2 })); this.engine.gl.compile(w.scene, this.cam); }
+  warm(id: string) { const w = this.get(id); w.update(this.inner, new THREE.Vector3(), 160, 100, (_i, s) => s.view!.draw({ ppu: 2 })); this.engine.gl.compile(w.scene, this.cam); }
 }

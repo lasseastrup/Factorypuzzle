@@ -31,9 +31,8 @@ export class UI {
     this.right = h('div.corner.r.hide', null, B('undo', 'undo', 'Undo'), B('redo', 'redo', 'Redo', '.opt'), B('wind', 'wind', 'Wind the clock on'), B('rates', 'gauge', 'Show rates', '.opt'), B('hint', 'lamp', 'A hint'), B('menu', 'gear', 'Everything else'));
     this.dl = h('div.dials.num.hide'); this.tray = h('div.tray', { role: 'toolbar', 'aria-label': 'Machines' }); this.belts = h('div.belts.num', { role: 'radiogroup', 'aria-label': 'Belt grade' }); this.foot = h('div.foot.hide', null, this.tray, this.belts);
     this.sayEl = h('div.say', { 'aria-live': 'polite' }); this.skipEl = h('button.skip.hide', { onclick: () => this.on('skip') }, 'Skip'); this.noteEl = h('div.note.hide'); this.toastEl = h('div.toast.hide', { role: 'status' }); this.tagEl = h('div.tag.num.hide'); this.labEl = h('div.hide'); this.rateEl = h('div.num'); this.wonEl = h('div.won.num.hide'); this.placard = h('div.placard.hide'); this.titleEl = h('div.title.hide'); this.fanEl = h('div.fan.num.hide'); this.handEl = h('div.hand.hide', null, icon('hand')); this.photoEl = h('div.photo.hide'); this.credEl = h('div.credits.hide');
-    this.labEl.style.cssText = this.rateEl.style.cssText = 'position:absolute;inset:0;pointer-events:none'; this.el = h('div#', { id: 'ui' }); this.el.removeAttribute('class');
+    this.labEl.style.cssText = this.rateEl.style.cssText = 'position:absolute;inset:0;pointer-events:none'; this.el = h('div', { id: 'ui' });
     this.el.append(this.labEl, this.rateEl, this.placard, this.left, this.right, this.dl, this.sayEl, this.foot, this.wonEl, this.tagEl, this.fanEl, this.noteEl, this.toastEl, this.handEl, this.credEl, this.titleEl, this.photoEl, this.skipEl); host.append(this.el);
-    document.addEventListener('focusin', (e) => { if ((e.target as HTMLElement).matches?.('button') && !(e as any).sourceCapabilities) { /* keyboard focus only */ } });
   }
   world(id: string) { document.documentElement.dataset.world = id; }
   scale(k: number) { document.documentElement.style.setProperty('--k', String(k)); }
@@ -54,8 +53,10 @@ export class UI {
       else for (let i = 0; i < 90; i++) { const a = i * 2.39996323, r = 24.5 * Math.sqrt((i + 0.5) / 90); g += `<circle cx="${27 + Math.cos(a) * r}" cy="${27 + Math.sin(a) * r}" r="1" fill="currentColor" opacity=".25"/>`; }
       const s = svg('0 0 54 54', `${poly ? `<path class="poly" d="${poly}Z"/>` : ''}${g}`), got = h('b'), box = h('div.dial', { title: ITEMS[d.item].name }, h('div.face', null, s, h('img', { src: this.icons.item(d.item), alt: '' })), h('div.t', null, got, h('small', null, `${ITEMS[d.item].plural} a minute`)));
       this.dials.push({ box, got, ticks: [...s.querySelectorAll('line')] as any, lit: -1, free: !!d.free }); return box;
-    }));
+    })); this.fitDials();
   }
+  /** if there is no room for the bells between the name and the buttons, they go underneath */
+  fitDials() { const w = this.dials.reduce((a, d) => a + (d.free ? 246 : 176), 0), n = innerWidth, side = Math.max(this.nm.offsetWidth + 80, n < 620 ? 0 : 300); this.dl.classList.toggle('low', n >= 620 && w / 2 > n / 2 - side - 10); }
   dial(i: number, got: number, want: number, lit: number, ok: boolean) {
     const d = this.dials[i]; if (!d) return; const k = d.free ? got.toFixed(4) : f1(got), t = `${k}|${ok}`;
     if (d.got.dataset.k !== t) { d.got.dataset.k = t; set(d.got, k, h('span', null, ' / ' + (d.free ? want.toFixed(4) : f1(want)))); d.box.classList.toggle('ok', ok); }
@@ -77,7 +78,7 @@ export class UI {
   point(key: string | null) { for (const [k, e] of this.cardEls) e.classList.toggle('point', k === key); }
   cardAt(key: string) { return this.cardEls.get(key)?.getBoundingClientRect() || null; }
   /** how much of the window the page may use */
-  insets() { const f = this.foot.getBoundingClientRect(), n = innerWidth < 620; return { top: n ? 122 : innerHeight < 520 ? 62 : 84, bottom: Math.max(innerHeight < 520 ? 96 : 134, f.height + 26), side: n ? 8 : 26 }; }
+  insets() { const f = this.foot.getBoundingClientRect(), n = innerWidth < 620; return { top: n ? 122 : innerHeight < 520 ? 62 : this.dl.classList.contains('low') ? 142 : 84, bottom: Math.max(innerHeight < 520 ? 96 : 134, f.height + 26), side: n ? 8 : 26 }; }
 
   /* ------------------------------------------------------------------------ small talk */
 
@@ -94,7 +95,7 @@ export class UI {
     this.tagEl.style.left = Math.max(w / 2 + 8, Math.min(innerWidth - w / 2 - 8, x)) + 'px'; this.tagEl.style.top = (below ? Math.min(innerHeight - hh - 8, y + 60) : y - 10) + 'px';
   }
   note(text: string | null, x = 0, y = 0, bad = false) { if (!text) { this.noteEl.classList.add('hide'); return; } if (this.noteEl.textContent !== text) this.noteEl.textContent = text; this.noteEl.classList.toggle('no', bad); this.noteEl.classList.remove('hide'); const w = this.noteEl.offsetWidth / 2 + 6; this.noteEl.style.left = Math.max(w, Math.min(innerWidth - w, x)) + 'px'; this.noteEl.style.top = Math.max(40, y) + 'px'; }
-  toast(text: string, bad = false, ms = 2600) { if (!text) return; this.toastEl.textContent = text; this.toastEl.classList.toggle('no', bad); this.toastEl.classList.remove('hide'); clearTimeout(this.toastT); this.toastT = window.setTimeout(() => this.toastEl.classList.add('hide'), ms + text.length * 22); }
+  toast(text: string | null, bad = false, ms = 2600) { if (!text) { this.toastEl.classList.add('hide'); return; } this.toastEl.textContent = text; this.toastEl.classList.toggle('no', bad); this.toastEl.classList.remove('hide'); clearTimeout(this.toastT); this.toastT = window.setTimeout(() => this.toastEl.classList.add('hide'), ms + text.length * 22); }
   say(text: string | null, cls = '') {
     if (!text) { this.sayEl.classList.add('bye'); return; } const keep = this.sayStyle; this.sayEl.className = `say ${keep} ${cls}`;
     set(this.sayEl, h('span', null, text));
@@ -161,7 +162,7 @@ export function wordmark(): SVGSVGElement {
   let s = ''; G.forEach((d, i) => { s += `<path class="ln" pathLength="1" style="--d:${i * 0.08}s" d="${d}"/>`; }); C.forEach(([x, y, r], i) => { s += `<path class="ln" pathLength="1" style="--d:${0.3 + i * 0.1}s" d="M${x + r} ${y}A${r} ${r} 0 1 1 ${x + r - 0.01} ${y - 0.1}"/>`; });
   /* the spiral that the last page is about, wound into the O */
   let sp = ''; for (let i = 0; i <= 160; i++) { const t = (i / 160) * Math.PI * 4.5, r = 60 * Math.exp(-0.30634896 * t), a = -Math.PI / 2 - t; sp += `${i ? 'L' : 'M'}${(498 + Math.cos(a) * r).toFixed(2)} ${(100 + Math.sin(a) * r).toFixed(2)}`; }
-  L.forEach(([d, t]) => { s += `<path class="lt" pathLength="1" style="--d:${t}s" d="${d}"/>`; }); s += `<path class="lt gd" pathLength="1" style="--d:1.900s" d="${sp}"/>`;
+  L.forEach(([d, t]) => { s += `<path class="lt" pathLength="1" style="--d:${t}s" d="${d}"/>`; }); s += `<path class="lt gd" pathLength="1" style="--d:1.9s" d="${sp}"/>`;
   return svg('0 0 584 200', s, 'mark');
 }
 void MACHINES;

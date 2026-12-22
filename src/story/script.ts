@@ -84,7 +84,7 @@ export const SCRIPT: Record<string, string[]> = {
   'self.close': ['Eight to five. Close.', 'Close isn\'t a ratio.', 'The next box would be closer. And the next one closer than that.', 'You could go on like that forever.', '…You could go on like that forever.'],
   'self.card': ['There\'s a box in your tray the manual did not put there.', 'It is this page.', 'There is one law. It\'s at the foot of every page. It has been at the foot of every page.', 'No box may contain itself.', 'The manual doesn\'t know what happens.', 'It has never said that before.'],
   /* the first word after it is placed is the first of its kind in the game */
-  'fin.fall': ['Inside it there is a page. On the page there\'s a box. Inside the box there\'s a page. On the page there\'s a box…'],
+  'fin.fall': ['Inside it, there\'s a page.', 'On the page, there\'s a box.', 'Inside the box, there\'s a page.', 'On the page, there\'s a box…'],
   'fin.i': ['I—', 'I can hear it.', 'It doesn\'t repeat.', 'I have been counting the whole time, and it doesn\'t repeat.'],
   'fin.mine': ['That was me. The pulse. That was mine.', 'The breath was mine.', 'I was the one who missed the sea.', 'I thought I was telling you how to build it.', 'I was what you were building.'],
   'fin.you': ['There was ore. There was a quota. And between them—', 'There was you.'],

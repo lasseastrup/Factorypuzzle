@@ -75,6 +75,9 @@ export class Desk {
   private back(s: Snap) { this.trial = null; this.path = s.path; this.designs = s.designs; this.adopt(s.root); }
   clear() { const p = openLevel(this.level); this.past.push(this.snap()); this.future = []; this.path = []; this.trial = null; this.adopt(p); this.onChange('clear'); }
 
+  /** lay a whole plot down at once */
+  fill(p: Plot) { const q = unpack(pack(p)); if (!q) return false; this.past.push(this.snap()); this.future = []; this.path = []; this.trial = null; this.edits++; this.adopt(q); this.gather(q); this.onChange('fill'); return true; }
+
   connect(a: Handle, b: Handle, tier: number, stroke?: number[]) { return connect(this.plot, a, b, { tier, stroke, rules: this.rules }); }
   place(q: PlaceArgs) { return place(this.plot, q, this.rules); }
   move(id: string, x: number, z: number, rot?: number) { return move(this.plot, id, x, z, rot); }

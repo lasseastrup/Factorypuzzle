@@ -16,6 +16,7 @@ import { beltShow } from '../render/belts.ts';
 import { GOLDEN, TRAY, type DrawArgs, type Ghost, type PlotView } from '../render/factory.ts';
 import type { Icons } from '../render/icons.ts';
 import { DOME, clamp, smooth } from '../render/land.ts';
+import { FX } from '../render/fx.ts';
 import { MARGIN, type PagePrint } from '../render/page.ts';
 import { Stage, type Shot } from '../render/stage.ts';
 import { PAGE_Y, World, childOf, parentOf, type Slot } from '../render/world.ts';
@@ -165,7 +166,7 @@ export class Game {
     if (this.cine || this.ui.titleOpen) return; const T = this.stage.to, d = this.desk; this.stage.ease = 0.16;
     if (d && this.home) {
       const lo = this.home.dist * 0.2, hi = this.home.dist * 1.55, want = T.dist * k; if (k > 1 && want > hi) { this.back(); return; }
-      if (k < 1 && want < lo * 1.6 && !d.path.length === !d.path.length) { const h = this.hands.at(px, py), e = h.ent && d.ent(h.ent); if (e && e.type === 'box' && (e.def || e.self) && this.enterBox(e.id)) return; }
+      if (k < 1 && want < lo * 1.6) { const h = this.hands.at(px, py), e = h.ent && d.ent(h.ent); if (e && e.type === 'box' && (e.def || e.self) && this.enterBox(e.id)) return; }
       this.zoomAt(clamp(want, lo, hi), px, py, this.frameY()); this.hold(); return;
     }
     const w = this.world, D = w.def.dome, near = D ? Math.hypot(T.x - D.x, T.z - D.z) : 1e9, out = this.mayLeave(this.worldId); let want = T.dist * k; const inDome = D && this.mayEnter(D.world) && near < 12;
@@ -240,7 +241,7 @@ export class Game {
 
   /** put something down, and if it was asked for by a belt, join it up in the same breath */
   putDown(a: Attempt | null, why = 'place'): boolean { const d = this.desk!; if (!a || !a.ok) return false; const e = a.ent, ok = d.commit(a, why); if (ok && e) { d.learn(e); this.cards(true); this.sound.ui(e.type === 'box' ? 'box' : 'place', this.panOf(e)); this.thud(e); } return ok; }
-  private thud(e: Ent) { const v = this.view; if (!v) return; const M = v.frameOf(this.desk!.path), k = new THREE.Vector3().setFromMatrixColumn(M, 0).length(), f = footprint(e); for (let i = 0; i < 16; i++) { const a = (i / 16) * TAU, p = new THREE.Vector3(e.x + (Math.cos(a) * f.w) / 2, 0.05, e.z + (Math.sin(a) * f.h) / 2).applyMatrix4(M); this.world.fx.add(1, p.x, p.y, p.z, Math.cos(a) * 1.1 * k, 0.35 * k, Math.sin(a) * 1.1 * k, 0.2 * k, 0.8, 0.62, 0.57, 0.5, 0.34, { grow: 2, drag: 2.4 }); } if (this.stage.shake < 0.25 && !this.S.settings.calm) this.stage.shake = 0.25; }
+  private thud(e: Ent) { const v = this.view; if (!v) return; const M = v.frameOf(this.desk!.path), k = new THREE.Vector3().setFromMatrixColumn(M, 0).length(), f = footprint(e); for (let i = 0; i < 16; i++) { const a = (i / 16) * TAU, p = new THREE.Vector3(e.x + (Math.cos(a) * f.w) / 2, 0.05, e.z + (Math.sin(a) * f.h) / 2).applyMatrix4(M); this.world.fx.add(FX.dust, p.x, p.y, p.z, Math.cos(a) * 1.1 * k, 0.35 * k, Math.sin(a) * 1.1 * k, 0.2 * k, 0.8, 0.62, 0.57, 0.5, 0.34, { grow: 2, drag: 2.4 }); } if (this.stage.shake < 0.25 && !this.S.settings.calm) this.stage.shake = 0.25; }
   panOf(e: { x: number; z: number }) { const v = this.view; if (!v) return 0; const p = v.toWorld(e.x, 0, e.z).project(this.stage.cam); return clamp(p.x, -1, 1); }
   /** a machine chosen for the loose end of a belt */
   answer(from: Handle, c: TrayCard, x: number, z: number, stroke: number[]): boolean {
@@ -340,7 +341,7 @@ export class Game {
   /** is it done? */
   private judge(dt: number) {
     const d = this.desk, v = this.view; if (!d || !v) { this.closing += (0 - this.closing) * Math.min(1, dt * 2); this.health += (0.6 - this.health) * Math.min(1, dt); this.glory += (0 - this.glory) * Math.min(1, dt); return; }
-    const bells = d.root.ents.filter((e) => e.type === 'bell'), ver = d.verdict(); let c = 1, all = bells.length > 0; bells.forEach((e, i) => { const n = marksPerTurn(e.rate!), free = !!e.free, lit = free ? rtOfEnt(e).marks.filter((m) => m.t <= v.sim.t && m.t > v.sim.t - 12).length : v.litOf(e), got = (e.avail && e.avail[e.item!]) || 0, ok = got >= e.rate! - 0.01 && (free ? !!d.root.ents.find((q) => q.self) : true); c = Math.min(c, clamp(lit / n)); if (!ok || (!free && lit < n)) all = false; if (free && lit < 12) all = false; if (!this.cine) this.ui.dial(i, got, e.rate!, free ? 0 : Math.min(lit, n), ok); });
+    const bells = d.root.ents.filter((e) => e.type === 'bell'), ver = d.verdict(); let c = 1, all = bells.length > 0; bells.forEach((e, i) => { const free = !!e.free, n = free ? Math.floor(e.rate! / 5) : marksPerTurn(e.rate!), lit = free ? rtOfEnt(e).marks.filter((m) => m.t <= v.sim.t && m.t > v.sim.t - 12).length : v.litOf(e), got = (e.avail && e.avail[e.item!]) || 0, ok = got >= e.rate! - 0.01 && (free ? !!d.root.ents.find((q) => q.self) : true); c = Math.min(c, clamp(lit / n)); if (!ok || lit < n) all = false; this.ui.dial(i, got, e.rate!, free ? 0 : Math.min(lit, n), ok); });
     this.closing += (c - this.closing) * Math.min(1, dt * 3); const M = d.root.ents.filter((e) => MACHINES[e.type].kind === 'machine' || MACHINES[e.type].kind === 'drill'), run = M.length ? M.reduce((a, e) => a + clamp(e.f ?? (rtOfEnt(e).duty || 0)), 0) / M.length : 0; this.health += (run - this.health) * Math.min(1, dt * 0.8);
     if (all && ver.ok) { if (this.shutAt < 0) this.shutAt = this.clock; } else this.shutAt = -1; this.glory += ((this.shutAt >= 0 ? 1 : 0) - this.glory) * Math.min(1, dt * 1.2);
     if (this.shutAt >= 0 && !this.seen && !this.hands.busy && (!d.path.length || this.S.done[d.level.id])) { this.seen = true; this.director.closed(d.level); }
@@ -361,14 +362,14 @@ export class Game {
       if (this.rates) { const out: any[] = []; for (const l of d.plot.links) { if (l.path.len < 1.4 || !l.item) continue; pointAt(l.path, l.path.len * 0.5, PT); const s = this.toScreen(PT.x, 0.7, PT.z); out.push({ x: s.x, y: s.y, item: l.item, text: `${fmt(l.flow || 0)}/${l.cap}`, cls: (l.flow || 0) >= (l.cap || 0) - 0.05 || rtOfLink(l).backed ? 'full' : '' }); } for (const e of d.plot.ents) if (MACHINES[e.type].kind === 'machine') { const s = this.toScreen(e.x, 0.4, e.z + footprint(e).h / 2 + 0.15); out.push({ x: s.x, y: s.y, text: `${Math.round((e.f || 0) * 100)}%`, cls: 'mac' }); } ui.setRates(out); } else ui.setRates([]);
     } else { ui.setRates([]); if (!ui.titleOpen) this.labelled.forEach((i, k) => { const s = this.world.slots[i], n = this.stage.cssW < 620, p = this.stage.project(new THREE.Vector3(s.x, 0.5, s.z - (n ? 0 : s.h / 2 + 1.5))); ui.labelAt(k, p.x, p.y, p.z < 1 && p.x > -80 && p.x < this.stage.cssW + 80 && p.y > 40 && p.y < this.stage.cssH - 10 && this.stage.at.dist < 190 && this.stage.at.dist > 14); }); }
   }
-  render(dt: number, to: THREE.WebGLRenderTarget | null = null) { this.stage.render(dt, to); }
+  render(to: THREE.WebGLRenderTarget | null = null) { this.stage.render(to); }
   /** a picture, developed at any size */
   async still(w: number, h: number, type = 'image/png'): Promise<string> {
-    const e = this.engine, st = this.stage, W = st.cssW, H = st.cssH, gl = e.gl, a = W / H; h = Math.round(w / a); const k = e.q; e.q = { ...k, dpr: 1, scale: 1 }; gl.setPixelRatio?.(1); const t = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false }); st.cssW = w; st.cssH = h; e.size(w, h, 1); st.render(0, t); st.render(0, t);
-    const px = new Uint8Array(w * h * 4); gl.readRenderTargetPixels(t, 0, 0, w, h, px); gl.setRenderTarget(null); t.dispose(); e.q = k; st.cssW = W; st.cssH = H; e.size(W, H); st.render(0);
+    const e = this.engine, st = this.stage, W = st.cssW, H = st.cssH, gl = e.gl, a = W / H; h = Math.round(w / a); const k = e.q; e.q = { ...k, dpr: 1, scale: 1 }; gl.setPixelRatio?.(1); const t = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false }); st.cssW = w; st.cssH = h; e.size(w, h, 1); st.render(t); st.render(t);
+    const px = new Uint8Array(w * h * 4); gl.readRenderTargetPixels(t, 0, 0, w, h, px); gl.setRenderTarget(null); t.dispose(); e.q = k; st.cssW = W; st.cssH = H; e.size(W, H); st.render();
     const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d')!, im = x.createImageData(w, h); for (let y = 0; y < h; y++) im.data.set(px.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4); x.putImageData(im, 0, 0); return URL.createObjectURL(await new Promise<Blob>((r) => c.toBlob((b) => r(b!), type)));
   }
-  resize(w: number, h: number) { this.stage.resize(w, h); if (this.desk && !this.cine) this.frame(0.2); }
+  resize(w: number, h: number) { this.stage.resize(w, h); this.ui.fitDials(); if (this.desk && !this.cine) this.frame(0.2); }
 }
 const PT: Pt = { x: 0, y: 0, z: 0, tx: 0, tz: 1, slope: 0 };
 const list = (a: string[]) => (a.length < 2 ? a[0] || '' : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);

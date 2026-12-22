@@ -37,7 +37,7 @@ export function flyers(n: number, o: { x: number; z: number; r: number; y: numbe
     vertexShader: `${GLSL_COMMON} attribute vec4 iA; attribute vec3 iC; uniform vec4 uO, uQ; uniform float uFl; varying vec3 c, w; varying float sh;
       vec3 P(float t){ float a = t * uQ.z / uO.z + iA.x * 6.283, r = uO.z * (.35 + .75 * iA.y) * (1. + .3 * sin(a * 2.3 + iA.z * 9.)); return vec3(uO.x + cos(a) * r, uO.w + uQ.x * (iA.w * 2. - 1.) + uQ.x * .5 * sin(a * 3.1 + iA.z * 20.) + uFl * .5 * sin(t * 5. + iA.x * 40.), uO.y + sin(a * 1.03 + iA.z) * r * .8) + uFl * vec3(sin(t * 2.7 + iA.z * 50.), 0., cos(t * 3.1 + iA.w * 50.)) * .8; }
       void main(){ vec3 p = P(uTime), f = normalize(P(uTime + .08) - p), s = normalize(cross(vec3(0., 1., 0.), f)), u = cross(f, s); float gl = uFl > 0. ? 1. : smoothstep(-.2, .5, sin(uTime * .7 + iA.x * 30.)), fl = sin(uTime * uQ.w * (.85 + .3 * iA.y) + iA.x * 50.) * mix(.25, 1., gl); float wx = abs(position.x);
-        vec3 q = s * position.x + f * position.z + u * (position.y + wx * fl * .75 - wx * .05); w = p + q * uQ.y * (.75 + .5 * iA.z); c = iC; sh = .7 + .3 * fl; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); }`,
+        vec3 q = s * position.x + f * position.z + u * (position.y + wx * fl * .75 - wx * .05); w = p + q * uQ.y * (.75 + .5 * iA.z) * (uFl > 0. ? 1. : smoothstep(18., 40., distance(p, cameraPosition))); c = iC; sh = .7 + .3 * fl; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); }`,
     fragmentShader: `${GLSL_COMMON} varying vec3 c, w; varying float sh; void main(){ gl_FragColor = vec4(airlight(c * sh * (uSunCol * .32 + uFogCol * .5), w), 1.); }` });
   const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; return mesh;
 }
