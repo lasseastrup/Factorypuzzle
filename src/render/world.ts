@@ -60,6 +60,11 @@ export class World {
     for (let i = 0; i < n * 2; i++) { let s = ((i + 0.5) / (n * 2)) * len, j = 0; while (s > L[j] && j < L.length - 1) s -= L[j++]; const [ax, az] = path[j], [bx, bz] = path[j + 1], t = s / L[j], dx = (bx - ax) / L[j], dz = (bz - az) / L[j], sd = i % 2 ? 1 : -1, x = ax + (bx - ax) * t - dz * 1.4 * sd, z = az + (bz - az) * t + dx * 1.4 * sd; if (!this.clear(x, z, 0.4)) continue; const a = Math.atan2(-dz * -sd, dx * -sd) + Math.PI; at.push({ x, y: this.map.h(x, z) - 0.05, z, s: 1.1, a }); this.lamp(x + Math.cos(a) * 0.37, this.map.h(x, z) + 2.1, z - Math.sin(a) * 0.37, 2.6); }
     this.scene.add(scatter(g, at, this.lu, { sway: 0, dull: 1 }));
   }
+  /** a lantern at each corner of every page */
+  posts(f: (k: Kit) => void, out = 1.9) {
+    const k = new Kit(); f(k); const at: any[] = []; for (const s of this.slots) for (const a of [-1, 1]) for (const b of [-1, 1]) { const x = s.x + a * (s.w / 2 + 1.5 + out), z = s.z + b * (s.h / 2 + 1.9 + out * 0.6), y = this.map.h(x, z); at.push({ x, y: y - 0.05, z, s: 1.15, a: a > 0 ? Math.PI : 0 }); this.lamp(x, y + 2.3, z, 1.15); }
+    this.scene.add(scatter(k.geo(), at, this.lu, { sway: 0, dull: 1 }));
+  }
   /** little fingerposts along the way */
   signs(k: Kit, path: number[][], c: number) { for (let i = 2; i < path.length - 1; i += 4) { const [x, z] = path[i]; if (!this.clear(x + 1.6, z, 0.5)) continue; k.push().move(x + 1.6, this.map.h(x + 1.6, z) - 0.2, z).ry(i); k.mat({ ...MAT.oak, c }).cyl(0.06, 1.7, 8, 0.01); k.at(0.3, 1.25, 0, (q) => q.box(0.85, 0.2, 0.05, 0.02)); k.at(-0.25, 1.0, 0, (q) => q.ry(0.9).box(0.75, 0.18, 0.05, 0.02)); k.pop(); } }
   smoke(x: number, y: number, z: number, a: number) { this.fx.add(FX.smoke, x, y, z, this.def.wind[0] * 0.35, 0.7, this.def.wind[1] * 0.35, 0.34, 5, 0.75, 0.74, 0.74, a, { grow: 3.4, drag: 0.15 }); }

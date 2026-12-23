@@ -131,12 +131,12 @@ export class Game {
   /* ------------------------------------------------------------------------ where to stand */
 
   /** The closest the camera can be with the whole of a plot in the clear part of the window. */
-  fit(M: THREE.Matrix4, w: number, h: number, o: { pitch?: number; yaw?: number; ins?: { top: number; bottom: number; side: number }; pad?: number[]; tall?: number } = {}): Shot {
+  fit(M: THREE.Matrix4, w: number, h: number, o: { pitch?: number; yaw?: number; ins?: { top: number; bottom: number; side: number }; pad?: number[]; tall?: number; fov?: number; far?: number } = {}): Shot {
     const s = new THREE.Vector3().setFromMatrixColumn(M, 0).length(), W = this.stage.cssW, H = this.stage.cssH, I = o.ins || this.ui.insets(), sq = Math.min(1, (H * 0.55) / Math.max(1, I.top + I.bottom)), ins = { top: I.top * sq, bottom: I.bottom * sq, side: Math.min(I.side, W * 0.16) }, base = Math.atan2(-M.elements[2], M.elements[0]), pad = o.pad || [0.7, 0.9, 0.7, 0.7], tall = o.tall ?? 1.5;
     const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).applyMatrix4(M), pts = [V(-pad[3], 0, -pad[0]), V(w + pad[1], 0, -pad[0]), V(w + pad[1], 0, h + pad[2]), V(-pad[3], 0, h + pad[2]), V(0, tall, 0), V(w, tall, 0), V(0, tall, h), V(w, tall, h)];
-    const x0 = -1 + (2 * ins.side) / W, x1 = -x0, y1 = 1 - (2 * ins.top) / H, y0 = -1 + (2 * ins.bottom) / H, cam = new THREE.PerspectiveCamera(24, W / H, 1, 1e5), c = V(w / 2, 0, h / 2);
+    const x0 = -1 + (2 * ins.side) / W, x1 = -x0, y1 = 1 - (2 * ins.top) / H, y0 = -1 + (2 * ins.bottom) / H, fov = o.fov ?? 24, cam = new THREE.PerspectiveCamera(fov, W / H, 1, 1e5), c = V(w / 2, 0, h / 2);
     const tryYaw = (yaw: number) => {
-      const at: Shot = { x: c.x, y: c.y, z: c.z, dist: 1, pitch: o.pitch ?? PITCH, yaw: base + yaw, fov: 24, roll: 0, aperture: 0.5 }; let lo = 2 * s, hi = 140 * s;
+      const at: Shot = { x: c.x, y: c.y, z: c.z, dist: 1, pitch: o.pitch ?? PITCH, yaw: base + yaw, fov, roll: 0, aperture: 0.5 }; let lo = 2 * s, hi = (o.far ?? 140) * s;
       const settle = (d: number) => { at.dist = d; at.x = c.x; at.y = c.y; at.z = c.z; let ok = false; for (let i = 0; i < 5; i++) {
         this.stage.pose(cam, at); let a = 1e9, b = -1e9, p = 1e9, q = -1e9; for (const v of pts) { const n = v.clone().project(cam); a = Math.min(a, n.x); b = Math.max(b, n.x); p = Math.min(p, n.y); q = Math.max(q, n.y); }
         ok = b - a <= x1 - x0 && q - p <= y1 - y0; const g = (nx: number, ny: number) => { const r = new THREE.Raycaster(); r.setFromCamera(new THREE.Vector2(clamp(nx, -0.98, 0.98), clamp(ny, -0.98, 0.98)), cam); const t = (c.y - r.ray.origin.y) / r.ray.direction.y; return r.ray.at(Number.isFinite(t) && t > 0 ? t : d, new THREE.Vector3()); };
@@ -147,9 +147,13 @@ export class Game {
   }
   /** the plot in hand, as it will be once it has finished rising */
   frameMatrix(path = this.desk?.path || []): THREE.Matrix4 { const w = this.world, s = w.slots[this.slot], v = s.view!; if (!path.length) return new THREE.Matrix4().makeTranslation(s.x - s.w / 2, PAGE_Y, s.z - s.h / 2); return v.frameOf(path); }
-  frame(ease = 0.5) { const d = this.desk; if (!d || this.slot < 0) return; const p = d.plot, box = d.path.length > 0; this.look.yaw = this.look.pitch = 0; this.home = this.fit(this.frameMatrix(), p.w, p.h, { pad: box ? [0.4, 0.3, 0.3, 0.3] : [0.7, 0.6, 0.9, 0.6] }); this.stage.go({ ...this.home }, ease); }
+  frame(ease = 0.5) { const d = this.desk; if (!d || this.slot < 0) return; const p = d.plot, box = d.path.length > 0; this.look.yaw = this.look.pitch = 0; this.home = this.fit(this.frameMatrix(), p.w, p.h, { pad: box ? [0.4, 0.3, 0.3, 0.3] : [this.stage.cssW < this.stage.cssH ? 1.5 : 0.7, 0.6, this.stage.cssW < this.stage.cssH ? 1.3 : 0.9, 0.6] }); this.stage.go({ ...this.home }, ease); }
   /** above everything */
-  above(id = this.worldId, ease = 0.9, dist = 128) { const n = this.stage.cssW < this.stage.cssH, two = id === 'void' && !!this.stage.get(id).slots[1]?.view; this.stage.go({ x: two ? 27 : 0, y: 0, z: id === 'void' ? 0 : 2, dist: two ? 112 : id === 'void' ? 62 : dist, pitch: WIDE, yaw: n && id !== 'void' ? Math.PI / 2 : 0, roll: 0, fov: n ? (id === 'void' && !two ? 40 : 54) : id === 'void' ? 24 : 30, aperture: 0.25 }, ease); }
+  above(id = this.worldId, ease = 0.9, least = 0) {
+    const tall = this.stage.cssW < this.stage.cssH, w = this.stage.get(id), B = [-14, 14, -12, 12]; for (const s of w.slots) if (s.view && s.goal > 0) { B[0] = Math.min(B[0], s.x - s.w / 2 - 2); B[1] = Math.max(B[1], s.x + s.w / 2 + 2); B[2] = Math.min(B[2], s.z - s.h / 2 - 3); B[3] = Math.max(B[3], s.z + s.h / 2 + 2); }
+    const v = id === 'void', at = this.fit(new THREE.Matrix4().makeTranslation(B[0], 0, B[2]), B[1] - B[0], B[3] - B[2], { pitch: WIDE, yaw: tall && !v ? Math.PI / 2 : 0, fov: tall ? 46 : v ? 26 : 30, far: 230, tall: 0, pad: [0, 0, 0, 0], ins: { top: tall ? 150 : 168, bottom: 24, side: 24 } });
+    this.stage.go({ ...at, dist: Math.max(at.dist, least, v ? 50 : 104), aperture: 0.25 }, ease);
+  }
 
   /** back out by one: from inside a box to the page, from the page to the world, from the world to the one it stands in */
   back() {

@@ -153,7 +153,7 @@ vec4 worldPosition = wpos;
 #endif`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
-${o.batch ? '#define SNOWK .3' : ''}
+${o.batch ? '#define SNOWK .12' : ''}
 ${GLSL_COMMON}
 varying vec3 vWorld, vObj, vObjN, vWN;
 ${o.surf ? 'varying vec4 vSurf;' : ''}
@@ -171,7 +171,7 @@ ${o.color || ''}`)
 ${o.normal || ''}`)
       .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance += glowOut + diffuseColor.rgb * lampLight(vWorld, normalize(vWN)) * (gl_FrontFacing ? 1. : .6);
 ${o.batch ? `totalEmissiveRadiance += heatGlow(vFx.x);
-{ float rim = pow(1. - abs(dot(normalize(vViewPosition), normal)), 2.); totalEmissiveRadiance += vec3(1., .82, .5) * vFx.y * (.05 + rim * .9); totalEmissiveRadiance += diffuseColor.rgb * vFx.z; }` : ''}
+{ float rim = pow(1. - abs(dot(normalize(vViewPosition), normal)), 2.); totalEmissiveRadiance += vec3(1., .82, .5) * vFx.y * (.05 + rim * .9); totalEmissiveRadiance += diffuseColor.rgb * (vFx.z + uWeather.y * vec3(.62, .43, .27)); }` : ''}
 ${o.emit || ''}`)
       .replace('#include <lights_fragment_begin>', o.noCloud ? '#include <lights_fragment_begin>' : THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); if ( UNROLLED_LOOP_INDEX == 0 ) directLight.color *= cloudShade(vWorld);'))
       .replace('#include <fog_fragment>', `${o.last || ''}
