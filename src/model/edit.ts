@@ -483,7 +483,7 @@ export function spot(p: Plot, e: Ent): string | null {
   for (const o of p.ents) {
     if (o.id === e.id) continue;
     const g = footprint(o);
-    if (o.type === 'junction') { if (!clear(e.x, e.z, f.w, f.h, o.x, o.z, 0, 0, 0.6)) return 'There is a fork there.'; continue; }
+    if (o.type === 'junction') { /* as near as a fork may be drawn to a machine, a machine may stand to a fork */ if (!clear(e.x, e.z, f.w, f.h, o.x, o.z, 0, 0, 0.5)) return 'There is a fork there.'; continue; }
     const tight = gold || o.type === 'box' && (o.self || o.def?.golden);
     if (!clear(e.x, e.z, f.w, f.h, o.x, o.z, g.w, g.h, tight ? 0.4 : e.wall != null && o.wall != null ? 0.5 : GAP)) return `Too close to ${THE(o)}.`;
   }

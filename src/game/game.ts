@@ -282,7 +282,7 @@ export class Game {
     const d = this.desk!; const w = this.world; w.edit(this.slot, d.root); this.ghosts = []; this.skip = null;
     if (this.select && !d.ent(this.select) && !d.link(this.select)) this.pick(null); this.hover = null;
     /* undoing may go through the side of a box */ const at = d.path.join('/'); if (at !== this.inside || why === 'enter' || why === 'leave') { this.inside = at; this.dress(); this.frame(0.5); }
-    this.drawing.key = ''; if (why === 'undo' || why === 'redo' || why === 'clear') { this.hands.cancel(); if (this.armed?.design && !d.designs[this.armed.design]) this.unarm(); }
+    this.drawing.key = ''; if (why === 'enter' || why === 'leave') this.hands.elsewhere(); if (why === 'undo' || why === 'redo' || why === 'clear') { this.hands.cancel(); if (this.armed?.design && !d.designs[this.armed.design]) this.unarm(); }
     if (d.path.length === 0 && this.stage.to.dist < 6) this.frame(0.5);
     if (this.extra?.kind === 'visit' && d.level === this.extra.level) this.extra.plot = d.root; else { this.S.plots[d.level.id] = d.save(); if (Object.keys(d.designs).length) { const o: any = {}; for (const k in d.designs) o[k] = pack(d.designs[k]); this.S.designs[d.level.id] = o; } this.store.touch(); } this.cards(); this.buttons();
     if (why !== 'enter' && why !== 'leave') { if (this.thin.ids?.length) this.ui.nudgeBelt(0); this.thin = { at: 0, ids: null }; this.shutAt = -1; this.right = 0; this.seen = false; this.waits = 0; if (this.auto === 1) this.wind(false); this.auto = 0; if (this.ui.wonOpen) { this.director.settle(); this.ui.won(null); this.dress(); } }

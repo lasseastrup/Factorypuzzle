@@ -76,7 +76,7 @@ export class Hands {
     if (g.armed && q.touch) { this.mode = 'carry'; this.card = g.armed; this.pulled = false; this.dirty = true; }
   }
   /** a card has been taken hold of */
-  lift(c: TrayCard, e: PointerEvent) { const g = this.g; if (g.cine) return; this.closeFan(); this.p.clear(); const q: Ptr = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t: this.t, touch: e.pointerType !== 'mouse' }; this.p.set(q.id, q); this.lead = q; this.card = c; this.mode = 'lift'; }
+  lift(c: TrayCard, e: PointerEvent) { const g = this.g; if (g.cine) return; this.abandon(); this.p.clear(); const q: Ptr = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t: this.t, touch: e.pointerType !== 'mouse' }; this.p.set(q.id, q); this.lead = q; this.card = c; this.mode = 'lift'; }
   private rest() { const a = [...this.p.values()]; this.last = { x: a.reduce((s, q) => s + q.x, 0) / a.length, y: a.reduce((s, q) => s + q.y, 0) / a.length, d: a.length > 1 ? Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y) : 0 }; }
 
   private drag(e: PointerEvent) {
@@ -109,6 +109,8 @@ export class Hands {
   renew() { this.ghostKey = ''; this.why = ''; this.plan = null; }
   /** drop everything where it was */
   cancel(blur = false) { this.abandon(); this.p.clear(); this.mode = 'none'; this.lead = null; if (blur) { this.keys.clear(); this.mouse.over = false; } }
+  /** in or out of a box, by wheel or by key, with something still in hand: it belongs to where it came from */
+  elsewhere() { if (this.busy || this.mode === 'press' || this.mode === 'lift') this.cancel(); }
   private abandon() { const g = this.g; if (this.busy || this.mode === 'lift') { g.desk?.forget(); if (this.mode === 'carry') g.unarm(); } this.closeFan(); this.wire = null; this.plan = null; this.moving = null; this.from = null; g.ghosts = []; g.skip = null; this.ghostKey = ''; g.ui.note(null); }
 
   private tap(q: Ptr, e: PointerEvent) {

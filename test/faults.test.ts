@@ -2,8 +2,11 @@
 import test, { describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { Hand, LEVELS, disk, game, log, sit, until, wait, win } from './rig.ts';
-import { solved } from '../src/model/level.ts';
-import { connect } from '../src/model/edit.ts';
+import { openLevel, replay, solved } from '../src/model/level.ts';
+import { connect, move, place, remove, type Attempt } from '../src/model/edit.ts';
+import { pack, unpack } from '../src/model/pack.ts';
+import { footprint } from '../src/model/types.ts';
+import { levelById } from '../src/data/levels.ts';
 import { CROSS } from '../src/render/stage.ts';
 
 const card = (type: string) => (c: any) => c.type === type && !c.design && !c.fold && !c.self, P = (g: any) => g.desk.root, of = (g: any, type: string) => P(g).ents.find((e: any) => e.type === type);
@@ -105,6 +108,23 @@ describe('what it says about itself', () => {
   test('and a belt that is too narrow is still to be done', async () => { const g = await sit('escapement'); g.desk.fill(solved('escapement').plot); g.hint.set('escapement', 3); await wait(g, 0.1); assert.equal(g.blueprint().plan, null); g.desk.tier(P(g).links.find((l: any) => l.item === 'screw').id, 1); await wait(g, 0.1); assert.equal(g.blueprint().plan?.links.length, 1); });
 });
 void disk;
+
+describe('what the monkey found', () => {
+  test('a belt that is being drawn in a box is let go of when the box is left', async () => {
+    const g = await sit('even-breath'), h = new Hand(g); await h.put(card('box'), 11, 6.5); await wait(g, 0.2); g.enterBox(of(g, 'box').id); await wait(g, 1.5); const t = g.desk.plot.ents.find((e: any) => e.type === 'termIn'), had = belts(g);
+    await h.drag([t.x + 0.3, t.z, t.x + 4, t.z + 2], false); assert.equal(g.hands.mode, 'belt'); for (let i = 0; i < 20 && g.desk.path.length; i++) { h.wheel(200); await wait(g, 0.1); }
+    assert.equal(g.desk.path.length, 0, 'the wheel leads out of it'); assert.equal(g.hands.mode, 'none'); await wait(g, 0.5); h.up(h.px(8, 6)); await wait(g, 0.2); assert.equal(belts(g), had);
+  });
+  const line = () => { const L = levelById('fork'); return done(connect(replay(openLevel(L), L.solution, 2).plot, { k: 'ent', id: 'd' }, { k: 'ent', id: 'f1' }, { tier: 1, stroke: [4, 6.5, 5.5, 6.5, 5.5, 3.5, 6.5, 3.5] })); }, done = (a: Attempt) => { assert.ok(a.ok, a.why); return a.plot; };
+  test('a machine can be turned where it stands, with a fork as near to it as a fork may be', () => {
+    let p = done(place(line(), { type: 'furnace', id: 'g', x: 7, z: 6.5 })); p = done(connect(p, { k: 'link', id: p.links[0].id, x: 5.5, z: 5.5 }, { k: 'ent', id: 'f1' }, { tier: 1 }));
+    const j = p.ents.find((e) => e.type === 'junction')!, g = p.ents.find((e) => e.id === 'g')!; assert.equal(Math.abs(j.x - g.x) - footprint(g).w / 2, 0.5, 'half a metre from it'); for (let r = 0; r < 4; r++) { const a = move(p, 'g', g.x, g.z, r); assert.ok(a.ok, a.why); }
+  });
+  test('a belt that runs in a ring is still there the next day', () => {
+    let p = line(); const l = p.links[0].id; p = done(connect(p, { k: 'link', id: l, x: 5.5, z: 4.5 }, { k: 'link', id: l, x: 5, z: 6.5 }, { tier: 1, stroke: [5.5, 4.5, 3.5, 4.5, 3.5, 5, 5, 5, 5, 6.5] })); assert.equal(p.ents.filter((e) => e.type === 'junction').length, 2);
+    p = done(remove(p, p.links.find((q) => q.to === 'f1')!.id)); const ring = p.links.find((q) => q.from === q.to); assert.ok(ring, 'with its way out gone, it goes round and round'); const q = unpack(pack(p))!; assert.equal(q.links.length, p.links.length); assert.deepEqual(pack(q), pack(p));
+  });
+});
 
 describe('a browser that keeps nothing', () => {
   /* what the start of the game does, each time it is opened, on a machine that is too slow for the first guess */
