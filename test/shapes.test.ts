@@ -2,9 +2,11 @@
    still shows up on screen — lit from within — so eyes alone don't catch it. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import * as THREE from 'three';
 import { partGeo, partKeys } from '../src/render/machines.ts';
 import { beltGeometry } from '../src/render/belts.ts';
 import { solved } from '../src/model/level.ts';
+import { buildPath } from '../src/model/path.ts';
 
 test('no part is inside out', () => {
   const bad: string[] = [],
@@ -34,4 +36,39 @@ test('no part is inside out', () => {
     if (wrong || nan) bad.push(`${key}: ${wrong} of ${ix.length / 3} faces reversed${nan ? `, ${nan} broken` : ''}`);
   }
   assert.deepEqual(bad, []);
+});
+
+/* the camera goes close enough to a bell to see where the belt ends */
+test('nobody looks into the end of a belt', () => {
+  const see = new THREE.Raycaster();
+  for (const tier of [1, 2, 3]) {
+    const g = beltGeometry([{ path: buildPath([0, 0, 3, 0]), tier, i: 0 }]),
+      m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+    let hits = 0,
+      inside = 0;
+    for (const x of [0, 3])
+      for (let k = 0; k < 12; k++)
+        for (const el of [0.15, 0.4, 0.9]) {
+          const a = (k / 12) * Math.PI * 2 + 0.01,
+            d = new THREE.Vector3(Math.cos(a) * Math.cos(el), -Math.sin(el), Math.sin(a) * Math.cos(el)),
+            u = new THREE.Vector3(-Math.sin(a), 0, Math.cos(a)),
+            v = new THREE.Vector3().crossVectors(d, u);
+          for (let i = -6; i <= 6; i++)
+            for (let j = -6; j <= 6; j++) {
+              see.set(
+                new THREE.Vector3(x, 0.27, 0)
+                  .addScaledVector(d, -4)
+                  .addScaledVector(u, i * 0.09)
+                  .addScaledVector(v, j * 0.031),
+                d,
+              );
+              const h = see.intersectObject(m)[0];
+              if (!h) continue;
+              hits++;
+              if (h.face!.normal.dot(d) > 1e-6) inside++;
+            }
+        }
+    assert.ok(hits > 3000, `${hits} hits`);
+    assert.ok(inside < hits * 0.002, `grade ${tier}: ${inside} of ${hits} looks go inside`);
+  }
 });

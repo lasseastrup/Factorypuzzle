@@ -60,6 +60,8 @@ export interface BeltIn {
   path: Path;
   tier: number;
   i: number;
+  /** which of its ends, the first and the last, are out in the open: at a bell, or still in the hand */
+  bare?: [boolean, boolean];
 }
 
 export function beltGeometry(list: BeltIn[]): THREE.BufferGeometry {
@@ -87,11 +89,11 @@ export function beltGeometry(list: BeltIn[]): THREE.BufferGeometry {
     info.push(i, kind, tier);
     return pos.length / 3 - 1;
   };
-  for (const { path: p, tier, i } of list) {
+  for (const { path: p, tier, i, bare } of list) {
     const ks = keep(p),
       [wide, w, top] = grade(tier),
       W = wide / 2;
-    /* across the belt: position, height, normal, kind (0 surface, 1 rail, 2 skirt) */
+    /* across the belt: position, height, normal, kind (0 surface, 1 rail, 2 skirt, 3 legs, 4 bearings) */
     const strip = (a: [number, number], b: [number, number], n: [number, number], kind: number) => {
       let pa = -1,
         pb = -1;
@@ -165,6 +167,97 @@ export function beltGeometry(list: BeltIn[]): THREE.BufferGeometry {
           n: [number, number] = [N[q][0] * g, N[q][1]];
         if (g > 0) strip(b, a, n, q === 5 ? 2 : 1);
         else strip(a, b, n, q === 5 ? 2 : 1);
+      }
+    }
+    /* where one can see its end, it goes round a roller, held between the ends of the rails by a bearing on each side */
+    for (const end of [0, p.n - 1]) {
+      if (bare && !bare[end ? 1 : 0]) continue;
+      const d = end ? 1 : -1,
+        ox = p.tx[end] * d,
+        oz = p.tz[end] * d,
+        sx = p.tz[end],
+        sz = -p.tx[end],
+        s0 = end ? p.len : 0,
+        R = 0.07;
+      /* a point so far to the side, so high above the belt and so far beyond its end */
+      const at = (side: number, up: number, out: number, n: [number, number, number], u: number, s: number, kind: number) =>
+        v(
+          p.x[end] + sx * side + ox * out,
+          p.y[end] + up,
+          p.z[end] + sz * side + oz * out,
+          sx * n[0] + ox * n[2],
+          n[1],
+          sz * n[0] + oz * n[2],
+          u,
+          s,
+          i,
+          kind,
+          tier,
+        );
+      /* a flat face with that outline, whichever way round it was given */
+      const face = (pts: [number, number, number][], n: [number, number, number], kind: number) => {
+        const [a, b, c2] = pts.map(([x, y, z]) => new THREE.Vector3(x, y, z)),
+          way =
+            b
+              .sub(a)
+              .cross(c2.sub(a))
+              .dot(new THREE.Vector3(...n)) *
+              d >
+            0,
+          ids = pts.map(([side, up, out]) => at(side, up, out, n, side / W, s0 + d * out, kind));
+        for (let q = 2; q < ids.length; q++) idx.push(ids[0], ids[way ? q - 1 : q], ids[way ? q : q - 1]);
+      };
+      const N = 7,
+        turn = Array.from({ length: N + 1 }, (_, q) => (q / N) * Math.PI);
+      let l0 = -1,
+        r0 = -1;
+      for (const a of turn) {
+        const n: [number, number, number] = [0, Math.cos(a), Math.sin(a)],
+          y = R * (n[1] - 1),
+          l = at(W, y, R * n[2], n, 1, s0 + d * a * R, 0),
+          r = at(-W, y, R * n[2], n, -1, s0 + d * a * R, 0);
+        if (l0 >= 0) {
+          if (d > 0) idx.push(l0, r0, r, l0, r, l);
+          else idx.push(l0, r, r0, l0, l, r);
+        }
+        l0 = l;
+        r0 = r;
+      }
+      for (const g of [1, -1]) {
+        const O = W + w,
+          rail: [number, number][] = [
+            [W, top - c],
+            [W + c, top],
+            [O - c, top],
+            [O, top - c],
+            [O, low],
+            [O - 0.05, low - 0.05],
+            [W, low],
+          ];
+        face(
+          rail.map(([x, y]) => [x * g, y, 0]),
+          [0, 0, 1],
+          1,
+        );
+        face(
+          turn.map((a) => [W * g, R * (Math.cos(a) - 1), R * Math.sin(a)]),
+          [g, 0, 0],
+          3,
+        );
+        const rim = Array.from({ length: 12 }, (_, q) => (q / 12) * Math.PI * 2),
+          r = 0.036,
+          out = O + 0.014,
+          pin = (a: number, side: number): [number, number, number] => [side * g, Math.cos(a) * r - R, Math.sin(a) * r - 0.06];
+        face(
+          rim.map((a) => pin(a, out)),
+          [g, 0, 0],
+          4,
+        );
+        rim.forEach((a, q) => {
+          const b = rim[(q + 1) % 12],
+            m = q === 11 ? a + Math.PI / 12 : (a + b) / 2;
+          face([pin(a, O), pin(b, O), pin(b, out), pin(a, out)], [0, Math.cos(m), Math.sin(m)], 4);
+        });
       }
     }
     /* legs */
@@ -242,7 +335,8 @@ export function beltMaterial(state: BeltState): THREE.MeshStandardMaterial {
         glowOut += lc * uShow.x * (.35 + .65 * step(a * 1.02, load)) * .55; diffuseColor.rgb *= 1. - uShow.x * .7;
       } else if (kind < 1.5) { bool enamel = tier > 1.5 && tier < 2.5; diffuseColor.rgb = railc * (.8 + .4 * bn.a); mt = enamel ? .2 : 1.; rg = tier > 2.5 ? .24 : enamel ? .3 : .34 + (bn.b - .5) * .2; glowOut += vec3(1., .75, .4) * vBst.y * .35; }
       else if (kind < 2.5) { diffuseColor.rgb = vec3(.03, .032, .036); mt = .5; rg = .6; }
-      else { diffuseColor.rgb = vec3(.07, .072, .08) * (.7 + .5 * bn.r); mt = .7; rg = .5; }
+      else if (kind < 3.5) { diffuseColor.rgb = vec3(.07, .072, .08) * (.7 + .5 * bn.r); mt = .7; rg = .5; }
+      else { diffuseColor.rgb = vec3(.8, .5, .16) * (.85 + .3 * bn.a); mt = 1.; rg = .28; } /* the bearings */
       if (vBst.w > .001) { float gs = step(.5, fract((vWorld.x + vWorld.z) * 3. + uTime * .6)); glowOut += uShow.yzw * (kind < .5 ? .5 : 1.1) * vBst.w; diffuseColor.rgb = mix(diffuseColor.rgb, uShow.yzw * .3, vBst.w * .8); if (kind > 1.5 && gs < .5) discard; }
       rg = mix(rg, rg * .55, uWeather.x * .7); if (kind > .5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86, .9, .97), uWeather.y * .6 * smoothstep(.6, .95, wnG.y));`,
   });

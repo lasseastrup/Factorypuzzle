@@ -1329,7 +1329,7 @@ export class Orchestra implements Sound {
         })
         .catch(() => null);
       this.lines.set(id, p);
-      if (this.live && this.lines.size > 90) {
+      if (this.live && this.lines.size > 30) {
         const old = this.lines.keys().next().value!;
         this.lines.delete(old);
         this.said.delete(old);

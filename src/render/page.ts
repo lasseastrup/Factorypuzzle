@@ -154,7 +154,9 @@ export function printPage(p: Plot, o: PagePrint, maxPx = 2560): THREE.CanvasText
   const c = document.createElement('canvas');
   c.width = Math.round(W * k);
   c.height = Math.round(H * k);
-  const g = c.getContext('2d')!;
+  const g = c.getContext('2d')!,
+    canSpace: boolean =
+      'letterSpacing' in (g as object); /* asked before anybody sets it: setting it would be enough to make it so */
   g.fillStyle = '#000';
   g.fillRect(0, 0, c.width, c.height);
   g.globalCompositeOperation = 'lighter';
@@ -199,8 +201,8 @@ export function printPage(p: Plot, o: PagePrint, maxPx = 2560): THREE.CanvasText
     g.translate(x, y);
     g.scale(1 / 40, 1 / 40);
     g.font = `${style} ${size * 40}px ${font}, serif`;
-    if (!space || 'letterSpacing' in (g as object)) {
-      (g as any).letterSpacing = `${space * 40}px`;
+    if (canSpace) (g as any).letterSpacing = `${space * 40}px`;
+    if (canSpace || !space) {
       g.fillText(t, 0, 0);
     } else {
       /* Safari cannot space letters on a canvas: one at a time, then */

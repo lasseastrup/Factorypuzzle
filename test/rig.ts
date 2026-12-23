@@ -132,7 +132,7 @@ function ground(engine: any, id: string, sizes: { w: number; h: number }[]) {
     turn: 0,
     shown: null,
     drawn: 0,
-    prepare() {}, /* there are no shaders here */
+    prepare() {} /* there are no shaders here */,
   });
   def.spots.forEach(([x, z]: number[], i: number) =>
     w.slots.push({

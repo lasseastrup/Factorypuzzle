@@ -148,6 +148,23 @@ export class Kit {
     this.idx.push(a, b, c, a, c, d);
   }
 
+  /** draw in everything since point `from`, evenly from the ground up to a height of `h`, where it is `sx` as wide and `sz` as deep */
+  taper(from: number, h: number, sx: number, sz: number) {
+    const { pos, nor } = this,
+      fx = (sx - 1) / h,
+      fz = (sz - 1) / h;
+    for (let i = from * 3; i < pos.length; i += 3) {
+      const x = pos[i],
+        z = pos[i + 2],
+        kx = 1 + fx * pos[i + 1],
+        kz = 1 + fz * pos[i + 1];
+      this.b.set(nor[i] / kx, nor[i + 1] - (x * fx * nor[i]) / kx - (z * fz * nor[i + 2]) / kz, nor[i + 2] / kz).normalize();
+      pos[i] = x * kx;
+      pos[i + 2] = z * kz;
+      [nor[i], nor[i + 1], nor[i + 2]] = [this.b.x, this.b.y, this.b.z];
+    }
+    return this;
+  }
   /** chamfered box, centred, base at y=0 if `up` */
   box(w: number, h: number, d: number, r = 0.04, up = true) {
     const y0 = up ? h / 2 : 0,

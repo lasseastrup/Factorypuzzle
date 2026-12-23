@@ -263,6 +263,13 @@ instance pools. The self-containing box is that, recursively.
 **Quality** adapts: resolution, AO, depth of field, shadow size, grass density and portal depth all step
 down when frame time demands it.
 
+**Nothing expensive happens while a hand is moving.** Everything a world can ever be drawn with gets its
+shader when the world is built, and shaders are never thrown away (three.js would, together with the last
+thing that used one, and a belt that is being drawn is a new thing at every step). The next world out is
+built while the reader is sitting still and being talked to. A world that has been left takes its shadow
+map, its baked sky and its printed pages with it: going round all five of them for an hour has to cost no
+more memory than going round once.
+
 ## 10. After the book
 
 - **Today's page.** A new one every day, made by a generator that will only publish what its own solver has
@@ -276,4 +283,6 @@ down when frame time demands it.
   and what arrives is checked before any of it is believed.
 - **The ending keeps.** Leaving in the middle of the last words does not lose them; they are told again. After
   them there is a light on under the glass on the hill, and that is the way to the Atelier.
-- **The fox** is not in the manual.
+- **The fox** is not in the manual. It is the one thing in the game that nobody assembled, so it is the one thing
+  in it that is soft: a skin drawn anew over a few curves whenever it moves, and fur. It has its own business. If
+  you come close, it looks at you.

@@ -572,7 +572,11 @@ export class PlotView {
       const old = b,
         state = old?.state || new BeltState(),
         mat = old?.mat || beltMaterial(state),
-        geo = beltGeometry(p.links.map((l, i) => ({ path: l.path, tier: l.tier || 1, i })));
+        bare = (id: string | null) => {
+          const e = p.ents.find((q) => q.id === id);
+          return !e || e.type === 'bell';
+        },
+        geo = beltGeometry(p.links.map((l, i) => ({ path: l.path, tier: l.tier || 1, i, bare: [bare(l.from), bare(l.to)] })));
       if (old) this.shop.release(old.key, false);
       b = {
         key: this.shop.adopt({ geo, mat }),

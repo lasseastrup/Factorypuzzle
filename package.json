@@ -8,6 +8,7 @@
     "dev": "node build.mjs --dev",
     "serve": "node tools/serve.mjs",
     "check": "tsc -p .",
+    "format": "prettier --write \"src/**/*.{ts,css}\" \"test/**/*.ts\" \"tools/**/*.{js,mjs}\" build.mjs",
     "test": "node --test test/*.test.ts",
     "verify": "npm run check && npm test && npm run build",
     "voice": "node tools/voice.mjs"
@@ -19,6 +20,7 @@
     "@types/node": "^26.6.12",
     "@types/three": "^0.188.0",
     "esbuild": "^0.28.2",
+    "prettier": "^3.10.3",
     "three": "^0.188.0",
     "typescript": "^7.1.2"
   },

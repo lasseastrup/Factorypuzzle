@@ -514,10 +514,11 @@ const G: Record<string, (k: Kit) => void> = {
       .rz(0.35)
       .turn(
         [
-          [0.045, 0.1],
-          [0.14, -0.08],
-          [0.12, -0.08],
           [0.03, 0.08],
+          [0.12, -0.08],
+          [0.14, -0.08],
+          [0.045, 0.1],
+          [0, 0.1],
         ],
         20,
         0.005,
@@ -1088,11 +1089,11 @@ const G: Record<string, (k: Kit) => void> = {
       .rx(1.2)
       .turn(
         [
-          [0, 0],
-          [0.05, 0],
-          [0.13, -0.16],
-          [0.11, -0.16],
           [0, -0.04],
+          [0.11, -0.16],
+          [0.13, -0.16],
+          [0.05, 0],
+          [0, 0],
         ],
         20,
         0.005,
@@ -1598,6 +1599,7 @@ const I: Record<ItemId, (k: Kit) => void> = {
         [0.19, 0],
         [0.215, 0.07],
         [0.185, 0.07],
+        [0.18, 0.045],
       ],
       18,
       0.01,
@@ -1666,29 +1668,10 @@ const I: Record<ItemId, (k: Kit) => void> = {
   },
 };
 function ingot(k: Kit, m: any) {
-  const w = 0.2,
-    d = 0.14,
-    W = 0.15,
-    D = 0.095,
-    h = 0.15;
-  k.mat(m);
-  const a = [
-      [-w, 0, -d],
-      [w, 0, -d],
-      [w, 0, d],
-      [-w, 0, d],
-    ],
-    b = [
-      [-W, h, -D],
-      [W, h, -D],
-      [W, h, D],
-      [-W, h, D],
-    ];
-  k.tri([b[0], b[3], b[2]]).tri([b[0], b[2], b[1]]);
-  for (let i = 0; i < 4; i++) {
-    const j = (i + 1) % 4;
-    k.tri([a[j], a[i], b[i]]).tri([a[j], b[i], b[j]]);
-  }
+  const h = 0.155,
+    from = k.pos.length / 3;
+  k.mat(m).box(0.4, h, 0.28, 0.024);
+  k.taper(from, h, 0.76, 0.7); /* narrower at the top, or it would never have come out of the mould */
   k.at(0, h - 0.005, 0, (q) => q.box(0.16, 0.014, 0.07, 0.005));
 }
 

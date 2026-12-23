@@ -9,6 +9,7 @@ import { pack, unpack } from '../src/model/pack.ts';
 import { footprint } from '../src/model/types.ts';
 import { levelById } from '../src/data/levels.ts';
 import { CROSS } from '../src/render/stage.ts';
+import { printPage } from '../src/render/page.ts';
 
 const card = (type: string) => (c: any) => c.type === type && !c.design && !c.fold && !c.self,
   P = (g: any) => g.desk.root,
@@ -811,5 +812,48 @@ describe('a browser that keeps nothing', () => {
       { times: 2, how: 'high', hash: '' },
       'and where not even that is kept, once is enough',
     );
+  });
+});
+
+describe('a canvas that cannot space letters', () => {
+  /** what is written on a page, by a canvas that knows about spacing or, like Safari's, does not */
+  const written = (spaces: boolean) => {
+    const got: { t: string; x: number }[] = [],
+      own: Record<string, unknown> = spaces ? { letterSpacing: '0px' } : {},
+      pen = new Proxy(own, {
+        get: (o, k: string) =>
+          k === 'fillText'
+            ? (t: string, x: number) => got.push({ t, x })
+            : k === 'measureText'
+              ? (t: string) => ({ width: t.length * 20 })
+              : k in o
+                ? o[k]
+                : () => {},
+      }),
+      doc = (globalThis as any).document,
+      was = doc.createElement;
+    doc.createElement = () => ({ getContext: () => pen });
+    try {
+      printPage(solved('between').plot, {
+        title: 'Between',
+        folio: '1',
+        movement: 'FIRST MOVEMENT',
+        law: 'No box may contain itself.',
+      });
+    } finally {
+      doc.createElement = was;
+    }
+    return got;
+  };
+  test('has it done by hand, evenly about the middle', () => {
+    assert.ok(written(true).some((w) => w.t === 'FIRST MOVEMENT'));
+    const w = written(false),
+      from = w.findIndex((_, i) => [...'FIRST MOVEMENT'].every((c, k) => w[i + k]?.t === c));
+    assert.ok(from >= 0, 'not letter by letter');
+    const x = w.slice(from, from + 14).map((q) => q.x),
+      step = x[1] - x[0];
+    assert.ok(step > 20, 'no wider than without');
+    x.slice(1).forEach((v, i) => assert.ok(Math.abs(v - x[i] - step) < 1e-6, 'uneven'));
+    assert.ok(Math.abs(x[0] + (x[13] + step)) < 1e-6, 'off the middle');
   });
 });

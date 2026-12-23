@@ -3,6 +3,8 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { Kit } from '../src/render/kit.ts';
+import { partGeo, partKeys } from '../src/render/machines.ts';
+import { ITEMS } from '../src/sim/defs.ts';
 
 /** Every edge of a closed surface is shared by two faces that run along it in opposite directions, and it holds some
     volume on the inside, not the outside. */
@@ -88,6 +90,7 @@ describe('the solids everything is made of', () => {
     ],
     ['a wheel', (k) => k.wheel(1, 0.2), 0.28],
     ['a torus', (k) => k.torus(1, 0.1, 48, 16), 0.19],
+    ['a box drawn in towards the top', (k) => k.box(1, 0.5, 1, 0.02).taper(0, 0.5, 0.7, 0.7), 0.365],
   ];
   for (const [name, f, want] of things)
     test(name + ' is closed, and the right way out', () => {
@@ -95,4 +98,47 @@ describe('the solids everything is made of', () => {
       assert.equal(open, 0, `${open} edges with a face on only one side`);
       assert.ok(vol > 0 && Math.abs(vol / want - 1) < 0.12, `holds ${vol.toFixed(3)}, not ${want.toFixed(3)}`);
     });
+});
+
+/** of so many looks at it from these directions, how many go in through a hole and meet the inside of a surface */
+function hollow(g: THREE.BufferGeometry, from: number[][]) {
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })),
+    see = new THREE.Raycaster();
+  g.computeBoundingSphere();
+  const { center, radius } = g.boundingSphere!;
+  let hits = 0,
+    inside = 0;
+  for (const f of from) {
+    const d = new THREE.Vector3(...f).normalize(),
+      u = new THREE.Vector3().crossVectors(d, new THREE.Vector3(0.3, 0.2, 0.9)).normalize(),
+      v = new THREE.Vector3().crossVectors(d, u);
+    for (let i = -5; i <= 5; i++)
+      for (let j = -5; j <= 5; j++) {
+        const o = center.clone().addScaledVector(d, -3 * radius);
+        see.set(o.addScaledVector(u, i * 0.17 * radius).addScaledVector(v, j * 0.17 * radius), d);
+        const h = see.intersectObject(m)[0];
+        if (!h) continue;
+        hits++;
+        if (h.face!.normal.dot(d) > 1e-6) inside++;
+      }
+  }
+  return { hits, inside, share: inside / Math.max(1, hits) };
+}
+/* now and then a look slips in between two faces, along their edge: hence the one in a hundred */
+describe('nothing is hollow', () => {
+  const down = [-0.2, -0.8, -2].flatMap((y) => [0.1, 1.7, 3.3, 4.8].map((a) => [Math.cos(a + y), y, Math.sin(a + y)]));
+  test('machines, from anywhere the camera can be', () => {
+    const bad = partKeys()
+      .map((key) => ({ key, ...hollow(partGeo(key)!, down) }))
+      .filter((r) => r.share > 0.01);
+    assert.deepEqual(bad, []);
+  });
+  /* things hop from the belt to the bell, turning over as they go, and are seen from every side on the way */
+  test('things, from below as well', () => {
+    const up = down.map(([x, y, z]) => [x, -y, z]),
+      bad = Object.keys(ITEMS)
+        .map((id) => ({ id, ...hollow(partGeo('item.' + id)!, up) }))
+        .filter((r) => r.share > 0.01);
+    assert.deepEqual(bad, []);
+  });
 });
