@@ -94,7 +94,7 @@ export function pageMaterial(st: PageStyle, mask: THREE.Texture | null, W: numbe
     color: `
       vec2 pq = vObj.xz, mu = (pq - uRect.xy) * uRect.zw; vec4 mk = texture2D(uMask, mu);
       vec4 pn = texture2D(uNoise, pq * .07), pf = texture2D(uNoise, pq * .53);
-      vec3 paper = mix(uP2, uP1, smoothstep(.2, .55, pn.r * .75 + pf.r * .35)); paper *= .95 + .1 * pf.b;
+      vec3 paper = mix(uP1, uP2, .5 * (1. - smoothstep(.12, .62, pn.r * .75 + pf.r * .35))); paper *= .95 + .1 * pf.b;
       if (uPlank > .5) { float b = pq.y / .52, id = floor(b); vec4 w = texture2D(uNoise, vec2(pq.x * .09 + hash12(vec2(id, 3.)), pq.y * .8)); paper *= (.84 + .22 * hash12(vec2(id, 9.))) * (.8 + .4 * w.a); paper *= mix(.45, 1., smoothstep(0., .05, min(fract(b), 1. - fract(b)))); }
       vec2 eg = min(mu, 1. - mu) / uRect.zw; float worn = smoothstep(0., 1.1, min(eg.x, eg.y) + pn.r * .8 - .3); paper *= mix(.78, 1., worn);
       float ink = mk.r * (.78 + .3 * pf.r), au = mk.g;

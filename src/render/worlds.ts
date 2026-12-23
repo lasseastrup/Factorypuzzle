@@ -111,7 +111,7 @@ const brook = (x: number) => 5 + 4.5 * Math.sin(x * 0.055 + 0.6) + 1.6 * Math.si
 const PATH1 = [[-60, 40], [-42, 32], [-22, 30], [2, 38], [24, 32], [44, 28], [59, 10], [58, -8], [40, -8], [20, -4], [-2, -5], [-24, -8], [-44, -11], [-66, -20]];
 
 const MEADOW: WorldDef = {
-  id: 'meadow', style: 'meadow', spots: [[-42, 22], [2, 27], [44, 18], [40, -20], [-2, -17], [-44, -23]], dome: { world: 'void', x: 74, z: -66, y: 0 },
+  id: 'meadow', style: 'meadow', spots: [[-42, 22], [2, 27], [44, 18], [40, -20], [-2, -17], [-44, -23], [-4, -48]], dome: { world: 'void', x: 74, z: -66, y: 0 },
   sun: [-0.8, 0.56, 0.05], sunCol: 0xffdfb4, sunI: 4.6, envI: 0.95, fog: [0.0026, 0.05, 0, 0.84], fogCol: 0xc4d2dc, fogSun: 0xffe2b4, cloud: [0.0075, 0.4, 0.0016, 0.0006], weather: [0, 0, 0, 0], wind: [0.92, 0.38, 0.8],
   sky: { zenith: 0x3f7fce, mid: 0x9fc6e2, horizon: 0xfbe3c2, ground: 0x6f7d3a, sun: 0xffd9a4, sunSize: 1, sunGlow: 0.8, cloud: 0xffffff, cloudDark: 0xbfc4d2, cover: 0.54, haze: 0.85, stars: 0, aurora: 0, hills: [[0x8aa9c4, 0.13, 0.11, 1.6], [0x7fa39a, 0.085, 0.09, 2.4], [0x6f9a58, 0.045, 0.07, 3.3]] },
   ground: { dry: 0x9a9d72, lush: 0x4f7f22, lush2: 0x86942c, earth: 0x7f6440, rock: 0x9a9488, path: 0xcdb48a, extra: `{ vec2 f = gp; float in1 = step(78., f.x) * step(f.x, 128.) * step(-8., f.y) * step(f.y, 52.), in2 = step(-132., f.x) * step(f.x, -84.) * step(18., f.y) * step(f.y, 74.), in3 = step(-30., f.x) * step(f.x, 26.) * step(-126., f.y) * step(f.y, -86.);
@@ -234,7 +234,7 @@ const SNOW: WorldDef = {
 };
 
 const VOID: WorldDef = {
-  id: 'void', style: 'void', spots: [[0, 0]], dome: { world: 'snow', x: -38, z: -30, y: 1.4 },
+  id: 'void', style: 'void', spots: [[0, 0], [47, 4]], dome: { world: 'snow', x: -38, z: -30, y: 1.4 },
   sun: [-0.5, 0.7, 0.35], sunCol: 0xffe2b8, sunI: 2.3, envI: 0.7, fog: [0.0008, 0.05, 0, 0.6], fogCol: 0x0a0a14, fogSun: 0x1a140c, cloud: [0.01, 0, 0, 0], weather: [0, 0, 0, 1], wind: [0.5, 0.2, 0.2],
   sky: { zenith: 0x020206, mid: 0x04040c, horizon: 0x0a0914, ground: 0x050509, sun: 0xffe2b8, sunSize: 0, sunGlow: 0, cloud: 0x0, cloudDark: 0x0, cover: 0, haze: 0, stars: 1.5, aurora: 0, hills: [] },
   ground: null, grass: null,

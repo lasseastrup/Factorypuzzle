@@ -35,7 +35,7 @@ export const START = [0, 6, 12, 18, 22, 23];
 export const NUMERAL = ['I', 'II', 'III', 'IV', 'V'], ORDINAL = ['First', 'Second', 'Third', 'Fourth', 'Fifth'];
 const PITCH = 0.98, WIDE = 0.74, TAU = Math.PI * 2;
 /** a page that is not one of the twenty-three */
-export interface Extra { level: Level; kind: 'atelier' | 'daily' | 'visit'; day?: string }
+export interface Extra { level: Level; kind: 'daily' | 'visit'; day: string; hint?: string; plot?: Plot }
 
 export class Game {
   engine: Engine; stage: Stage; ui: UI; icons: Icons; store: Store; sound: Sound; story: Story; director: Director; hands: Hands; canvas: HTMLCanvasElement;
@@ -79,22 +79,22 @@ export class Game {
   levelAt(world: string, slot: number): Level | null { return this.levelsOf(world)[slot] || null; }
 
   private build(id: string): World {
-    const L = this.levelsOf(id), sizes = L.map((l) => ({ w: l.w, h: l.h })); if (id === 'void') sizes.push({ w: ATELIER.w, h: ATELIER.h });
+    const L = this.levelsOf(id), sizes = L.map((l) => ({ w: l.w, h: l.h })); if (id === 'void') sizes.push({ w: ATELIER.w, h: ATELIER.h }); if (id === 'meadow') sizes.push({ w: 26, h: 17 });
     const w = new World(this.engine, id, sizes); w.clock = this.clock;
     L.forEach((l, i) => { if (this.open(l)) this.lay(w, i, l, true); }); if (id === 'void' && (this.ended || this.S.settings.all)) this.lay(w, 1, ATELIER, true);
-    if (this.finishedWorld(id)) w.lifeAll = 1; if (w.glassU && id === 'meadow') w.glassU.uDark.value = this.ended ? 0 : 1; return w;
+    if (id === 'meadow' && this.extra) this.lay(w, 6, this.extra.level, true); if (this.finishedWorld(id)) w.lifeAll = 1; if (w.glassU && id === 'meadow') w.glassU.uDark.value = this.ended ? 0 : 1; return w;
   }
   printOf(l: Level): PagePrint {
     const n = LEVELS.indexOf(l), k = l.world; if (n < 0) return { title: l.title, folio: '', movement: '', law: l.law || 'No box may contain itself.', golden: l.golden };
     return { title: l.title, folio: String(n + 1), movement: `${ORDINAL[k]} movement`, law: 'No box may contain itself.', golden: l.golden, slot: !!l.golden && l.tray.some((c) => c.fold || c.self) };
   }
-  plotOf(l: Level): Plot { const s = this.S.plots[l.id]; return (s && Desk.load(l, s)) || openLevel(l); }
+  plotOf(l: Level): Plot { if (this.extra?.plot && this.extra.level === l) return this.extra.plot; const s = this.S.plots[l.id]; return (s && Desk.load(l, s)) || openLevel(l); }
   /** put a page on the ground, or have it rise out of it */
   lay(w: World, i: number, l: Level, raised: boolean) { const p = this.desk && this.desk.level === l && w === this.stage.main && this.slot === i ? this.desk.root : this.plotOf(l); w.open(i, p, this.printOf(l), raised); if (this.S.done[l.id] || l === ATELIER) w.wake(i, true); }
 
   /** take a page in hand */
   take(i: number, fly = true, ease = 0.55) {
-    const l = i === 6 && this.extra ? this.extra.level : this.worldId === 'void' && i === 1 ? ATELIER : this.levelAt(this.worldId, i); if (!l) return; const w = this.world; if (!w.slots[i].view) this.lay(w, i, l, true);
+    const l = i === 6 && this.extra ? this.extra.level : this.worldId === 'void' && i === 1 ? ATELIER : this.levelAt(this.worldId, i); if (!l) return; const w = this.world; if (!w.slots[i].view) { this.lay(w, i, l, i !== 6); if (i === 6) this.sound.scene('rise'); }
     if (this.desk && this.slot === i && this.desk.level === l) { if (fly) this.frame(ease); this.dress(); return; }
     this.drop(); this.slot = i; const root = w.slots[i].plot!;
     const d = new Desk(l, root, (id) => { const o = this.S.won[id]; return o ? Desk.load(levelById(id), o) : null; });
@@ -110,7 +110,7 @@ export class Game {
     const d = this.desk, page = !!d && !this.cine && !this.photo;
     if (d) {
       const l = d.level, n = LEVELS.indexOf(l), inBox = d.path.length, b = inBox ? d.boxAt(d.path) : null;
-      this.ui.page(inBox ? `Inside, on page ${n + 1}` : n >= 0 ? `Page ${n + 1}` : this.extra?.kind === 'daily' ? this.extra.day! : 'No page', inBox ? (b?.self ? l.title : b?.name || 'Box') : l.title, inBox ? (d.sealed ? 'Folded pages are only for looking at.' : 'Every copy changes together.') : l.law || '');
+      this.ui.page(inBox ? `Inside, on page ${n + 1}` : n >= 0 ? `Page ${n + 1}` : this.extra && l === this.extra.level ? this.extra.day : 'No page', inBox ? (b?.self ? l.title : b?.name || 'Box') : l.title, inBox ? (d.sealed ? 'Folded pages are only for looking at.' : 'Every copy changes together.') : l.law || '');
       this.ui.setDials(d.root.ents.filter((e) => e.type === 'bell').map((e) => ({ item: e.item!, want: e.rate!, free: !!e.free }))); this.cards(true); this.buttons();
     }
     this.ui.hud({ page, tray: page && !d!.sealed && !this.ui.wonOpen, labels: !d && !this.cine && !this.photo && !this.ui.titleOpen, menu: !this.cine && !this.photo && !this.ui.titleOpen });
@@ -124,7 +124,7 @@ export class Game {
     const id = this.worldId, k = this.worldIndex(), L = this.levelsOf(id), cur = this.current(), w = this.world; this.labelled = [];
     const list = L.flatMap((l, i) => { if (!w.slots[i].view) return []; this.labelled.push(i); const d = this.S.done[l.id]; return [{ i, title: l.title, folio: String(START[k] + i + 1), jewels: d ? d.jewels : null, next: cur === l }]; });
     if (id === 'void' && w.slots[1]?.view) { this.labelled.push(1); list.push({ i: 1, title: ATELIER.title, folio: '', jewels: null, next: false }); }
-    if (w.slots[6]?.view && this.extra) { this.labelled.push(6); list.push({ i: 6, title: this.extra.level.title, folio: this.extra.day || '', jewels: null, next: false }); }
+    if (w.slots[6]?.view && this.extra) { this.labelled.push(6); list.push({ i: 6, title: this.extra.level.title, folio: this.extra.day, jewels: null, next: false }); }
     this.ui.labels(list); this.ui.setPlacard(`${ORDINAL[k]} movement`, WORLDS[k].movement, WORLDS[k].name);
   }
 
@@ -149,7 +149,7 @@ export class Game {
   frameMatrix(path = this.desk?.path || []): THREE.Matrix4 { const w = this.world, s = w.slots[this.slot], v = s.view!; if (!path.length) return new THREE.Matrix4().makeTranslation(s.x - s.w / 2, PAGE_Y, s.z - s.h / 2); return v.frameOf(path); }
   frame(ease = 0.5) { const d = this.desk; if (!d || this.slot < 0) return; const p = d.plot, box = d.path.length > 0; this.look.yaw = this.look.pitch = 0; this.home = this.fit(this.frameMatrix(), p.w, p.h, { pad: box ? [0.4, 0.3, 0.3, 0.3] : [0.7, 0.6, 0.9, 0.6] }); this.stage.go({ ...this.home }, ease); }
   /** above everything */
-  above(id = this.worldId, ease = 0.9, dist = 128) { const n = this.stage.cssW < this.stage.cssH; this.stage.go({ x: 0, y: 0, z: id === 'void' ? 0 : 2, dist: id === 'void' ? 62 : n ? dist * 1.35 : dist, pitch: WIDE, yaw: 0, roll: 0, fov: 24, aperture: 0.25 }, ease); }
+  above(id = this.worldId, ease = 0.9, dist = 128) { const n = this.stage.cssW < this.stage.cssH, two = id === 'void' && !!this.stage.get(id).slots[1]?.view; this.stage.go({ x: two ? 27 : 0, y: 0, z: id === 'void' ? 0 : 2, dist: two ? 112 : id === 'void' ? 62 : dist, pitch: WIDE, yaw: n && id !== 'void' ? Math.PI / 2 : 0, roll: 0, fov: n ? (id === 'void' && !two ? 40 : 54) : id === 'void' ? 24 : 30, aperture: 0.25 }, ease); }
 
   /** back out by one: from inside a box to the page, from the page to the world, from the world to the one it stands in */
   back() {
@@ -259,7 +259,7 @@ export class Game {
     if (this.select && !d.ent(this.select) && !d.link(this.select)) this.pick(null); this.hover = null;
     if (why === 'enter' || why === 'leave') { this.frame(0.5); this.dress(); }
     if (d.path.length === 0 && this.stage.to.dist < 6) this.frame(0.5);
-    this.S.plots[d.level.id] = d.save(); if (Object.keys(d.designs).length) { const o: any = {}; for (const k in d.designs) o[k] = pack(d.designs[k]); this.S.designs[d.level.id] = o; } this.store.touch(); this.cards(); this.buttons();
+    if (this.extra?.kind === 'visit' && d.level === this.extra.level) this.extra.plot = d.root; else { this.S.plots[d.level.id] = d.save(); if (Object.keys(d.designs).length) { const o: any = {}; for (const k in d.designs) o[k] = pack(d.designs[k]); this.S.designs[d.level.id] = o; } this.store.touch(); } this.cards(); this.buttons();
     if (why !== 'enter' && why !== 'leave') { this.shutAt = -1; this.seen = false; if (this.ui.wonOpen) { this.ui.won(null); this.dress(); } }
     if (why === 'undo' && d.undos === 12) this.story.bark('bark.undo'); this.director.edited(why);
   }
@@ -267,7 +267,7 @@ export class Game {
   /* ------------------------------------------------------------------------ help */
 
   nextHint() {
-    const d = this.desk; if (!d) return; const id = d.level.id, h = HINTS[id]; if (!h) { this.ui.toast('This page has no answer. That is the point of it.'); return; }
+    const d = this.desk; if (!d) return; const id = d.level.id, h = HINTS[id] || (this.extra?.level === d.level ? this.extra.hint : ''); if (!h) { this.ui.toast('This page has no answer. That is the point of it.'); return; }
     const n = Math.min(3, (this.hint.get(id) || 0) + 1); this.hint.set(id, n); this.sound.ui('hint'); this.buttons();
     if (n === 1) this.ui.toast(h, false, 6500); else if (n === 2) this.ui.toast('Where the machines go.'); else this.ui.toast('And how they join up.');
   }
@@ -348,10 +348,10 @@ export class Game {
     if (this.shutAt >= 0 && !this.seen && !this.hands.busy && (!d.path.length || this.S.done[d.level.id])) { this.seen = true; this.director.closed(d.level); }
   }
   /** write down how it went, and say what is new about it */
-  record(l: Level): { d: Done; fresh: boolean[]; first: boolean; score: Score } {
-    const s = this.desk!.score(), p = par(l.id), j: [boolean, boolean, boolean] = [s.machines <= p.machines, s.belt <= p.belt + 0.05, s.ore <= p.ore + 0.05], was = this.S.done[l.id];
-    const d: Done = was ? { ...was, jewels: was.jewels.map((q, i) => q || j[i]) as any, best: { machines: Math.min(was.best.machines, s.machines), belt: Math.min(was.best.belt, s.belt), ore: Math.min(was.best.ore, s.ore) } } : { at: 0, jewels: j, best: s, edits: this.desk!.edits, undos: this.desk!.undos };
-    this.S.done[l.id] = d; if (!was || j.some((q, i) => q && !was.jewels[i])) this.S.won[l.id] = this.desk!.save(); this.S.plots[l.id] = this.desk!.save(); this.store.touch(); return { d, fresh: j.map((q, i) => q && !(was && was.jewels[i])), first: !was, score: s };
+  record(l: Level, into: Record<string, Done> = this.S.done): { d: Done; fresh: boolean[]; first: boolean; score: Score } {
+    const s = this.desk!.score(), p = par(l.id), j: [boolean, boolean, boolean] = [s.machines <= p.machines, s.belt <= p.belt + 0.05, s.ore <= p.ore + 0.05], was = into[l.id];
+    const d: Done = was ? { ...was, jewels: was.jewels.map((q, i) => q || j[i]) as any, best: { machines: Math.min(was.best.machines, s.machines), belt: Math.min(was.best.belt, s.belt), ore: Math.min(was.best.ore, s.ore) } } : { at: into === this.S.done ? 0 : Date.now(), jewels: j, best: s, edits: this.desk!.edits, undos: this.desk!.undos };
+    into[l.id] = d; if (into === this.S.done && (!was || j.some((q, i) => q && !was.jewels[i]))) this.S.won[l.id] = this.desk!.save(); this.S.plots[l.id] = this.desk!.save(); this.store.touch(); return { d, fresh: j.map((q, i) => q && !(was && was.jewels[i])), first: !was, score: s };
   }
 
   /** everything on the glass that follows something in the world */

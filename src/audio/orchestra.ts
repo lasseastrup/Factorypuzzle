@@ -18,7 +18,7 @@ import { SLOT, STEP, STEPS, chordAt, stepAt, tone, tune, under, voicing, type Ch
 import type { Mood, Sound } from './sound.ts';
 
 declare const __VOICE__: Record<string, number>;
-const VOICE: Record<string, number> = typeof __VOICE__ === 'undefined' ? {} : __VOICE__;
+export const VOICE: Record<string, number> = typeof __VOICE__ === 'undefined' ? {} : __VOICE__;
 const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v)), smooth = (a: number, b: number, v: number) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
 const HOMES = ['meadow', 'highlands', 'sea', 'snow', 'void'];
 
@@ -37,7 +37,7 @@ const BELLS = ['bell', 'church', 'vibes', 'celesta', 'light'], MILLS = ['pluck',
 const HELD: Record<string, number[]> = { warm: [50, 57, 62, 66], reed: [50, 57, 62, 69], glass: [74, 81, 85], choir: [57, 62, 66, 69], strings: [57, 62, 69, 74, 78], aah: [62, 66, 69, 74] };
 type Part = 'warm' | 'reed' | 'glass' | 'choir' | 'strings' | 'aah' | 'bass' | 'harp' | 'lead' | 'perc' | 'tick' | 's0' | 's1' | 's2' | 's3';
 const PARTS: Part[] = ['warm', 'reed', 'glass', 'choir', 'strings', 'aah', 'bass', 'harp', 'lead', 'perc', 'tick', 's0', 's1', 's2', 's3'];
-const AIR: Record<string, [string, number][]> = { meadow: [['wind', 0.3], ['brook', 0.2]], highlands: [['moor', 0.34]], sea: [['surf', 0.46], ['wind', 0.1]], snow: [['still', 0.5], ['wind', 0.16]], void: [] };
+const AIR: Record<string, [string, number][]> = { meadow: [['wind', 0.44], ['brook', 0.3]], highlands: [['moor', 0.34]], sea: [['surf', 0.46], ['wind', 0.1]], snow: [['still', 0.5], ['wind', 0.16]], void: [] };
 /** how well the Manual can be heard: it is a recording that gets newer */
 const PHONO: Record<string, [number, number, number, number]> = { meadow: [300, 3300, 0.16, 0.05], highlands: [210, 4800, 0.09, 0.07], sea: [140, 7500, 0.045, 0.09], snow: [95, 11000, 0.018, 0.14], void: [60, 17000, 0, 0.2] };
 
@@ -53,7 +53,7 @@ export class Orchestra implements Sound {
   private bus: Record<Bus, { dry: GainNode; wet: GainNode; lp: BiquadFilterNode }> = {} as any; private seat = new Map<string, { dry: GainNode; wet: GainNode }>(); private knobs = new WeakMap<AudioParam, number>();
   private P: Record<Part, number> = {} as any; private held: Record<string, (Line | null)[]> = {}; private hg: Record<string, GainNode> = {}; private airs = new Map<string, { g: GainNode }>();
   private anchor = 0; private clock = 0; private speed = 1; private next = 0; private mood: Mood | null = null; private home = 0; private density = 0; private people = new WeakMap<object, { j: number; n: number }>(); private pages = new WeakMap<object, number>(); private pageN = 0;
-  private vin: BiquadFilterNode; private vlp: BiquadFilterNode; private vgain: GainNode; private vwet: GainNode; private crack: GainNode; private lines = new Map<string, Promise<AudioBuffer | null>>(); private talk: string | null = null; private talkTill = -1; private mouth: { stop: () => void } | null = null; private duck = 1; private late = false;
+  private vin: BiquadFilterNode; private vlp: BiquadFilterNode; private vgain: GainNode; private vwet: GainNode; private crack: GainNode; private lines = new Map<string, Promise<AudioBuffer | null>>(); private said = new Map<string, AudioBuffer>(); private talk: string | null = null; private talkTill = -1; private mouth: { stop: () => void } | null = null; private duck = 1; private late = false;
   private fin = -1; private finAt = 0; private tutti = 0; private drained = 0; private open = 1; private windG: GainNode | null = null; private birdAt = 3; private knock = 0; private rush = 0; private leadN: Line | null = null;
 
   constructor(S: Settings, off?: BaseAudioContext) {
@@ -69,7 +69,7 @@ export class Orchestra implements Sound {
   now() { return this.live ? (this.ctx as AudioContext).currentTime : this.T; }
   private get awake() { return !this.live || this.ctx.state === 'running'; }
   unlock() { if (!this.live) { this.ready = true; return; } const c = this.ctx as AudioContext; if (c.state !== 'running' && !document.hidden) void c.resume().then(() => { this.ready = true; }); if (!this.late) { this.late = true; document.addEventListener('visibilitychange', () => { if (document.hidden) void c.suspend(); else void c.resume(); }); } }
-  levels(m: number, s: number, v: number) { const f = (x: number) => x * x * 1.4; this.lv = { mus: f(m), mach: f(s), ui: f(s), amb: f(s) }; this.vlv = v * v * 1.5; }
+  levels(m: number, s: number, v: number) { const f = (x: number) => x * x * 1.4; this.lv = { mus: f(m), mach: f(s), ui: f(s), amb: f(s) }; this.vlv = v * v * 0.95; }
   private lv: Record<Bus, number> = { mus: 1, mach: 1, ui: 1, amb: 1 }; private vlv = 1;
 
   /* ------------------------------------------------------------------------ fetching instruments */
@@ -185,8 +185,8 @@ export class Orchestra implements Sound {
   }
   private targets(dt: number, m: Mood) {
     const page = !!m.level, g = m.glory, h = m.health, c = m.closing, k = this.home, far = smooth(120, 175, m.dist), Q: Record<Part, number> = { warm: 0, reed: 0, glass: 0, choir: 0, strings: 0, aah: 0, bass: 0, harp: 0, lead: 0, perc: 0, tick: 0, s0: 0, s1: 0, s2: 0, s3: 0 };
-    const body = page ? 0.42 + 0.4 * h : 0.55 + 0.3 * m.life; Q.warm = body * (k === 3 ? 0.8 : k === 4 ? 0.55 : 1); Q.reed = k === 1 ? body * 0.85 : 0; Q.glass = k === 2 ? body * 0.8 : k === 4 ? 0.5 : 0; Q.choir = k === 3 ? body * 0.8 : k === 4 ? 0.35 + 0.35 * c : 0;
-    if (page) { Q.bass = 0.7 * smooth(0.2, 0.75, h) + 0.3 * g; Q.harp = 0.42 * smooth(0.3, 1, c) + 0.35 * g; Q.strings = 0.12 * c + 0.88 * g; Q.lead = k === 4 ? 0 : 0.95 * g; Q.perc = 0.28 * smooth(0.5, 1, c) + 0.72 * g; } else { Q.bass = 0.3 + 0.3 * m.life; Q.harp = 0.3 + 0.35 * m.life; Q.strings = 0.35 * m.life * m.life; Q.perc = 0.3 * m.life; }
+    const body = page ? 0.62 + 0.28 * h : 0.6 + 0.3 * m.life; Q.warm = body * (k === 3 ? 0.8 : k === 4 ? 0.55 : 1); Q.reed = k === 1 ? body * 0.85 : 0; Q.glass = k === 2 ? body * 0.8 : k === 4 ? 0.5 : 0; Q.choir = k === 3 ? body * 0.8 : k === 4 ? 0.35 + 0.35 * c : 0;
+    if (page) { Q.bass = 0.7 * smooth(0.2, 0.75, h) + 0.3 * g; Q.harp = 0.16 + 0.32 * smooth(0.3, 1, c) + 0.3 * g; Q.strings = 0.12 * c + 0.88 * g; Q.lead = k === 4 ? 0 : 0.95 * g; Q.perc = 0.28 * smooth(0.5, 1, c) + 0.72 * g; } else { Q.bass = 0.3 + 0.3 * m.life; Q.harp = 0.3 + 0.35 * m.life; Q.strings = 0.35 * m.life * m.life; Q.perc = 0.3 * m.life; }
     if (m.title) { Q.harp = 0.55; Q.bass = 0.5; Q.lead = m.life > 0.9 ? 0.5 : 0.25; Q.strings = 0.4; } Q.tick = m.ticks && k !== 4 ? (page ? 0.75 : 0.35) : 0;
     if (this.tutti > 0) { this.tutti -= dt; const a = Math.min(1, this.tutti / 6); Object.assign(Q, { warm: 0.7, strings: 0.8 * a, bass: 0.85 * a, harp: 0.3, perc: 0.7 * a, lead: 0.75 * a, s0: 0.55 * a, s1: 0.6 * a, s2: 0.5 * a, s3: 0.6 * a, choir: 0.5 * a, tick: 0.3 }); }
     if (this.fin >= 0) { const f = this.fin; for (const p of PARTS) Q[p] = 0; if (f >= 1) { Q.choir = 0.5; Q.warm = 0.3; } if (f >= 2) { Q.s0 = 0.75; Q.perc = 0.35; } if (f >= 3) { Q.s1 = 0.8; Q.reed = 0.35; } if (f >= 4) { Q.s2 = 0.75; Q.glass = 0.5; } if (f >= 5) { Q.s3 = 0.9; Q.bass = 0.7; Q.choir = 0.7; } if (f >= 6) { Q.strings = 0.85; Q.lead = 0.65; Q.perc = 0.75; Q.bass = 0.9; } if (f >= 7) { Q.strings = 1; Q.aah = 0.9; Q.harp = 1; Q.perc = 1; } if (f >= 8) for (const p of PARTS) Q[p] = 0; }
@@ -248,12 +248,13 @@ export class Orchestra implements Sound {
   /* ------------------------------------------------------------------------ the Manual */
 
   private crackle() { this.need(['crackle']); const go = () => { const T = this.tones.get('crackle'); if (!T) { if (this.live) setTimeout(go, 500); return; } const s = this.ctx.createBufferSource(); s.buffer = T[0].buf; s.loop = true; s.connect(this.crack); s.start(0); }; go(); }
-  load(id: string): Promise<AudioBuffer | null> { let p = this.lines.get(id); if (!p) { p = fetch(`assets/voice/${id}.mp3`).then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => (b ? this.ctx.decodeAudioData(b) : null)).catch(() => null); this.lines.set(id, p); if (this.lines.size > 90) this.lines.delete(this.lines.keys().next().value!); } return p; }
+  load(id: string): Promise<AudioBuffer | null> { let p = this.lines.get(id); if (!p) { p = fetch(`assets/voice/${id}.mp3`).then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => (b ? this.ctx.decodeAudioData(b) : null)).then((b) => { if (b) this.said.set(id, b); return b; }).catch(() => null); this.lines.set(id, p); if (this.live && this.lines.size > 90) { const old = this.lines.keys().next().value!; this.lines.delete(old); this.said.delete(old); } } return p; }
   preload(keys: string[]) { if (this.live && location.protocol === 'file:') return; for (const k of keys) (SCRIPT[k] || []).forEach((_, i) => { const id = lineId(k, i); if (VOICE[id]) void this.load(id); }); }
   voice(id: string): number | null {
     const d = VOICE[id]; if (!d) return null; this.hush(); this.talk = id; this.talkTill = this.now() + d; if (!this.awake || !this.vlv) return d;
-    const plain = () => { const a = new Audio(`assets/voice/${id}.mp3`); a.volume = clamp(this.vlv / 1.5); void a.play().catch(() => {}); this.mouth = { stop: () => a.pause() }; };
+    const plain = () => { const a = new Audio(`assets/voice/${id}.mp3`); a.volume = clamp(this.vlv / 0.95); void a.play().catch(() => {}); this.mouth = { stop: () => a.pause() }; };
     if (this.live && location.protocol === 'file:') { plain(); return d; }
+    const got = this.said.get(id); if (got) { this.speak(got, this.now() + 0.01); return d; }
     const asked = this.now(); void this.load(id).then((b) => { if (this.talk !== id) return; if (!b) return; const late = this.now() - asked; if (late > 2.5) return; this.speak(b, this.now() + 0.01); this.talkTill = this.now() + d; }); return d;
   }
   speak(b: AudioBuffer, when: number) { const s = this.ctx.createBufferSource(), g = this.ctx.createGain(); s.buffer = b; g.gain.value = 1; s.connect(g); g.connect(this.vin); s.start(when); this.mouth = { stop: () => { const t = this.now(); g.gain.setTargetAtTime(0, t, 0.03); try { s.stop(t + 0.2); } catch { /* already */ } } }; }

@@ -1,6 +1,6 @@
 /* The parts of the book that are not pages: contents, the machines, settings, pictures, thanks. */
 
-import { LEVELS, WORLDS, levelById, type Level } from '../data/levels.ts';
+import { LEVELS, WORLDS } from '../data/levels.ts';
 import { ITEMS, MACHINES, type ItemId, type MachineType } from '../sim/defs.ts';
 import { pack, toCode } from '../model/pack.ts';
 import type { Ent } from '../model/types.ts';
@@ -8,6 +8,7 @@ import { ORDER } from '../render/worlds.ts';
 import { h, icon, jewel, type Kid } from '../ui/dom.ts';
 import { fmt, wordmark } from '../ui/ui.ts';
 import { ATELIER, NUMERAL, START, type Game } from './game.ts';
+import { today } from './daily.ts';
 
 const btn = (label: string, f: () => void, cls = '', ic?: string) => h('button.go' + cls, { type: 'button', onclick: f }, ic ? icon(ic, 19) : null, label);
 
@@ -17,7 +18,7 @@ export function menu(g: Game) {
   const S = g.S, n = Object.keys(S.done).length, j = Object.values(S.done).reduce((a, d) => a + d.jewels.filter(Boolean).length, 0);
   const go = (f: () => void) => () => { g.ui.closeSheet(); f(); };
   g.ui.sheet('Ratio', n ? `${n} of ${LEVELS.length} pages, ${j} of ${LEVELS.length * 3} jewels.` : 'A manual, in five movements.', [
-    h('div', { style: 'display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px' }, btn('Contents', () => contents(g), '.ghost', 'book'), btn('The machines', () => codex(g), '.ghost', 'gear'), g.S.done.escapement || S.settings.all ? btn('Today\'s page', go(() => void daily(g)), '.ghost', 'dice') : null, g.ended || S.settings.all ? btn('Atelier', go(() => g.director.travel('void', 1)), '.ghost', 'pen') : null, btn('Take a picture', go(() => g.director.photo(true)), '.ghost', 'camera'), g.desk ? btn('Share this page', () => void share(g), '.ghost', 'share') : null, g.desk && !g.desk.sealed ? btn('Start it over', () => { const d = g.desk!; g.ui.closeSheet(); d.clear(); g.sound.ui('remove'); g.ui.toast('Undo brings it back.'); }, '.ghost', 'wipe') : null),
+    h('div', { style: 'display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px' }, btn('Contents', () => contents(g), '.ghost', 'book'), btn('The machines', () => codex(g), '.ghost', 'gear'), g.S.done.escapement || S.settings.all ? btn('Today\'s page', go(() => today(g)), '.ghost', 'dice') : null, g.ended || S.settings.all ? btn('Atelier', go(() => g.director.travel('void', 1)), '.ghost', 'pen') : null, btn('Take a picture', go(() => g.director.photo(true)), '.ghost', 'camera'), g.desk ? btn('Share this page', () => void share(g), '.ghost', 'share') : null, g.desk && !g.desk.sealed ? btn('Start it over', () => { const d = g.desk!; g.ui.closeSheet(); d.clear(); g.sound.ui('remove'); g.ui.toast('Undo brings it back.'); }, '.ghost', 'wipe') : null),
     h('div', { style: 'height:16px' }), ...settingsRows(g), h('div', { style: 'height:14px' }), h('div.keys', null, keys(g.ui.touch).map(([k, t]) => [h('kbd', null, k), h('span', null, t)]))]);
 }
 const keys = (touch: boolean): [string, string][] => touch
@@ -71,13 +72,13 @@ async function snap(g: Game) {
 
 /* ------------------------------------------------------------------------ passing pages on */
 
+/** the page in hand, as something that can go in a link */
+export const link = (g: Game) => { const d = g.desk!; return toCode({ l: g.extra?.kind === 'visit' && d.level === g.extra.level ? g.extra.hint : d.level.id, p: pack(d.root) }); };
 export async function share(g: Game) {
-  const d = g.desk; if (!d) return; const code = await toCode({ l: d.level.id, p: pack(d.root) }), url = location.href.split('#')[0].split('?')[0] + '#p=' + code, inp = h('input', { type: 'text', readonly: true, value: url, 'aria-label': 'Link', style: 'font:400 13px var(--sans);width:100%;padding:12px;border:0;border-radius:10px;box-shadow:inset 0 0 0 1px var(--line);background:none;color:inherit;user-select:text;-webkit-user-select:text' }) as HTMLInputElement;
+  const d = g.desk; if (!d) return; const code = await link(g), url = location.href.split('#')[0].split('?')[0] + '#p=' + code, inp = h('input', { type: 'text', readonly: true, value: url, 'aria-label': 'Link', style: 'font:400 13px var(--sans);width:100%;padding:12px;border:0;border-radius:10px;box-shadow:inset 0 0 0 1px var(--line);background:none;color:inherit;user-select:text;-webkit-user-select:text' }) as HTMLInputElement;
   const copy = async () => { try { await navigator.clipboard.writeText(url); } catch { inp.select(); document.execCommand?.('copy'); } g.ui.toast('Copied. The whole machine is in the link.'); };
   g.ui.sheet('Share this page', 'The whole page is folded into the link. Whoever opens it will find it running.', [inp, h('div', { style: 'height:16px' }), btn('Copy the link', () => void copy(), '', 'copy')]); inp.select();
 }
-export async function daily(g: Game) { const m = await import('./daily.ts'); await m.today(g); }
-export function extraDone(g: Game) { void import('./daily.ts').then((m) => m.done(g)); }
 
 /* ------------------------------------------------------------------------ the end */
 
@@ -87,4 +88,3 @@ export function credits(g: Game, secs: number) {
   const S = g.S, D = Object.values(S.done), P = (t: string, ...l: string[]) => [h('h5', null, t), l.map((x) => h('p', null, x))]; let edits = 0; for (const d of D) edits += d.edits || 0;
   g.ui.credits([h('h2', null, 'Ratio'), h('p', null, h('i', null, 'a manual, in five movements')), P('The orchestra', 'The Drill, low drum', 'The Furnace, breath', 'The Press, anvil', 'The Mill, plucked strings', 'The Lathe, small bells', 'The Crucible, bowed glass', 'The Tumbler, rain', 'The Workbench, everyone at once', 'The Loom, the choir'), P('Conducted by', 'whoever laid the belts'), P('In this performance', `${D.length} pages`, `${edits} changes of mind`, `${D.reduce((a, d) => a + d.jewels.filter(Boolean).length, 0)} jewels`, `${fmt(D.reduce((a, d) => a + (d.best?.belt || 0), 0))} metres of belt`), P('The Manual', 'read by George'), P('Set in', 'EB Garamond and Jost'), P('The fox', 'as itself'), P('There was ore', 'There was a quota', 'There was you')], secs);
 }
-export function ask(g: Game, k: string, v?: any) { void g; void k; void v; void levelById; void (null as any as Level); }

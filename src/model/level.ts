@@ -75,9 +75,11 @@ export function replay(p0: Plot, steps: Step[], upto = Infinity, designs: Record
   return { plot: p, designs };
 }
 
-const cache = new Map<string, Replay>();
+const cache = new Map<string, Replay>(), others = new Map<string, Level>();
+/** a page that is not in the book, but is still a page */
+export const alsoKnow = (l: Level) => { others.set(l.id, l); };
 export function solved(id: string): Replay {
-  if (!cache.has(id)) { const L = levelById(id); cache.set(id, replay(openLevel(L), L.solution)); }
+  if (!cache.has(id)) { const L = others.get(id) || levelById(id); cache.set(id, replay(openLevel(L), L.solution)); }
   return cache.get(id)!;
 }
 

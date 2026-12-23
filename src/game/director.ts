@@ -15,6 +15,7 @@ import { fmt } from '../ui/ui.ts';
 import { Flow } from './flow.ts';
 import { ATELIER, ORDINAL, START, type Game } from './game.ts';
 import * as sheets from './sheets.ts';
+import { copyDay, running, today } from './daily.ts';
 
 const WIDE = 0.74, TAU = Math.PI * 2;
 interface Pull { rate: number; goal: number; k: number; x: number; y: number; z: number; pitch?: number; hug: number }
@@ -57,7 +58,7 @@ export class Director {
     if (fresh) { /* the way it should be */ LEVELS.slice(0, 6).forEach((l, i) => { w.open(i, solved(l.id).plot, g.printOf(l), true); }); w.lifeAll = 1; }
     const n = innerWidth < innerHeight, at: Record<string, any> = { meadow: { x: 3, y: 1, z: 23, dist: 58, pitch: 0.3, yaw: -0.42 }, highlands: { x: 0, y: 1, z: 14, dist: 62, pitch: 0.3, yaw: 0.4 }, sea: { x: 0, y: 1, z: 14, dist: 66, pitch: 0.28, yaw: -0.4 }, snow: { x: 2, y: 1, z: 14, dist: 60, pitch: 0.28, yaw: 0.35 }, void: { x: 0, y: 1, z: 0, dist: 52, pitch: 0.4, yaw: 0.6 } };
     const s = at[wid]; this.tdist = s.dist * (n ? 1.35 : 1); g.stage.ease = 1.2; g.stage.cut({ ...s, dist: this.tdist, roll: 0, fov: 24, aperture: 0.75 }); for (let i = 0; i < 45 * 12; i++) { const h = 1 / 12; for (const q of g.stage.worlds.values()) q.simulate(h, -1, () => {}); g.clock += h; } w.fx.clear?.();
-    g.ui.title({ sub: g.ended ? 'It remembers you.' : 'A manual, in five movements', begin: fresh ? 'Begin' : 'Continue', quick: !fresh, more: fresh ? [] : [{ k: 'contents', label: 'Contents' }] });
+    g.ui.title({ sub: g.ended ? 'It remembers you.' : 'A manual, in five movements', begin: fresh ? 'Begin' : 'Continue', quick: !fresh, more: fresh ? [] : [{ k: 'contents', label: 'Contents' }, ...(S.done.escapement ? [{ k: 'daily', label: 'Today\'s page' }] : [])] });
     g.dress();
   }
   begin() {
@@ -101,7 +102,7 @@ export class Director {
   /** a page met for the first time */
   greet(l: Level, again = false) {
     const g = this.g; if (l.id === 'self' && (g.S.done.self || (g.hint.get('self') || 0) > 0)) this.offered = true; if (l.id === 'between') { if (!g.S.done.between && !this.coaching) this.teach(); return; }
-    const k = l.id + '.in'; if (this.greeted.has(k) || !SCRIPT[k]) return; this.greeted.add(k); if (again && g.S.flags['said.' + k]) return; g.S.flags['said.' + k] = 1; void g.story.tell(k, { lead: 0.6 });
+    if (g.extra?.level === l) { if (g.extra.kind === 'daily' && g.store.once('said.' + l.id)) void g.story.tell('daily.in', { lead: 1.2 }); return; } const k = l.id + '.in'; if (this.greeted.has(k) || !SCRIPT[k]) return; this.greeted.add(k); if (again && g.S.flags['said.' + k]) return; g.S.flags['said.' + k] = 1; void g.story.tell(k, { lead: 0.6 });
   }
   greetAtelier() { const g = this.g; if (g.store.once('atelier.greet')) void g.story.tell(g.ended ? 'atelier.after' : 'atelier.in', { lead: 0.8 }); }
   fox() { const g = this.g; g.sound.ui('fox'); if (!g.story.speaking) void g.story.tell('bark.fox'); if (g.world.fox) g.world.fox.wait = 4; }
@@ -117,11 +118,11 @@ export class Director {
   /* ------------------------------------------------------------------------ a shape closes */
 
   closed(l: Level) {
-    const g = this.g; if (l === ATELIER) return; if (g.extra && l === g.extra.level) { sheets.extraDone(g); return; } if (l.id === 'self') { this.stopCoach(); g.record(l); void this.finale(); return; }
+    const g = this.g; if (l === ATELIER) return; const x = g.extra && l === g.extra.level ? g.extra : null; if (x?.kind === 'visit') { if (g.store.once('visit.rings')) g.ui.toast('It rings for you, too.'); return; } if (l.id === 'self') { this.stopCoach(); g.record(l); void this.finale(); return; }
     if (l.id === 'between') this.stopCoach();
-    const { d, fresh, first, score } = g.record(l), p = par(l.id); if (!first && !fresh.some(Boolean)) return;
+    const { d, fresh, first, score } = g.record(l, x ? g.S.daily : undefined), p = par(l.id); if (!first && !fresh.some(Boolean)) return;
     const i = LEVELS.indexOf(l), last = START.includes(i + 1), nx = LEVELS[i + 1], less = score.machines < p.machines || score.belt < p.belt - 0.5 || score.ore < p.ore;
-    const show = () => { g.ui.won({ title: first ? l.title : 'Better', line: less ? 'That is fewer than the manual uses.' : fresh.every(Boolean) ? 'Exactly as the manual would have it.' : first ? 'The shape has closed.' : 'One more jewel.', rows: [{ label: 'machines', got: String(score.machines), par: String(p.machines), on: d.jewels[0], fresh: fresh[0] }, { label: 'metres of belt', got: fmt(score.belt), par: fmt(p.belt), on: d.jewels[1], fresh: fresh[1] }, { label: 'ore a minute', got: fmt(score.ore), par: fmt(p.ore), on: d.jewels[2], fresh: fresh[2] }], next: first ? (last ? 'Step back' : 'Next page') : nx && g.S.done[nx.id] === undefined ? 'Next page' : null, again: 'Stay' }); g.sound.scene('jewels', d.jewels.filter(Boolean).length); };
+    const show = () => { g.ui.won({ title: first ? l.title : 'Better', line: x && first ? running(g) : less ? 'That is fewer than the manual uses.' : fresh.every(Boolean) ? 'Exactly as the manual would have it.' : first ? 'The shape has closed.' : 'One more jewel.', rows: [{ label: 'machines', got: String(score.machines), par: String(p.machines), on: d.jewels[0], fresh: fresh[0] }, { label: 'metres of belt', got: fmt(score.belt), par: fmt(p.belt), on: d.jewels[1], fresh: fresh[1] }, { label: 'ore a minute', got: fmt(score.ore), par: fmt(p.ore), on: d.jewels[2], fresh: fresh[2] }], next: x ? 'Copy the result' : first ? (last ? 'Step back' : 'Next page') : nx && g.S.done[nx.id] === undefined ? 'Next page' : null, again: 'Stay' }); g.sound.scene('jewels', d.jewels.filter(Boolean).length); };
     if (!first) { show(); g.dress(); return; }
     this.run(async (q) => {
       this.hush(); g.wind(false); g.sound.scene('won'); const w = g.world, s = w.slots[g.slot]; w.wake(g.slot); if (!g.S.settings.calm) g.stage.shake = 0.35; const h = g.home!; g.stage.go({ dist: h.dist * 0.94, pitch: 0.66, aperture: 1.1, y: 1 }, 1.3); this.orbit = { yaw: 0.055, dist: 0.002, pitch: 0.62 }; void s;
@@ -139,11 +140,12 @@ export class Director {
       case 'stay': this.orbit = null; g.ui.won(null); g.cine = false; g.frame(0.7); g.dress(); break;
       case 'next': this.next(); break;
       case 'contents': sheets.contents(g); break;
-      default: sheets.ask(g, k, v);
+      case 'daily': today(g); break;
+      default: /* nothing */
     }
   }
   next() {
-    const g = this.g, l = g.level; if (!l) return; this.orbit = null; this.scene?.kill(); this.scene = null; g.story.stop(); g.ui.won(null); g.cine = false; const i = LEVELS.indexOf(l); if (i < 0) { g.leavePage(); return; } g.sound.ui('page');
+    const g = this.g, l = g.level; if (!l) return; if (l === g.extra?.level) { void copyDay(g); return; } this.orbit = null; this.scene?.kill(); this.scene = null; g.story.stop(); g.ui.won(null); g.cine = false; const i = LEVELS.indexOf(l); if (i < 0) { g.leavePage(); return; } g.sound.ui('page');
     if (START.includes(i + 1) && i + 1 < LEVELS.length) { if (!g.store.flag('out.' + g.worldId)) this.lastPage(); else void this.stepOut(); return; } const n = LEVELS[i + 1]; if (!n) { g.leavePage(); return; } this.turnTo(i + 1 - START[l.world]);
   }
   /** the next page comes up out of the ground */
@@ -236,4 +238,3 @@ export class Director {
   mute() { const g = this.g, S = g.S.settings, m = S.music + S.sound + S.voice > 0; if (m) { g.S.flags.vol = [S.music, S.sound, S.voice]; S.music = S.sound = S.voice = 0; } else [S.music, S.sound, S.voice] = g.S.flags.vol || [0.8, 0.8, 1]; g.sound.levels(S.music, S.sound, S.voice); g.store.touch(); g.ui.toast(m ? 'Silence.' : 'Sound.'); }
   nameBox(e: Ent) { sheets.nameBox(this.g, e); }
 }
-void clamp; void levelById; void TAU;
