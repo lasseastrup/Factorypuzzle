@@ -26,6 +26,12 @@ describe('the hand', () => {
       assert.ok(seen > 1, 'the join is shown before it is made'); assert.equal(g.desk.root.links.length, seen); assert.equal(g.hands.mode, 'none', 'the hand is empty again');
     }
   });
+  test('when one fork is all there is, a belt let go anywhere near it is joined to it', async () => {
+    for (const [dx, dz] of [[0, 0], [0.9, 0.2], [0, -1.2], [0, -2.5], [0, 1], [-1.2, 0]]) {
+      const g = await sit('three-two-again'), h = new Hand(g), P = () => g.desk.plot; g.desk.fill(solved('three-two-again').plot); const x = P().ents.find((e: any) => e.type === 'box'), j = P().ents.find((e: any) => e.type === 'junction'), back = P().links.find((l: any) => l.from === x.id && l.to === j.id), from = [back.way[0] + 0.6, back.way[1]];
+      g.desk.remove(back.id); await wait(g, 0.1); const n = P().links.length; await h.drag([from[0], from[1], 9, 7, j.x + dx, j.z + dz]); assert.equal(P().links.length, n + 1, `let go ${dx}, ${dz} from it: ${log.at(-1)}`); assert.equal(P().ents.filter((e: any) => e.type === 'junction').length, 1); assert.ok(g.desk.verdict().ok);
+    }
+  });
   test('inside a box, things can be taken hold of', async () => {
     const g = await sit('even-breath'), h = new Hand(g), b = await h.put(card('box'), 11, 6.5), p = h.px(b.x, b.z); h.click(p); await wait(g, 0.1); h.click(p); await wait(g, 1.6); assert.equal(g.desk.path.length, 1);
     const e = await h.put(card('furnace'), 10, 6.5), n = g.desk.plot.ents.length; h.move(h.px(e.x, e.z)); await wait(g, 0.1); assert.equal(g.hover?.id ?? g.hover, e.id, 'it is under the pointer');

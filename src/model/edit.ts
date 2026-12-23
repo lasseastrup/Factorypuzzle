@@ -273,6 +273,16 @@ function tidy(a: Attempt) {
 }
 export const forkCount = (p: Plot) => p.ents.filter((e) => e.type === 'junction').length;
 
+/** Forks already standing at either end of a belt, as places to begin or arrive. The nearest wins, so this only
+    matters to somebody who was all but on the fork already, or who has no more forks to make. */
+function forksBy(p: Plot, l: Link, way: 'in' | 'out', at: [number, number], reach: number): Cand[] {
+  return [l.from, l.to].flatMap((id) => {
+    const j = entById(p, id); if (j?.type !== 'junction') return [];
+    const away = Math.hypot(j.x - at[0], j.z - at[1]);
+    return away > reach ? [] : faces(p, j, way).map((c) => ({ ...c, c: away * 1.1 }));
+  });
+}
+
 /* ------------------------------------------------------------------------------- belts */
 
 export interface ConnectOpts { tier: number; stroke?: number[]; rules?: Rules }
@@ -290,18 +300,24 @@ export function connect(p0: Plot, h1: Handle, h2: Handle, o: ConnectOpts): Attem
   }
   if (no) return fail(a, no);
 
+  /* once there are as many forks as there may be, the ones that stand are the only ones to be had */
+  const most = o.rules?.maxForks, full = most != null && forkCount(p) >= most, all = most === 1 ? 'One fork is all there is.' : `Only ${most} forks.`;
+  const open = (c: Cand[]) => (full ? c.filter((q) => !(q.tag as Tag | undefined)?.cut) : c);
+  const along = (l: Link, way: 'in' | 'out', at: [number, number]) => open([...taps(p, l, way, at), ...forksBy(p, l, way, at, full ? 3.2 : 1.6)]);
+
   /* where it can leave */
   const near = stroke && stroke.length ? ([stroke[0], stroke[1]] as [number, number]) : undefined;
   const far = stroke && stroke.length ? ([stroke[stroke.length - 2], stroke[stroke.length - 1]] as [number, number]) : undefined;
   let starts: Cand[] = [], fromPort = 0;
   if (from.k === 'point') starts = [0, 1, 2, 3].map((d) => ({ x: snap(from.x), z: snap(from.z), d, c: 0 }));
-  else if (from.k === 'link') { const l = linkById(p, from.id); if (l) starts = taps(p, l, 'out', [from.x, from.z]); if (!starts.length) return fail(a, 'There is no room for a fork there.'); }
+  else if (from.k === 'link') { const l = linkById(p, from.id); if (l) starts = along(l, 'out', [from.x, from.z]); if (!starts.length) return fail(a, full ? all : 'There is no room for a fork there.'); }
   else {
     const e = entById(p, from.id)!;
     if (e.type === 'junction') { starts = faces(p, e, 'out'); if (!starts.length) return fail(a, 'A fork has four sides. Those are all taken.'); }
     else if (e.type === 'box') {
       starts = faces(p, e, 'out', undefined, from.port, near);
-      if (!starts.length) for (const l of p.links.filter((x) => x.from === e.id && (from.port == null || x.fromPort === from.port))) starts.push(...tapRun(p, l));
+      if (!starts.length) for (const l of p.links.filter((x) => x.from === e.id && (from.port == null || x.fromPort === from.port))) starts.push(...open(tapRun(p, l)));
+      if (!starts.length && full) return fail(a, all);
     } else {
       const r = recipeOf(e.type, e.recipe), want = takes(p, to);
       if (r) {
@@ -312,14 +328,14 @@ export function connect(p0: Plot, h1: Handle, h2: Handle, o: ConnectOpts): Attem
       }
       /* one mouth per product: once it is in use, branch the belt instead */
       const busy = p.links.find((l) => l.from === e.id && (l.fromPort || 0) === fromPort);
-      starts = busy ? tapRun(p, busy) : faces(p, e, 'out');
-      if (!starts.length) return fail(a, busy ? 'There is no room for a fork on that belt.' : `There is no free side on ${THE(e)}.`);
+      starts = busy ? open(tapRun(p, busy)) : faces(p, e, 'out');
+      if (!starts.length) return fail(a, busy ? (full ? all : 'There is no room for a fork on that belt.') : `There is no free side on ${THE(e)}.`);
     }
   }
   /* and where it can arrive */
   let goals: Cand[] = [];
   if (to.k === 'point') goals = [0, 1, 2, 3].map((d) => ({ x: snap(to.x), z: snap(to.z), d, c: 0 }));
-  else if (to.k === 'link') { const l = linkById(p, to.id); if (l) goals = taps(p, l, 'in', [to.x, to.z]); if (!goals.length) return fail(a, 'There is no room to join there.'); }
+  else if (to.k === 'link') { const l = linkById(p, to.id); if (l) goals = along(l, 'in', [to.x, to.z]); if (!goals.length) return fail(a, full ? all : 'There is no room to join there.'); }
   else {
     const e = entById(p, to.id)!;
     if (e.type === 'bell' && e.inMax && p.links.filter((l) => l.to === e.id).length >= e.inMax)
@@ -350,8 +366,7 @@ export function connect(p0: Plot, h1: Handle, h2: Handle, o: ConnectOpts): Attem
     return a;
   }
   const A = land(r.start), B = land(r.goal);
-  if (o.rules?.maxForks != null && forkCount(p) > o.rules.maxForks && forkCount(p) > forkCount(p0))
-    return fail(a, o.rules.maxForks === 1 ? 'One fork is all there is.' : `Only ${o.rules.maxForks} forks.`);
+  if (most != null && forkCount(p) > most && forkCount(p) > forkCount(p0)) return fail(a, all);
   if (A.id === B.id) return fail(a, '');
   const l = makeLink(p, A.id, B.id, r.way, o.tier, A.port || fromPort, B.port);
   if (from.k === 'link' || to.k === 'link') l.item = ((from.k === 'link' ? linkById(p, from.id) : linkById(p, (to as any).id)) || {}).item;

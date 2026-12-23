@@ -37,7 +37,8 @@ export class Hands {
 
   /* ------------------------------------------------------------------------ what is under there */
 
-  at(px: number, py: number, touch = false): Hit {
+  /** `wide`: how much further to reach, in metres. The end of a belt would like to be joined to something. */
+  at(px: number, py: number, touch = false, wide = 0): Hit {
     const g = this.g, d = g.desk, v = g.view, none: Hit = { ent: null, link: null, x: 0, z: 0, ppm: 20 }; if (!d || !v) return none;
     const M = d.path.length ? v.frameOf(d.path) : v.M, inv = M.clone().invert(), k = new THREE.Vector3().setFromMatrixColumn(M, 0).length(), r = g.stage.ray(px, py), o = r.origin.clone().applyMatrix4(inv), q = r.direction.clone().transformDirection(inv); if (q.y > -0.02) return none;
     const at = (y: number) => { const t = (y - o.y) / q.y; return [o.x + q.x * t, o.z + q.z * t]; }, [x, z] = at(BELT_Y), ppm = (g.stage.cssH / (2 * Math.tan((g.stage.cam.fov * Math.PI) / 360) * r.origin.distanceTo(new THREE.Vector3(x, 0, z).applyMatrix4(M)))) * k, slack = (touch ? 20 : 9) / ppm;
@@ -47,9 +48,9 @@ export class Hands {
       for (const [a, b, lo, hi] of [[o.x, q.x, e.x - f.w / 2, e.x + f.w / 2], [o.y, q.y, 0, H], [o.z, q.z, e.z - f.h / 2, e.z + f.h / 2]]) { if (Math.abs(b) < 1e-9) { if (a < lo || a > hi) t1 = -1; continue; } const u = (lo - a) / b, w = (hi - a) / b; t0 = Math.max(t0, Math.min(u, w)); t1 = Math.min(t1, Math.max(u, w)); }
       if (t1 >= t0 && t0 < best) { best = t0; ent = e; }
     }
-    if (!ent) { let n = Math.max(0.55, slack * 1.5); for (const e of p.ents) if (e.type === 'junction') { const s = Math.hypot(e.x - x, e.z - z); if (s < n) { n = s; ent = e; } } }
-    let link: string | null = null; if (!ent) { let n = Math.max(0.42, slack); for (const l of p.links) { const s = nearest(l.path, x, z).d; if (s < n) { n = s; link = l.id; } } }
-    if (!ent && !link) { let n = slack; for (const e of p.ents) { const f = footprint(e), s = Math.hypot(Math.max(0, Math.abs(x - e.x) - f.w / 2), Math.max(0, Math.abs(z - e.z) - f.h / 2)); if (s < n) { n = s; ent = e; } } }
+    if (!ent) { let n = Math.max(0.55, slack * 1.5) + wide; for (const e of p.ents) if (e.type === 'junction') { const s = Math.hypot(e.x - x, e.z - z); if (s < n) { n = s; ent = e; } } }
+    let link: string | null = null; if (!ent) { let n = Math.max(0.42, slack) + wide * 0.75; for (const l of p.links) { const s = nearest(l.path, x, z).d; if (s < n) { n = s; link = l.id; } } }
+    if (!ent && !link) { let n = Math.max(slack, wide); for (const e of p.ents) { const f = footprint(e), s = Math.hypot(Math.max(0, Math.abs(x - e.x) - f.w / 2), Math.max(0, Math.abs(z - e.z) - f.h / 2)); if (s < n) { n = s; ent = e; } } }
     const h: Hit = { ent: ent?.id || null, link, x, z, ppm };
     if (ent?.type === 'box') { const ports = boxPorts(ent, p); let n = Infinity; for (const u of ports) { const s = Math.hypot(u.x - x, u.z - z); if (s < n) { n = s; h.port = u.index; } } if (ports.filter((u) => u.way === 'out').length < 2 && ports.filter((u) => u.way === 'in').length < 2) h.port = undefined; }
     return h;
@@ -134,7 +135,7 @@ export class Hands {
   }
   /** the belt, as it would be if let go of now */
   private lay(q: Ptr) {
-    const g = this.g, d = g.desk!, h = this.at(q.x, q.y, q.touch), n = this.stroke.length; if (Math.hypot(h.x - this.stroke[n - 2], h.z - this.stroke[n - 1]) > STEP) this.stroke.push(h.x, h.z);
+    const g = this.g, d = g.desk!, h = this.at(q.x, q.y, q.touch, 0.4), n = this.stroke.length; if (Math.hypot(h.x - this.stroke[n - 2], h.z - this.stroke[n - 1]) > STEP) this.stroke.push(h.x, h.z);
     const p = d.plot, f = this.from!; let to = this.handle(h); if (to.k === 'ent' && f.k === 'ent' && to.id === f.id) to = { k: 'point', x: h.x, z: h.z }; if (to.k === 'link' && f.k === 'link' && to.id === f.id && Math.hypot(to.x - f.x, to.z - f.z) < 1.2) to = { k: 'point', x: h.x, z: h.z };
     const pt: Handle = { k: 'point', x: clamp(h.x, 0.5, p.w - 0.5), z: clamp(h.z, 0.5, p.h - 0.5) }; let a: Attempt; this.why = ''; if (to.k === 'point') to = pt;
     const s = [...this.stroke, h.x, h.z]; a = d.consider(() => d.connect(f, to, g.tier, s)); this.loose = to.k === 'point';
