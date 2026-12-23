@@ -126,13 +126,18 @@ export class UI {
         t.tiers ? h('div.belts', { style: 'box-shadow:none;margin-bottom:8px' }, t.tiers.list.map((n) => h(`button.t${n}` + (n === t.tiers!.on ? '.on' : ''), { type: 'button', style: 'flex:1', onclick: () => this.on('retier', n) }, h('i'), String([60, 120, 240][n - 1])))) : null,
         t.acts.length ? h('div.acts', null, t.acts.map((a) => h('button' + (a.k === 'bin' ? '.del' : ''), { type: 'button', onclick: () => this.on('act', a.k) }, icon(a.icon), a.label))) : null);
     }
-    this.tagEl.classList.remove('hide'); const w = this.tagEl.offsetWidth, hh = this.tagEl.offsetHeight, below = y - hh < 70, sill = Math.min(innerHeight, this.foot.getBoundingClientRect().top) - 8; this.tagEl.classList.toggle('below', below); let top = below ? Math.min(innerHeight - hh - 8, y + 60) : y - 10;
+    this.tagEl.classList.remove('hide'); const w = this.tagEl.offsetWidth, hh = this.tagEl.offsetHeight, D = this.dl.getBoundingClientRect(), /* nor over the dials, which are what it is all about */ roof = Math.max(70, D.right > x - w / 2 && D.left < x + w / 2 ? D.bottom + 8 : 0), below = y - hh < roof, sill = Math.min(innerHeight, this.foot.getBoundingClientRect().top) - 8; this.tagEl.classList.toggle('below', below); let top = below ? Math.min(innerHeight - hh - 8, y + 60) : y - 10;
     /* no room above it: in front of it, then, or beside it */
-    if (below && at) { const [l, r, f] = at; if (f + 14 + hh <= sill) top = f + 14; else if (r + 14 + w <= innerWidth - 8 || l - 14 - w >= 8) { x = r + 14 + w <= innerWidth - 8 ? r + 14 + w / 2 : l - 14 - w / 2; top = Math.max(70, Math.min(sill - hh, (y + f - hh) / 2)); } }
+    if (below && at) { const [l, r, f] = at; if (f + 14 + hh <= sill) top = f + 14; else if (r + 14 + w <= innerWidth - 8 || l - 14 - w >= 8) { x = r + 14 + w <= innerWidth - 8 ? r + 14 + w / 2 : l - 14 - w / 2; top = Math.max(roof, Math.min(sill - hh, (y + f - hh) / 2)); } }
     this.tagEl.style.left = Math.max(w / 2 + 8, Math.min(innerWidth - w / 2 - 8, x)) + 'px'; this.tagEl.style.top = top + 'px';
   }
   note(text: string | null, x = 0, y = 0, bad = false) { if (!text) { this.noteEl.classList.add('hide'); return; } if (this.noteEl.textContent !== text) this.noteEl.textContent = text; this.noteEl.classList.toggle('no', bad); this.noteEl.classList.remove('hide'); const w = this.noteEl.offsetWidth / 2 + 6; this.noteEl.style.left = Math.max(w, Math.min(innerWidth - w, x)) + 'px'; this.noteEl.style.top = Math.max(40, y) + 'px'; }
-  toast(text: string | null, bad = false, ms = 2600) { if (!text) { this.toastEl.classList.add('hide'); return; } this.toastEl.textContent = text; this.toastEl.classList.toggle('no', bad); this.toastEl.classList.remove('hide'); clearTimeout(this.toastT); this.toastT = window.setTimeout(() => this.toastEl.classList.add('hide'), ms + text.length * 22); }
+  toast(text: string | null, bad = false, ms = 2600) {
+    if (!text) { this.toastEl.classList.add('hide'); return; } this.toastEl.textContent = text;
+    /* under whatever is at the top, if it is in the way there */ const n = innerWidth < 620, flat = innerHeight < 520, half = this.toastEl.offsetWidth / 2, foot = (e: HTMLElement) => { const r = e.getBoundingClientRect(); return !e.classList.contains('hide') && r.right > innerWidth / 2 - half && r.left < innerWidth / 2 + half ? e.offsetTop + e.offsetHeight : 0; }, P = foot(this.placard);
+    this.toastEl.style.top = (P ? P + 12 : Math.max(n ? 126 : flat ? 66 : 92, foot(this.dl) + (n ? 12 : flat ? 10 : 30))) + 'px';
+    this.toastEl.classList.toggle('no', bad); this.toastEl.classList.remove('hide'); clearTimeout(this.toastT); this.toastT = window.setTimeout(() => this.toastEl.classList.add('hide'), ms + text.length * 22);
+  }
   say(text: string | null, cls = '') {
     if (!text) { this.sayEl.classList.add('bye'); return; } const keep = this.sayStyle; this.sayEl.className = `say ${keep} ${cls}`;
     set(this.sayEl, h('span', null, text));
@@ -178,7 +183,7 @@ export class UI {
   /* ------------------------------------------------------------------------ sheets */
 
   sheet(title: string, sub: string, body: Kid[], wide = false, onClose?: () => void) {
-    this.closeSheet(); const close = () => { this.closeSheet(); onClose?.(); };
+    this.closeSheet(); this.toast(null); this.note(null); const close = () => { this.closeSheet(); onClose?.(); };
     const v = h('div.veil', { onpointerdown: (e: Event) => { if (e.target === v) close(); } }, h('div.sheet' + (wide ? '.wide' : ''), { role: 'dialog', 'aria-label': title, 'aria-modal': 'true' }, h('button.rb.x', { type: 'button', 'aria-label': 'Close', onclick: close }, icon('close')), h('h2', null, title), sub ? h('p.sub', null, sub) : null, body));
     this.el.append(v); this.sheetOpen = v; (v.querySelector('.x') as HTMLElement).focus({ preventScroll: true }); return v;
   }
@@ -193,7 +198,7 @@ export class UI {
     this.closeSheet(); const save = h('a.go', { href: url, download: file }, icon('down', 19), 'Save it'), v = h('div.print', { role: 'dialog', 'aria-label': 'A picture', onclick: (e: Event) => { if (e.target === v) this.closeSheet(); } }, h('figure', null, h('img', { src: url, alt: title }), h('figcaption', null, h('i', null, title), h('span', null, 'Ratio'))), h('div.row', null, framed ? h('p', null, this.touch ? 'Press and hold it to keep it.' : 'Right-click it to keep it.') : save, h('button.go.ghost.x', { type: 'button', onclick: () => this.closeSheet() }, 'Another')));
     this.el.append(v); this.sheetOpen = v; setTimeout(() => (v.querySelector('.go') as HTMLElement)?.focus({ preventScroll: true }), 50);
   }
-  photo(body: Kid[] | null) { if (!body) { this.photoEl.classList.add('hide'); this.lift(); return; } set(this.photoEl, body); this.photoEl.classList.remove('hide'); this.lift(); }
+  photo(body: Kid[] | null) { if (!body) { this.photoEl.classList.add('hide'); this.lift(); return; } this.toast(null); this.note(null); this.info(null); set(this.photoEl, body); this.photoEl.classList.remove('hide'); this.lift(); }
   credits(lines: Kid[] | null, secs = 60) { if (!lines) { this.credEl.classList.add('hide'); this.credEl.replaceChildren(); return; } set(this.credEl, h('div', { style: `--t:${secs}s` }, lines)); this.credEl.classList.remove('hide'); }
   hidden(v: boolean) { this.el.classList.toggle('off', v); }
 }
