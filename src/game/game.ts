@@ -95,12 +95,12 @@ export class Game {
   /** take a page in hand */
   take(i: number, fly = true, ease = 0.55) {
     const l = i === 6 && this.extra ? this.extra.level : this.worldId === 'void' && i === 1 ? ATELIER : this.levelAt(this.worldId, i); if (!l) return; const w = this.world; if (!w.slots[i].view) { this.lay(w, i, l, i !== 6); if (i === 6) this.sound.scene('rise'); }
-    if (this.desk && this.slot === i && this.desk.level === l) { if (fly) this.frame(ease); this.dress(); return; }
+    if (this.desk && this.slot === i && this.desk.level === l) { this.dress(); if (fly) this.frame(ease); return; }
     this.drop(); this.slot = i; const root = w.slots[i].plot!;
     const d = new Desk(l, root, (id) => { const o = this.S.won[id]; return o ? Desk.load(levelById(id), o) : null; });
     d.onChange = (why) => this.changed(why); this.desk = d; w.edit(i, d.root); this.tier = l.tiers[0]; this.rot = 0; this.seen = false; this.shutAt = -1; this.ui.forgetCards(); this.S.last = l.id; this.store.touch();
     for (const q of this.S.designs[l.id] ? Object.entries(this.S.designs[l.id]) : []) { const p = unpack(q[1]); if (p && !d.designs[q[0]]) d.designs[q[0]] = p; }
-    if (fly) this.frame(ease); this.dress();
+    this.dress(); if (fly) this.frame(ease); /* in that order: how much room there is depends on the dials */
   }
   /** let go of whatever is in hand */
   drop() { this.unarm(); this.pick(null); this.hover = null; this.ghosts = []; this.skip = null; this.desk = null; this.slot = -1; this.home = null; this.hands.cancel(); this.ui.won(null); this.ui.point(null); this.ui.hand(null); this.wind(false); }
@@ -265,7 +265,7 @@ export class Game {
   private changed(why: string) {
     const d = this.desk!; const w = this.world; w.edit(this.slot, d.root); this.ghosts = []; this.skip = null;
     if (this.select && !d.ent(this.select) && !d.link(this.select)) this.pick(null); this.hover = null;
-    if (why === 'enter' || why === 'leave') { this.frame(0.5); this.dress(); }
+    if (why === 'enter' || why === 'leave') { this.dress(); this.frame(0.5); }
     if (d.path.length === 0 && this.stage.to.dist < 6) this.frame(0.5);
     if (this.extra?.kind === 'visit' && d.level === this.extra.level) this.extra.plot = d.root; else { this.S.plots[d.level.id] = d.save(); if (Object.keys(d.designs).length) { const o: any = {}; for (const k in d.designs) o[k] = pack(d.designs[k]); this.S.designs[d.level.id] = o; } this.store.touch(); } this.cards(); this.buttons();
     if (why !== 'enter' && why !== 'leave') { this.shutAt = -1; this.seen = false; if (this.ui.wonOpen) { this.ui.won(null); this.dress(); } }

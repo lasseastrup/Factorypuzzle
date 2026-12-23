@@ -137,7 +137,7 @@ export class Director {
   ask(k: string, v?: any) {
     const g = this.g; switch (k) {
       case 'begin': this.begin(); break;
-      case 'stay': this.orbit = null; g.ui.won(null); g.cine = false; g.frame(0.7); g.dress(); break;
+      case 'stay': this.orbit = null; g.ui.won(null); g.cine = false; g.dress(); g.frame(0.7); break;
       case 'next': this.next(); break;
       case 'contents': sheets.contents(g); break;
       case 'daily': today(g); break;

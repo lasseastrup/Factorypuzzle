@@ -58,7 +58,7 @@ export class UI {
     })); this.fitDials();
   }
   /** if there is no room for the bells between the name and the buttons, they go underneath */
-  fitDials() { this.lift(); const w = this.dials.reduce((a, d) => a + (d.free ? 246 : 176), 0), n = innerWidth, side = Math.max(this.nm.offsetWidth + 80, n < 620 ? 0 : 300); this.dl.classList.toggle('low', n >= 620 && w / 2 > n / 2 - side - 10); }
+  fitDials() { this.lift(); const w = this.dials.reduce((a, d) => a + (d.free ? 246 : 176), 0), n = innerWidth, side = Math.max(this.nm.offsetWidth + 80, n < 620 ? 0 : 300); const low = n >= 620 && w / 2 > n / 2 - side - 10; this.dl.classList.toggle('low', low); this.nm.classList.toggle('short', low && w / 2 > n / 2 - 250); }
   dial(i: number, got: number, want: number, lit: number, ok: boolean) {
     const d = this.dials[i]; if (!d) return; const k = d.free ? got.toFixed(4) : f1(got), t = `${k}|${ok}`;
     if (d.got.dataset.k !== t) { d.got.dataset.k = t; set(d.got, k, h('span', null, ' / ' + (d.free ? want.toFixed(4) : f1(want)))); d.box.classList.toggle('ok', ok); }

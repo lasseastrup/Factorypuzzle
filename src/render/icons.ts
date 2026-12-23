@@ -53,5 +53,12 @@ export class Icons {
       drawMachine(B, t, m.identity(), still(out)); if (t === 'source') B.draw('item.light', local(new THREE.Matrix4(), new THREE.Matrix4(), 0, 0.62, 0, 0, 0, 0, 1.6));
     });
   }
-  gold(): string { const B = this.shop.batch; return this.shot('m.gold', 13.6, 13, 0, () => { B.draw('box.gold', local(new THREE.Matrix4(), new THREE.Matrix4(), 0, 0, 0)); const m = local(new THREE.Matrix4(), new THREE.Matrix4(), -21 / 2 * (8 / 13), 0.105, -13 / 2 * (8 / 13), 0, 0, 0, 8 / 13); B.draw('box.page', m); }, 0.5, 0.9); }
+  private emblem = '';
+  /** a whole page, folded: the one shape that is still itself with a square cut off it */
+  gold(): string {
+    if (this.emblem) return this.emblem; const c = document.createElement('canvas'); c.width = 208; c.height = 180; const g = c.getContext('2d')!, W = 184, H = W / 1.618034; let x = (208 - W) / 2, y = (180 - H) / 2, w = W, h = H;
+    g.shadowColor = '#0009'; g.shadowBlur = 14; g.shadowOffsetY = 5; const f = g.createLinearGradient(0, y, 0, y + H); f.addColorStop(0, '#2a2338'); f.addColorStop(1, '#0f0d18'); g.fillStyle = f; g.beginPath(); g.roundRect(x - 5, y - 5, W + 10, H + 10, 6); g.fill(); g.shadowOffsetY = 0; g.shadowBlur = 0; g.lineWidth = 4; g.strokeStyle = '#d9a044'; g.stroke();
+    const P = new Path2D(), Q = new Path2D(), q = Math.PI / 2; for (let i = 0; i < 9; i++) { const k = i % 4, s = Math.min(w, h); if (k === 0) { P.arc(x + s, y + s, s, Math.PI, 3 * q); x += s; w -= s; Q.moveTo(x, y); Q.lineTo(x, y + h); } else if (k === 1) { P.arc(x, y + s, s, -q, 0); y += s; h -= s; Q.moveTo(x, y); Q.lineTo(x + w, y); } else if (k === 2) { P.arc(x + w - s, y, s, 0, q); w -= s; Q.moveTo(x + w, y); Q.lineTo(x + w, y + h); } else { P.arc(x + s, y + h - s, s, q, Math.PI); h -= s; Q.moveTo(x, y + h); Q.lineTo(x + w, y + h); } }
+    g.strokeStyle = '#ffd89a55'; g.lineWidth = 1.5; g.stroke(Q); g.shadowColor = '#ffb84d'; g.shadowBlur = 12; g.strokeStyle = '#ffe0a0'; g.lineWidth = 3.4; g.lineCap = g.lineJoin = 'round'; g.stroke(P); return (this.emblem = c.toDataURL());
+  }
 }

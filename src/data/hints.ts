@@ -10,7 +10,7 @@ export const HINTS: Record<string, string> = {
   'manifold': 'Run one wide belt between two rows of furnaces, and drag off it as you pass each one.',
   'even-breath': 'Put both furnaces in a box. Then put the box down three times.',
   'smaller-outside': 'Ninety ore is three furnaces and three presses. There is room for them inside a box.',
-  'bellows': 'Plates from the iron, pipes from the copper, and a workbench to hold them together.',
+  'bellows': 'Plates from the iron, pipes from the copper, and an assembler to hold them together.',
   'organ': 'One iron line in three makes plates for the first bell. The others are bellows, twice.',
   'comes-with': 'The crucible has two mouths. Glass goes to one bell and slag to the other.',
   'return': 'Slag can be tumbled back into sand. Bring it round to join the sand it came from.',

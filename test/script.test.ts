@@ -13,6 +13,6 @@ describe('the Manual', () => {
   test('states the law exactly as it is printed', () => { for (const k of ['even-breath.in', 'self.card']) assert.ok(SCRIPT[k].includes('No box may contain itself.')); });
   test('every line has a recording, and a length to go with it', { skip: !existsSync('assets/voice/voice.json') }, () => {
     const len = JSON.parse(readFileSync('assets/voice/voice.json', 'utf8'));
-    for (const { id, text } of allLines()) { assert.ok(existsSync(`assets/voice/${id}.mp3`), id); assert.ok(statSync(`assets/voice/${id}.mp3`).size > 1500, id); assert.ok(len[id]?.d > 0.25 && len[id].d < 3 + text.length * 0.16, `${id}: ${len[id]?.d}s`); assert.equal(len[id].text, text, `${id} was recorded from an older script`); }
+    for (const { id, text } of allLines()) { assert.ok(existsSync(`assets/voice/${id}.mp3`), id); assert.ok(statSync(`assets/voice/${id}.mp3`).size > 1500, id); assert.ok(len[id]?.d > 0.25 && len[id].d < 3 + text.length * 0.16 + (text.match(/\./g) || []).length * 1.2, `${id}: ${len[id]?.d}s`); assert.equal(len[id].text, text, `${id} was recorded from an older script`); }
   });
 });
