@@ -57,17 +57,21 @@ export class LandMap {
     return (d[k] * (1 - a) + d[k + 4] * a) * (1 - b) + (d[k + w] * (1 - a) + d[k + w + 4] * a) * b;
   }
 }
-/** Pages that have come up through the ground: centre and half-size, and how far up. Grass keeps off. */
+/** Pages that have come up through the ground, or are about to: centre and half-size; and how high above it the middle is,
+    and how much lower that gets with every metre to the right and every metre towards the reader. Grass keeps off. */
 export const PAGES = 8;
 export const landUniforms = (map: LandMap) => ({
   uMap: { value: map.tex },
   uPages: { value: Array.from({ length: PAGES }, () => new THREE.Vector4(0, 0, -9, -9)) },
-  uPageUp: { value: new Float32Array(PAGES) },
+  uPageUp: { value: Array.from({ length: PAGES }, () => new THREE.Vector4(-9, 0, 0, 0)) },
 });
 export type LandU = ReturnType<typeof landUniforms>;
-const LAND_GLSL = `uniform sampler2D uMap; uniform vec4 uPages[${PAGES}]; uniform float uPageUp[${PAGES}];
+const LAND_GLSL = `uniform sampler2D uMap; uniform vec4 uPages[${PAGES}]; uniform vec4 uPageUp[${PAGES}];
 vec4 landAt(vec2 p){ return textureLod(uMap, p / ${MAPW.toFixed(1)} + .5, 0.); }
-float offPage(vec2 p, float pad){ float o = 1.; for (int i = 0; i < ${PAGES}; i++) { vec2 d = abs(p - uPages[i].xy) - uPages[i].zw - pad; float q = max(d.x, d.y); o = min(o, mix(1., smoothstep(-.02, .5, q), uPageUp[i])); } return o; }`;
+/* how high a page is here, and whether the ground has given way to it */
+float pageAt(int i, vec2 p){ return uPageUp[i].x - dot(p - uPages[i].xy, uPageUp[i].yz); }
+float given(int i, vec2 p){ return smoothstep(-.6, -.15, pageAt(i, p)); }
+float offPage(vec2 p, float pad){ float o = 1.; for (int i = 0; i < ${PAGES}; i++) { vec2 d = abs(p - uPages[i].xy) - uPages[i].zw - pad; float q = max(d.x, d.y); o = min(o, mix(1., smoothstep(-.02, .5, q), given(i, p))); } return o; }`;
 
 /* ------------------------------------------------------------------------------- ground */
 
@@ -146,11 +150,12 @@ export function ground(map: LandMap, lu: LandU, g: GroundStyle, res = 220): THRE
     fragmentPars:
       LAND_GLSL +
       CRAG +
+      'float lumps(vec2 q){ return texture2D(uNoise, aslant(q) * .16).r + .35 * texture2D(uNoise, askew(q) * .7).r; }' +
       'uniform vec3 uDry, uLush, uLush2, uEarth, uRock, uPath; float cliffK = 0.; vec3 cliffN = vec3(0.);' +
       (g.pars || ''),
     color: `
       vec2 gp = vWorld.xz; if (dot(gp, gp) > ${((DOME + 0.5) ** 2).toFixed(1)}) discard;
-      vec4 gm = texture2D(uMap, gp / ${MAPW.toFixed(1)} + .5), a1 = texture2D(uNoise, gp * .013), a2 = texture2D(uNoise, gp * .09), a3 = texture2D(uNoise, gp * .55);
+      vec4 gm = texture2D(uMap, gp / ${MAPW.toFixed(1)} + .5), a1 = texture2D(uNoise, askew(gp) * .013), a2 = texture2D(uNoise, askew(gp) * .09), a3 = texture2D(uNoise, aslant(gp) * .55);
       float al = lifeAt(gp), slope = 1. - wnG.y;
       vec3 aw = mix(uLush, uLush2, smoothstep(.38, .68, a1.r * .75 + a2.r * .3)); aw *= .72 + .5 * a2.r; aw *= .8 + .4 * a3.b;
       vec3 dr = uDry * (.74 + .5 * a2.r) * (.85 + .3 * a3.b);
@@ -160,11 +165,11 @@ export function ground(map: LandMap, lu: LandU, g: GroundStyle, res = 220): THRE
       cliffK = smoothstep(.2, .34, slope + (a2.r - .5) * .16);
       float fp = length(fwidth(vWorld)); if (cliffK > .004) { vec2 cliffV = crag(vWorld, wnG, fp, cliffN); vec3 rk = uRock * cliffV.x * 1.12; rk = mix(rk, mix(uDry, uLush, al) * (.5 + .5 * a3.r), smoothstep(.52, .8, a2.r * .5 + a1.r * .3 + cliffV.y * .12) * smoothstep(.62, .3, slope) * .8); gc = mix(gc, rk, cliffK); }
       gc *= mix(1., .62, clamp(gm.a, 0., 1.)); rg = ${(g.rough ?? 0.95).toFixed(2)} - .45 * clamp(gm.a, 0., 1.);
-      { float op = 1.; for (int i = 0; i < ${PAGES}; i++) { vec2 d = max(abs(gp - uPages[i].xy) - uPages[i].zw, 0.); op = min(op, mix(1., smoothstep(-.3, 1.6, length(d)), uPageUp[i])); } gc *= mix(.45, 1., op); }
+      { float op = 1., dug = 0.; for (int i = 0; i < ${PAGES}; i++) { float l = length(max(abs(gp - uPages[i].xy) - uPages[i].zw, 0.)), u = given(i, gp + (vec2(a2.r, a3.r) - .5) * 9.); op = min(op, mix(1., smoothstep(-.3, 1.6, l), smoothstep(-.1, .4, pageAt(i, gp)))); dug = max(dug, smoothstep(0., .16, u * 1.3 - a2.r - l * 2.2)); } gc = mix(gc, er, dug); gc *= mix(.45, 1., op); }
       diffuseColor.rgb = gc; ${g.extra || ''}
       { float sn = uWeather.y * smoothstep(.45, .8, wnG.y + (a2.r - .5) * .2); vec3 sc = vec3(.5, .58, .74) * (.86 + .22 * a2.r); float sp = step(.985, hash12(floor(gp * 34.))) * step(.5, a3.b); diffuseColor.rgb = mix(diffuseColor.rgb, sc, sn); rg = mix(rg, .78, sn); glowOut += uSunCol * sp * sn * .16; }
       { float ed = lifeEdge(gp); vec2 gq = gp * 6., gi = floor(gq), gf = fract(gq) - .5; float gh = hash12(gi); glowOut += vec3(1., .78, .36) * ed * (.05 + 7. * step(.86, gh) * smoothstep(.3, .0, length(gf - .3 * vec2(cos(gh * 90.), sin(gh * 90.)))) * (.5 + .5 * sin(uTime * 9. + gh * 80.))); }`,
-    normal: `{ vec2 q = vWorld.xz; float e = .35; float b0 = texture2D(uNoise, q * .16).r + .35 * texture2D(uNoise, q * .7).r, b1 = texture2D(uNoise, (q + vec2(e, 0.)) * .16).r + .35 * texture2D(uNoise, (q + vec2(e, 0.)) * .7).r, b2 = texture2D(uNoise, (q + vec2(0., e)) * .16).r + .35 * texture2D(uNoise, (q + vec2(0., e)) * .7).r; vec3 wn2 = normalize(vWN + vec3(b0 - b1, 0., b0 - b2) * .55);
+    normal: `{ vec2 q = vWorld.xz; float e = .35; float b0 = lumps(q), b1 = lumps(q + vec2(e, 0.)), b2 = lumps(q + vec2(0., e)); vec3 wn2 = normalize(vWN + vec3(b0 - b1, 0., b0 - b2) * .55);
       wn2 = normalize(wn2 - cliffN * .5 * clamp(cliffK, 0., 1.));
       normal = normalize((viewMatrix * vec4(wn2, 0.)).xyz); }`,
   });
@@ -814,15 +819,15 @@ export function water(lu: LandU, s: WaterStyle, geo?: THREE.BufferGeometry): THR
     color: `
       if (dot(vWorld.xz, vWorld.xz) > ${(DOME * DOME).toFixed(1)}) discard;
       vec4 L = landAt(vWorld.xz); float dp = vWorld.y - L.r; if (dp < -.02) discard;
-      float pg = 1e3; for (int i = 0; i < ${PAGES}; i++) if (uPageUp[i] > .3) { vec2 d = abs(vWorld.xz - uPages[i].xy) - uPages[i].zw; pg = min(pg, length(max(d, 0.))); }
-      float T = uTime * uWv.w; vec2 q = vWorld.xz * uWv.z; float n1 = texture2D(uNoise, q * .05 + T * vec2(.008, .005)).r, n2 = texture2D(uNoise, q * .13 - T * vec2(.011, .013)).r, n3 = texture2D(uNoise, q * .31 + T * vec2(.02, -.016)).b;
+      float pg = 1e3, thin = 0.; for (int i = 0; i < ${PAGES}; i++) if (uPageUp[i].x > -2.) { vec2 d = abs(vWorld.xz - uPages[i].xy) - uPages[i].zw; float far = length(max(d, 0.)); if (far < pg) { pg = far; float at = pageAt(i, vWorld.xz); thin = .5 - .5 * smoothstep(-1.5, -.15, at) - .24 * exp(-at * at * 18.); } }
+      float T = uTime * uWv.w; vec2 q = vWorld.xz * uWv.z; float n1 = texture2D(uNoise, askew(q) * .05 + T * vec2(.008, .005)).r, n2 = texture2D(uNoise, aslant(q) * .13 - T * vec2(.011, .013)).r;
       float k = 1. - exp(-max(dp, 0.) * uWv.x); diffuseColor.rgb = mix(uShal, uDeep, k); diffuseColor.a = clamp(k * 1.25 + .28, 0., .97);
       float sh = dp + (n1 - .5) * .5, lap = sin((dp * 7. - T * 1.1) + n1 * 7.) * .5 + .5, fo = smoothstep(.42, .0, sh) * (.35 + .65 * lap) * smoothstep(.36, .62, n2 + .1);
-      fo = max(fo, smoothstep(.9, .05, pg + (n1 - .5) * .8) * (.4 + .6 * lap) * smoothstep(.36, .6, n2 + .08)); { float cr = texture2D(uNoise, vWorld.xz * vec2(.055, .21) + T * vec2(.01, .02)).r, cs = texture2D(uNoise, vWorld.xz * vec2(.31, .74) - T * vec2(.03, .01)).b; fo = max(fo, smoothstep(.62, 1.15, vH / max(.02, uWv.y)) * smoothstep(.56, .7, cr) * smoothstep(.45, .75, cs) * .75); }
+      fo = max(fo, smoothstep(.9, .05, pg + (n1 - .5) * .8) * (.4 + .6 * lap) * smoothstep(.36, .6, n2 + .08 - thin)); { float cr = texture2D(uNoise, vWorld.xz * vec2(.055, .21) + T * vec2(.01, .02)).r, cs = texture2D(uNoise, vWorld.xz * vec2(.31, .74) - T * vec2(.03, .01)).b; fo = max(fo, smoothstep(.62, 1.15, vH / max(.02, uWv.y)) * smoothstep(.56, .7, cr) * smoothstep(.45, .75, cs) * .75); }
       diffuseColor.rgb = mix(diffuseColor.rgb, uFoam, fo); diffuseColor.a = max(diffuseColor.a, fo); rg = mix(.07, .8, fo);
-      { float ca = pow(1. - abs(texture2D(uNoise, q * .11 + T * .013).r - texture2D(uNoise, q * .1 - T * .016 + .4).r) * 2.6, 7.); diffuseColor.rgb += uShal * max(0., ca) * .5 * (1. - k) ; }`,
+      { float ca = pow(1. - abs(texture2D(uNoise, askew(q) * .11 + T * .013).r - texture2D(uNoise, aslant(q) * .1 - T * .016 + .4).r) * 2.6, 7.); diffuseColor.rgb += uShal * max(0., ca) * .5 * (1. - k) ; }`,
     normal: `{ float e = .22, T2 = uTime * uWv.w; vec2 q2 = vWorld.xz * uWv.z; 
-      #define WN(p) (texture2D(uNoise, (p) * .06 + T2 * vec2(.012, .007)).r * 1.1 + texture2D(uNoise, (p) * .17 - T2 * vec2(.018, .014)).r * .5 + texture2D(uNoise, (p) * .47 + T2 * vec2(.03, -.02)).r * .16)
+      #define WN(p) (texture2D(uNoise, askew(p) * .06 + T2 * vec2(.012, .007)).r * 1.1 + texture2D(uNoise, aslant(p) * .17 - T2 * vec2(.018, .014)).r * .5 + texture2D(uNoise, askew(p).yx * .47 + T2 * vec2(.03, -.02)).r * .16)
       float a0 = WN(q2), a1b = WN(q2 + vec2(e, 0.)), a2b = WN(q2 + vec2(0., e)); vec3 wn3 = normalize(vec3((a0 - a1b) * 1.5, 1., (a0 - a2b) * 1.5)); normal = normalize((viewMatrix * vec4(wn3, 0.)).xyz); }`,
   });
   const mesh = new THREE.Mesh(g, m);

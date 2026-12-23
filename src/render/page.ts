@@ -440,13 +440,14 @@ export function pageMaterial(
     uPlank: { value: st.plank ? 1 : 0 },
     uWake: { value: 1 },
     uRing: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, -1, 0)) },
+    uOver: { value: new THREE.Vector4(0, 0, 0, 0) },
   };
   const m = dress(new THREE.MeshStandardMaterial({ color: 0xffffff }), {
     key: 'page',
     uniforms,
     batch: opt.batch,
     fragmentPars:
-      'uniform sampler2D uMask; uniform vec4 uRect, uPg, uRing[4]; uniform vec3 uP1, uP2, uInk, uGold; uniform float uPlank, uWake;',
+      'uniform sampler2D uMask; uniform vec4 uRect, uPg, uRing[4], uOver; uniform vec3 uP1, uP2, uInk, uGold; uniform float uPlank, uWake; float crumbs(vec2 p){ vec2 q = vec2(p.x * .8 - p.y * .6, p.x * .6 + p.y * .8), r = vec2(p.x * .28 + p.y * .96, p.y * .28 - p.x * .96); return texture2D(uNoise, q * .053).r * .75 + texture2D(uNoise, r * .29).r * .6 + texture2D(uNoise, q * .67).r * .3; }',
     color: `
       vec2 pq = vObj.xz, mu = (pq - uRect.xy) * uRect.zw; vec4 mk = texture2D(uMask, mu);
       vec4 pn = texture2D(uNoise, pq * .07), pf = texture2D(uNoise, pq * .53);
@@ -459,7 +460,13 @@ export function pageMaterial(
       glowOut += uInk * ink * uPg.z * uWake + uGold * au * uPg.w * uWake;
       for (int i = 0; i < 4; i++) { vec4 R = uRing[i]; if (R.z >= 0.) { float d = distance(pq, R.xy), w = .16 + R.z * .05; glowOut += uGold * R.w * exp(-pow((d - R.z) / w, 2.)) * 1.2; } }
       rg = mix(rg, rg * .4, uWeather.x * smoothstep(.35, .75, pn.r)); diffuseColor.rgb *= 1. - .2 * uWeather.x;
-      { float rim = 1. - smoothstep(-.1, .9, min(eg.x, eg.y) + (pn.r - .5) * 2.6 + (pf.r - .5) * .6); float sn = uWeather.y * smoothstep(.35, .7, rim); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.8, .86, .95), sn * .75); rg = mix(rg, .85, sn); }`,
+      { float rim = 1. - smoothstep(-.1, .9, min(eg.x, eg.y) + (pn.r - .5) * 2.6 + (pf.r - .5) * .6); float sn = uWeather.y * smoothstep(.35, .7, rim); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.8, .86, .95), sn * .75); rg = mix(rg, .85, sn); }
+      /* on its way up, what it came through is still lying on it, or running off it, or shining */
+      if (uOver.w < -.001) glowOut += uOver.rgb * (exp(-max(vWorld.y, 0.) * 12.) * 2.1 + .2 * smoothstep(1., 0., vWorld.y + (pn.r - .5) * .5)) * -uOver.w;
+      if (uOver.w > .001) { float up = .43 + vWorld.y * .85 + (1. - uOver.w) * .7, a = crumbs(pq - vec2(.6, .9) * max(vWorld.y, 0.)), lie = smoothstep(0., .06, a - up);
+        if (uOver.r > 0.) { /* earth, or snow: with a sunny side, and a shadow */ float b = crumbs(pq - vec2(.6, .9) * max(vWorld.y, 0.) + uSunDir.xz * .11); diffuseColor.rgb *= 1. - .55 * smoothstep(0., .06, b - up) * (1. - lie);
+          diffuseColor.rgb = mix(diffuseColor.rgb, uOver.rgb * (.55 + .7 * pf.b) * (1. + clamp((a - b) * 5., -.6, .8)), lie); rg = mix(rg, .95, lie); mt *= 1. - lie; glowOut *= 1. - lie; }
+        else { diffuseColor.rgb *= 1. - .56 * lie; rg = mix(rg, .12, lie); } }`,
   });
   (m as any).page = uniforms;
   return m;
@@ -497,6 +504,12 @@ export class Page {
     this.body = new THREE.Mesh(k.geo(), sharedSurf());
     this.body.castShadow = this.body.receiveShadow = true;
     this.group.add(this.body, this.top);
+  }
+  /** what still lies on it, how much of it (0 to 1) */
+  lying(c: number, as: 'earth' | 'snow' | 'water' | 'light', k: number) {
+    const v = this.u.uOver.value as THREE.Vector4,
+      q = new THREE.Color(c);
+    v.set(q.r, q.g, q.b, as === 'light' ? -k : k);
   }
   dispose() {
     const c = this.mask.image as HTMLCanvasElement | null;

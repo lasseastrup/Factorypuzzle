@@ -47,6 +47,8 @@ export class Stage {
   main!: World;
   portal: World | null = null;
   private rt: THREE.WebGLRenderTarget | null = null;
+  /** whose glass was last looked through, and from where */
+  private through: { w: World; seen: THREE.Matrix4 } | null = null;
   /** now, and where it is heading */
   at: Shot = { x: 0, y: 0, z: 0, dist: 60, pitch: 0.94, yaw: 0, roll: 0, fov: 24, aperture: 0.6 };
   to: Shot = { ...this.at };
@@ -99,6 +101,7 @@ export class Stage {
   /** the graphics were taken away, and have come back: make again what was only ever kept there */
   restore() {
     for (const w of this.worlds.values()) {
+      w.forget();
       const t = w.turn;
       w.turn = 0;
       w.apply();
@@ -202,6 +205,7 @@ export class Stage {
       const out = this.get(parentOf(w.id)),
         M = out.outward(),
         s = GLASS_K;
+      this.lookBack(w);
       this.shift(M, s);
       this.main = out;
       out.focus.set(this.at.x, 0, this.at.z);
@@ -217,6 +221,11 @@ export class Stage {
         this.pose(this.cam, this.at);
       }
     }
+  }
+  /** nobody will look through this glass for a while */
+  private lookBack(w: World) {
+    if (this.through?.w === w && this.rt) w.remember(this.rt.texture, this.through.seen);
+    this.through = null;
   }
   private shift(M: THREE.Matrix4, k: number) {
     for (const s of [this.at, this.to]) {
@@ -275,10 +284,7 @@ export class Stage {
         const inF = focus.clone().applyMatrix4(m),
           id = ic.position.length();
         if (inF.length() > DOME * 0.7) inF.set(0, 0, 0);
-        if (inn.glassU) {
-          inn.glassU.uOn.value = 0;
-          inn.glassU.tIn.value = null; /* it may still be holding what we are about to draw on */
-        }
+        if (inn.glassU) inn.recall();
         inn.update(ic, inF, id, H, (_i, s, ppu) => s.view!.draw({ ppu, fx: null, quiet: true }));
         e.gl.info.reset();
         e.gl.setRenderTarget(this.rt);
@@ -288,7 +294,11 @@ export class Stage {
         w.glassU.tIn.value = this.rt.texture;
         w.glassU.uOn.value = 1;
         w.glassU.uRes.value.set(e.w, e.h);
-      } else w.glassU.uOn.value = 0;
+        this.through = { w, seen: new THREE.Matrix4().multiplyMatrices(this.cam.projectionMatrix, this.cam.matrixWorldInverse) };
+      } else {
+        this.lookBack(w);
+        w.recall();
+      }
     }
     w.update(this.cam, focus, a.dist, e.h, (i, s, ppu) => this.drawSlot(w, i, s, ppu));
     /* a world seen from just outside its own glass is still graded as itself */

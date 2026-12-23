@@ -275,7 +275,7 @@ export class Engine {
         float a = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) * 6.2831853, s = 0., z = -p.z;
         const int N = ${Math.max(4, q.ao)};
         for (int i = 0; i < N; i++) {
-          float f = (float(i) + .5) / float(N), rad = uR * f * f + .06, w = a + float(i) * 2.399963;
+          float f = (float(i) + .5) / float(N), rad = uR * f * f + .0012 * z, w = a + float(i) * 2.399963;
           vec2 u = S(c0 + vec2(cos(w), sin(w)) * rad / (z * uP.xy) * .5); if (u.x < 0. || u.y < 0. || u.x > 1. || u.y > 1.) continue; vec3 e = P(u) - p;
           float dd = dot(e, e), dn = dot(e, n);
           s += max(0., dn - .0014 * z - .006 * uR) / (dd + .02 * uR * uR) * uR * smoothstep(uR * uR * 1.6, 0., dd);
@@ -295,6 +295,13 @@ export class Engine {
       { t: null, tA: null, tD: null, uAO: 1, uCam: new THREE.Vector4() },
     );
     m.copy = pass(`uniform sampler2D t; void main(){ o = vec4(min(texture(t, v).rgb, vec3(90.)), 1.); }`, { t: null });
+    m.piece = pass(
+      `uniform sampler2D t; uniform vec4 uR; void main(){ o = vec4(min(texture(t, mix(uR.xy, uR.zw, v)).rgb, vec3(90.)), 1.); }`,
+      {
+        t: null,
+        uR: new THREE.Vector4(0, 0, 1, 1),
+      },
+    );
     /* focus */
     m.half = pass(
       `${LIN} uniform sampler2D t, tD; uniform vec2 uF; uniform vec2 uPx; void main(){
@@ -389,6 +396,15 @@ export class Engine {
     this.tri.material = m;
     this.gl.setRenderTarget(to);
     this.gl.render(this.sc, this.cam);
+  }
+
+  /** a piece of a picture (left, bottom, right, top, from 0 to 1), as a small picture of its own */
+  piece(from: THREE.Texture, r: THREE.Vector4, size = 256) {
+    const to = this.rt(size, size, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+    this.run('piece', to, { t: from, uR: r });
+    this.gl.setRenderTarget(null);
+    this.m.piece.uniforms.t.value = null;
+    return to;
   }
 
   /** Making a shader takes longer than drawing a hundred pictures with it, and three.js throws one away together with

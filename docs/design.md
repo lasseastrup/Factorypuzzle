@@ -260,6 +260,23 @@ world can be under a dome in the first: the chain is a ring.
 **Rendering a box.** Interiors are the same factory content under a scaled matrix, drawn from the same
 instance pools. The self-containing box is that, recursively.
 
+**Nobody may find the seam.** There are three places where one thing quietly becomes another: crossing a dome
+inward, stepping back out through it, and, in the last page, each time the page you are falling into takes the place
+of the one you fell out of. The test for all of them is the same: draw one instant twice, just before and just after,
+and compare. What it teaches is that nothing in the picture may be measured in metres unless the picture is. How far
+a shadow stands off, how close by the contact shading looks, how deep a box is below its page: each is a share of what
+is being looked at, or it shows. And a world that has just gone under glass keeps the last look through its own,
+because the glass in it is now a dot, and a dot that changes colour is still seen.
+
+**Nothing pops into the picture.** A flat page rising out of flat ground is not there, and one frame later it is all
+there. So it comes up askew: the corner with its name on it first, the earth tearing open just ahead of it and running
+off it, and then it hangs a hand's breadth too high for a moment and drops, on the very beat the latch is heard. In the
+highlands it is stone, at sea it is water and foam, in the snow it is snow, and on the last page, light.
+
+**No grids but the player's.** All the noise here comes out of one small picture, and that is drawn on a square lattice.
+Wherever its lines run along the screen, the eye finds them: clouds get square shoulders, snow lies in rows. So
+the clouds, the ground, the water and the ice read that picture askew, in two different directions.
+
 **Quality** adapts: resolution, AO, depth of field, shadow size, grass density and portal depth all step
 down when frame time demands it.
 

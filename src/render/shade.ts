@@ -49,9 +49,12 @@ float lifeEdge(vec2 p){
   for (int i = 0; i < ${LIVES}; i++) { vec4 L = uLife[i]; if (uLifeOn[i] > 0.) { float d = distance(p, L.xy) + n; a = max(a, uLifeOn[i] * smoothstep(L.z - L.w * 1.4, L.z - L.w * .3, d) * (1. - smoothstep(L.z - L.w * .3, L.z, d))); } }
   return a;
 }
+/* The noise is drawn on a square lattice, and where its lines run along the picture the eye finds them. So it is laid askew. */
+vec2 askew(vec2 p){ return vec2(p.x * .82 + p.y * .572, p.y * .82 - p.x * .572); }
+vec2 aslant(vec2 p){ return vec2(p.x * .94 - p.y * .341, p.y * .94 + p.x * .341); }
 float cloudShade(vec3 p){
   vec2 q = (p.xz - uSunDir.xz / max(.2, uSunDir.y) * p.y) * uCloud.x + uTime * uCloud.zw;
-  float n = texture2D(uNoise, q).r * .65 + texture2D(uNoise, q * 2.7 + .3).r * .35;
+  float n = texture2D(uNoise, askew(q)).r * .65 + texture2D(uNoise, aslant(q) * 2.7 + .3).r * .35;
   return 1. - uCloud.y * smoothstep(.46, .62, n);
 }
 vec3 airlight(vec3 col, vec3 p){

@@ -43,6 +43,10 @@ export interface WorldDef {
   fog: [number, number, number, number];
   fogCol: number;
   fogSun: number;
+  /** all of it in one colour: what it is under a glass that is only a few dots across */
+  afar: number;
+  /** what a page comes up through: what flies up, what lies on the paper until it slides off, and what kind of stuff that is */
+  under: { dust: number; bits: number; on: number; as: 'earth' | 'snow' | 'water' | 'light' };
   cloud: [number, number, number, number];
   weather: [number, number, number, number];
   wind: [number, number, number];
@@ -227,9 +231,10 @@ export function motes(
       uAt: { value: new THREE.Vector3() },
       uPx: { value: 1000 },
     },
-    vertexShader: `${GLSL_COMMON} attribute vec2 iB; uniform vec4 uO, uQ; uniform vec3 uAt; uniform float uPx; varying float a; void main(){ vec3 p = position * vec3(uO.x, uO.y, uO.x); p.y -= uTime * uO.w * (.6 + .8 * iB.x); p.xz += uWind.xy * uTime * uQ.x * (.5 + iB.y) + vec2(sin(uTime * (.6 + iB.x) + iB.y * 40.), cos(uTime * (.5 + iB.y) + iB.x * 40.)) * uQ.x * .5;
-      vec3 o = vec3(uAt.x - uO.x * .5, 0., uAt.z - uO.x * .5); p = vec3(mod(p.x - o.x, uO.x) + o.x, mod(p.y, uO.y), mod(p.z - o.z, uO.x) + o.z); vec4 v = viewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * v; gl_PointSize = clamp(uO.z * (.5 + iB.x) * uPx / -v.z, 1., 26.); vec2 e = abs(p.xz - uAt.xz) / (uO.x * .5); a = smoothstep(1., .75, max(e.x, e.y)) * smoothstep(0., .1, p.y / uO.y) * smoothstep(1., .85, p.y / uO.y); a *= mix(1., pow(.5 + .5 * sin(uTime * (1. + 2.5 * iB.x) + iB.y * 60.), 3.), uQ.w); }`,
-    fragmentShader: `uniform vec4 uQ; uniform vec3 uC; varying float a; void main(){ float r = length(gl_PointCoord - .5) * 2.; float k = uQ.z > 0. ? exp(-r * r * 5.) : smoothstep(1., .4, r); gl_FragColor = vec4(uC * (uQ.z > 0. ? uQ.z : 1.), k * a * uQ.y); }`,
+    vertexShader: `${GLSL_COMMON} attribute vec2 iB; uniform vec4 uO, uQ; uniform vec3 uAt; uniform float uPx; varying float a, soft; void main(){ vec3 p = position * vec3(uO.x, uO.y, uO.x); p.y -= uTime * uO.w * (.6 + .8 * iB.x); p.xz += uWind.xy * uTime * uQ.x * (.5 + iB.y) + vec2(sin(uTime * (.6 + iB.x) + iB.y * 40.), cos(uTime * (.5 + iB.y) + iB.x * 40.)) * uQ.x * .5;
+      vec3 o = vec3(uAt.x - uO.x * .5, 0., uAt.z - uO.x * .5); p = vec3(mod(p.x - o.x, uO.x) + o.x, mod(p.y, uO.y), mod(p.z - o.z, uO.x) + o.z); vec4 v = viewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * v; /* between the eye and what it is looking at, they are out of focus */ soft = 1. - smoothstep(.2, .6, -v.z / max(1., distance(cameraPosition, uAt)));
+      gl_PointSize = clamp(uO.z * (.5 + iB.x) * uPx / -v.z, 1., 26.) * (1. + .9 * soft); vec2 e = abs(p.xz - uAt.xz) / (uO.x * .5); a = smoothstep(1., .75, max(e.x, e.y)) * smoothstep(0., .1, p.y / uO.y) * smoothstep(1., .85, p.y / uO.y); a *= mix(1., pow(.5 + .5 * sin(uTime * (1. + 2.5 * iB.x) + iB.y * 60.), 3.), uQ.w) * (1. - .78 * soft); }`,
+    fragmentShader: `uniform vec4 uQ; uniform vec3 uC; varying float a, soft; void main(){ float r = length(gl_PointCoord - .5) * 2.; float k = uQ.z > 0. ? exp(-r * r * 5.) : smoothstep(1., mix(.4, -.4, soft), r); gl_FragColor = vec4(uC * (uQ.z > 0. ? uQ.z : 1.), k * a * uQ.y); }`,
   });
   const p = new THREE.Points(g, m);
   p.frustumCulled = false;
@@ -535,6 +540,8 @@ const MEADOW: WorldDef = {
   fog: [0.0026, 0.05, 0, 0.84],
   fogCol: 0xc4d2dc,
   fogSun: 0xffe2b4,
+  afar: 0x828d62,
+  under: { dust: 0xc9b48e, bits: 0x6b5133, on: 0x6f5535, as: 'earth' },
   cloud: [0.0075, 0.4, 0.0016, 0.0006],
   weather: [0, 0, 0, 0],
   wind: [0.92, 0.38, 0.8],
@@ -908,6 +915,8 @@ const HIGHLANDS: WorldDef = {
   fog: [0.0026, 0.075, 0, 0.88],
   fogCol: 0x9fbcc6,
   fogSun: 0xf0eedd,
+  afar: 0x6f776f,
+  under: { dust: 0xa9a294, bits: 0x4a4138, on: 0x4d443a, as: 'earth' },
   cloud: [0.011, 0.35, 0.004, 0.0016],
   weather: [0.62, 0, 0, 0.2],
   wind: [0.8, -0.35, 0.9],
@@ -1154,6 +1163,8 @@ const SEA: WorldDef = {
   fog: [0.0021, 0.05, -1, 0.78],
   fogCol: 0xc4d6dc,
   fogSun: 0xffd6a4,
+  afar: 0x799d97,
+  under: { dust: 0xf2fbfa, bits: 0xe2f6f8, on: 0x000000, as: 'water' },
   cloud: [0.006, 0.3, 0.0022, 0.0008],
   weather: [0.15, 0, 0, 0],
   wind: [-0.7, 0.6, 1.0],
@@ -1491,6 +1502,8 @@ const SNOW: WorldDef = {
   fog: [0.003, 0.06, 0, 0.8],
   fogCol: 0x142c4c,
   fogSun: 0x3a6494,
+  afar: 0x6076a8,
+  under: { dust: 0xe6eefb, bits: 0xd5e1f6, on: 0xb9c8e6, as: 'snow' },
   cloud: [0.01, 0.2, 0.001, 0.0005],
   weather: [0, 0.92, 0, 1],
   wind: [0.6, 0.5, 0.45],
@@ -1564,7 +1577,7 @@ const SNOW: WorldDef = {
       new THREE.CircleGeometry(31, 48).rotateX(-Math.PI / 2),
       dress(new THREE.MeshStandardMaterial({ color: 0x2c4a6c, roughness: 0.06, metalness: 0.1, envMapIntensity: 1.6 }), {
         key: 'ice',
-        color: `{ vec2 q = vWorld.xz; float a = texture2D(uNoise, q * .03).g, b = texture2D(uNoise, q * .11 + .3).g, c = texture2D(uNoise, q * .05).r; float cr = smoothstep(.05, .0, a) * .7 + smoothstep(.035, .0, b) * .4; float sn = smoothstep(.52, .7, c); diffuseColor.rgb = mix(diffuseColor.rgb * (.5 + .7 * c), vec3(.46, .56, .74), clamp(cr * .5 + sn * .85, 0., 1.)); rg = mix(.05, .8, clamp(sn + cr * .4, 0., 1.)); }`,
+        color: `{ vec2 q = vWorld.xz; float a = texture2D(uNoise, q * .03).g, b = texture2D(uNoise, q * .11 + .3).g, c = texture2D(uNoise, askew(q) * .05).r; float cr = smoothstep(.05, .0, a) * .7 + smoothstep(.035, .0, b) * .4; float sn = smoothstep(.52, .7, c); diffuseColor.rgb = mix(diffuseColor.rgb * (.5 + .7 * c), vec3(.46, .56, .74), clamp(cr * .5 + sn * .85, 0., 1.)); rg = mix(.05, .8, clamp(sn + cr * .4, 0., 1.)); }`,
       }),
     );
     ice.position.set(-52, -0.34, -34);
@@ -1631,6 +1644,8 @@ const VOID: WorldDef = {
   fog: [0.0008, 0.05, 0, 0.6],
   fogCol: 0x0a0a14,
   fogSun: 0x1a140c,
+  afar: 0x6f5c3c,
+  under: { dust: 0xffc873, bits: 0xffc873, on: 0xffae4a, as: 'light' },
   cloud: [0.01, 0, 0, 0],
   weather: [0, 0, 0, 1],
   wind: [0.5, 0.2, 0.2],

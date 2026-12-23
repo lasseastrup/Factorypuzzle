@@ -1446,7 +1446,8 @@ const G: Record<string, (k: Kit) => void> = {
 };
 function box(k: Kit, w: number, d: number, h: number) {
   const t = w > 8 ? 0.2 : 0.14;
-  k.mat(MAT.wood).box(w, 0.1, d, 0.03);
+  /* the floor lies well below the page: ten boxes down, that is still a gap */
+  k.mat(MAT.wood).box(w, 0.05, d, 0.02);
   for (const s of [-1, 1]) {
     k.at(0, 0.02, s * (d / 2 - t / 2), (q) => q.box(w, h, t, 0.03));
     k.at(s * (w / 2 - t / 2), 0.02, 0, (q) => q.box(t, h, d - t * 2, 0.03));

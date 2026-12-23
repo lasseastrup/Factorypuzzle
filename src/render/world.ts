@@ -15,6 +15,21 @@ export const PAGE_Y = 0.42,
   GLASS_R = 5,
   GLASS_K = GLASS_R / DOME;
 const UP = new THREE.Vector3(0, 1, 0);
+
+/** How long a page takes to come up out of the ground, and when it falls into place: that is when the latch is heard. */
+export const RISE = 2.6,
+  LAND = 2.32 / RISE;
+/** Where a page is on its way up, from 0 to 1. It heaves itself up askew, the corner with its name on it first, hangs there
+    for a moment a little too high, and drops. `y`: above where it is going to lie. `tip`: how much of the slant is left. */
+export function rising(u: number) {
+  const hang = 0.74;
+  if (u >= 1) return { y: 0, tip: 0 };
+  if (u >= LAND) return { y: 0.035 * Math.sin(((u - LAND) / (1 - LAND)) * Math.PI), tip: 0 };
+  return {
+    y: -3.4 + 3.7 * smooth(0, hang, u) - 0.3 * clamp((u - hang) / (LAND - hang), 0, 1) ** 2,
+    tip: 1 - clamp((u - 0.34) / (LAND - 0.34), 0, 1) ** 1.6,
+  };
+}
 export interface Slot {
   view: PlotView | null;
   page: Page | null;
@@ -65,6 +80,8 @@ export class World {
   glass: THREE.Mesh | null = null;
   glassU: any = null;
   domeAt = new THREE.Matrix4();
+  /** the last look through the glass: what it shows when nobody is close enough for the real thing */
+  private memo: THREE.WebGLRenderTarget | null = null;
   private ground: THREE.Mesh | null = null;
   dist = 60;
   clock = 0;
@@ -121,8 +138,6 @@ export class World {
     this.sun = new THREE.DirectionalLight(D.sunCol, D.sunI);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(this.q.shadow, this.q.shadow);
-    this.sun.shadow.bias = -0.0005;
-    this.sun.shadow.normalBias = 0.035;
     this.sun.shadow.radius = 2.2;
     this.scene.add(this.sun, this.sun.target);
     this.sun.position.copy(sd).multiplyScalar(160);
@@ -263,9 +278,21 @@ export class World {
 
   /* ------------------------------------------------------------------------ pages */
 
+  /** half its size with the margins, and how it slants while it comes up: by how much it drops, for every metre to the right and every metre down the page */
+  private slab(s: Slot) {
+    const a = s.w / 2 + MARGIN.x,
+      b = s.h / 2 + (MARGIN.top + MARGIN.foot) / 2;
+    return { a, b, right: 0.44 / a, down: 0.66 / b };
+  }
   matrix(i: number, out = new THREE.Matrix4()) {
-    const s = this.slots[i];
-    return out.makeTranslation(s.x - s.w / 2, PAGE_Y - (1 - s.up) * 2.2, s.z - s.h / 2);
+    const s = this.slots[i],
+      { y, tip } = rising(s.up);
+    if (!tip) return out.makeTranslation(s.x - s.w / 2, PAGE_Y + y, s.z - s.h / 2);
+    const { right, down } = this.slab(s);
+    return out
+      .makeRotationFromEuler(new THREE.Euler(down * tip, 0, -right * tip))
+      .setPosition(s.x, PAGE_Y + y, s.z)
+      .multiply(new THREE.Matrix4().makeTranslation(-s.w / 2, 0, -s.h / 2));
   }
   open(i: number, plot: Plot, print: PagePrint, raised = true) {
     const s = this.slots[i];
@@ -306,14 +333,18 @@ export class World {
     s.furniture = null;
     s.up = 0;
     s.goal = 0;
-    this.lu.uPageUp.value[i] = 0;
+    this.lu.uPageUp.value[i].set(-9, 0, 0, 0);
   }
   private lift(i: number) {
     const s = this.slots[i],
       M = this.matrix(i);
-    this.lu.uPageUp.value[i] = smooth(0.1, 0.7, s.up);
+    const { y, tip } = rising(s.up),
+      { right, down } = this.slab(s);
+    this.lu.uPageUp.value[i].set(PAGE_Y + y, right * tip, down * tip, 0);
     if (s.view) s.view.place(M);
     if (s.page) {
+      const { on, as } = this.def.under;
+      s.page.lying(on, as, smooth(0, 0.3, tip));
       s.page.group.matrix.copy(M);
       s.page.group.matrixWorldNeedsUpdate = true;
     }
@@ -380,6 +411,8 @@ export class World {
     this.glassU = {
       ...U,
       tIn: { value: null },
+      tWas: { value: null },
+      uWas: { value: new THREE.Matrix4() },
       uRes: { value: new THREE.Vector2(1, 1) },
       uOn: { value: 0 },
       uDark: { value: this.id === 'meadow' ? 1 : 0 },
@@ -391,17 +424,18 @@ export class World {
     };
     const inner = WORLD_DEFS[d.world];
     this.glassU.uA.value.setHex(inner.sky.mid);
-    this.glassU.uB.value.setHex(inner.ground ? inner.ground.lush : 0x08080f);
+    this.glassU.uB.value.setHex(inner.afar);
     this.glassU.uC.value.setHex(inner.sky.horizon);
     const m = new THREE.ShaderMaterial({
       uniforms: this.glassU,
       vertexShader:
         'varying vec3 w, n, o; void main(){ o = position; vec4 p = modelMatrix * vec4(position, 1.); w = p.xyz; n = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * p; }',
-      fragmentShader: `varying vec3 w, n, o; uniform sampler2D tIn, uNoise; uniform vec2 uRes; uniform float uOn, uDark, uFr, uTime; uniform vec3 uA, uB, uC, uSunDir, uSunCol, uFogCol;
+      fragmentShader: `varying vec3 w, n, o; uniform sampler2D tIn, tWas, uNoise; uniform mat4 uWas; uniform vec2 uRes; uniform float uOn, uDark, uFr, uTime; uniform vec3 uA, uB, uC, uSunDir, uSunCol, uFogCol;
         void main(){ vec3 v = normalize(cameraPosition - w), N = normalize(n); float f = pow(1. - max(dot(v, N), 0.), 4.); vec3 c;
           /* what can be seen of it from far off */
           vec3 rd = -v; float b = dot(o, rd) , t = -2. * b; vec3 hit = o + rd * max(t, 0.); float gy = o.y / max(1e-3, -rd.y); vec3 g = o + rd * gy; c = (rd.y < 0. && length(g.xz) < ${GLASS_R.toFixed(1)}) ? uB * (.8 + .5 * texture2D(uNoise, g.xz * .2).r) : mix(uC, uA, smoothstep(0., .55, hit.y / ${GLASS_R.toFixed(1)}));
-          if (uOn > .5) c = texture2D(tIn, gl_FragCoord.xy / uRes).rgb;
+          if (uOn > 1.5) { vec4 q = uWas * vec4(w, 1.); c = texture2D(tWas, q.xy / q.w).rgb; }
+          else if (uOn > .5) c = texture2D(tIn, gl_FragCoord.xy / uRes).rgb;
           c = mix(c, vec3(.006, .006, .012) + vec3(1., .75, .4) * .02 * texture2D(uNoise, o.xy * .2 + uTime * .01).r, uDark);
           vec3 r = reflect(-v, N); float sd = max(dot(r, uSunDir), 0.), sp = pow(sd, 1400.) * 14. + pow(sd, 260.) * 1.2 + pow(sd, 40.) * .35; vec3 sk = uFogCol * smoothstep(-.1, .8, r.y); float band = smoothstep(.02, .0, abs(fract(atan(o.z, o.x) * 1.2732395) - .5) - .16) * smoothstep(.55, .9, N.y) * .0;
           c = c * (1. - f * .5) + (sk * (.04 + f * .75) + uSunCol * sp * .16 + band) * uFr; gl_FragColor = vec4(c, 1.); }`,
@@ -428,6 +462,51 @@ export class World {
     );
     const top = this.add(bk.geo());
     top.position.copy(this.glass.position);
+  }
+  /** Keep what was last seen through the glass, and how it was being looked at: the world in there goes on being there when
+      it is only a spot under a glass under a glass. `seen` takes this world's metres to that picture. */
+  remember(from: THREE.Texture, seen: THREE.Matrix4) {
+    const g = this.glass;
+    if (!g) return;
+    const lo = new THREE.Vector2(9, 9),
+      hi = new THREE.Vector2(-9, -9),
+      p = new THREE.Vector3(),
+      q = new THREE.Vector4();
+    for (const [y, r] of [
+      [0, 1],
+      [0.5, 0.87],
+      [0.87, 0.5],
+      [1, 0],
+    ])
+      for (let i = 0; i < 24; i++) {
+        p.set(Math.sin((i / 12) * Math.PI) * r, y, Math.cos((i / 12) * Math.PI) * r)
+          .multiplyScalar(GLASS_R * 1.03)
+          .add(g.position);
+        q.set(p.x, p.y, p.z, 1).applyMatrix4(seen);
+        if (q.w < GLASS_R * 0.2) return; /* that was from inside it, or from behind */
+        const at = new THREE.Vector2((q.x / q.w) * 0.5 + 0.5, (q.y / q.w) * 0.5 + 0.5);
+        lo.min(at);
+        hi.max(at);
+      }
+    if (lo.x < 0 || lo.y < 0 || hi.x > 1 || hi.y > 1) return; /* half of it is less than what we had */
+    const a = hi.x - lo.x,
+      b = hi.y - lo.y;
+    this.forget();
+    this.memo = this.engine.piece(from, new THREE.Vector4(lo.x, lo.y, hi.x, hi.y));
+    this.glassU.tWas.value = this.memo.texture;
+    this.glassU.uWas.value
+      .set(0.5 / a, 0, 0, (0.5 - lo.x) / a, 0, 0.5 / b, 0, (0.5 - lo.y) / b, 0, 0, 1, 0, 0, 0, 0, 1)
+      .multiply(seen);
+  }
+  forget() {
+    this.memo?.dispose();
+    this.memo = null;
+    if (this.glassU) this.glassU.tWas.value = null;
+  }
+  /** show what is remembered, or failing that a colour or two */
+  recall() {
+    this.glassU.uOn.value = this.memo ? 2 : 0;
+    this.glassU.tIn.value = null; /* it may still be holding what we are about to draw on */
   }
   /** from this world's metres to those of the world under its glass, and back */
   inward(out = new THREE.Matrix4()) {
@@ -521,43 +600,170 @@ export class World {
       }
     }
     this.slots.forEach((s, i) => {
-      if (s.up !== s.goal) {
-        const d = (Math.sign(s.goal - s.up) * dt) / 2.4;
-        s.up = Math.abs(s.goal - s.up) <= Math.abs(d) ? s.goal : s.up + d;
-        this.lift(i);
-        if (s.view && s.up < 1 && s.up > 0.02) {
-          for (let q = 0; q < 5; q++) {
-            const e = (Math.random() * 4) | 0,
-              u = Math.random() * 2 - 1,
-              W = s.w / 2 + 1.7,
-              H = s.h / 2 + 2;
-            const x = s.x + (e < 2 ? (e ? W : -W) : u * W),
-              z = s.z + (e < 2 ? u * H : e === 2 ? H : -H);
-            this.fx.add(
-              FX.dust,
-              x,
-              0.15,
-              z,
-              (Math.random() - 0.5) * 1.2,
-              0.8 + Math.random(),
-              (Math.random() - 0.5) * 1.2,
-              0.5,
-              1.6,
-              0.72,
-              0.64,
-              0.5,
-              0.22,
-              { grow: 2.4, drag: 1.4 },
-            );
-          }
-        }
+      if (s.up === s.goal) return;
+      const was = s.up,
+        d = (Math.sign(s.goal - s.up) * dt) / RISE;
+      s.up = Math.abs(s.goal - s.up) <= Math.abs(d) ? s.goal : s.up + d;
+      this.lift(i);
+      if (!s.view) return;
+      this.stir(s, dt);
+      if (was < LAND && s.up >= LAND) {
+        this.settle(s);
+        this.landed?.(i);
       }
     });
+  }
+  /** a page has dropped into place */
+  landed: ((i: number) => void) | null = null;
+  /** throw something up: so many a second, for so long */
+  private some(n: number, dt: number) {
+    return Math.floor(n * dt + Math.random());
+  }
+  private dust(x: number, z: number, vx: number, vy: number, vz: number, size: number, a: number) {
+    const { as } = this.def.under,
+      c = this.stuff.dust,
+      mist = as === 'water';
+    if (as === 'light') return;
+    this.fx.add(
+      mist ? FX.dust : FX.smoke,
+      x,
+      0.12,
+      z,
+      vx,
+      vy,
+      vz,
+      mist ? size * 1.5 : size,
+      (mist ? 0.8 : 1.1) + Math.random() * 0.7,
+      c.r,
+      c.g,
+      c.b,
+      as === 'earth' ? a : a * 0.55,
+      { grow: 2, drag: 1.6 },
+    );
+  }
+  private bit(x: number, z: number, vx: number, vy: number, vz: number) {
+    const { as } = this.def.under,
+      c = this.stuff.bits,
+      q = 0.55 + Math.random() * 0.7;
+    if (as === 'light')
+      this.fx.add(
+        FX.glint,
+        x,
+        0.05,
+        z,
+        vx * 0.3,
+        vy * 0.35,
+        vz * 0.3,
+        0.1 + Math.random() * 0.16,
+        1 + Math.random(),
+        c.r * 2,
+        c.g * 2,
+        c.b * 2,
+        0.9,
+        {
+          drag: 0.8,
+        },
+      );
+    else
+      this.fx.add(
+        FX.petal,
+        x,
+        0.05,
+        z,
+        vx,
+        vy,
+        vz,
+        (as === 'earth' ? 0.045 : 0.035) + Math.random() ** 3 * 0.1,
+        0.5 + (vy / 9.8) * 1.6,
+        c.r * q,
+        c.g * q,
+        c.b * q,
+        1,
+        { gravity: 9.8, drag: 0.3 },
+      );
+  }
+  private stuff!: { dust: THREE.Color; bits: THREE.Color };
+  /** the ground gives way where a page comes up through it, or goes down */
+  private stir(s: Slot, dt: number) {
+    this.stuff ||= { dust: new THREE.Color(this.def.under.dust), bits: new THREE.Color(this.def.under.bits) };
+    const { y, tip } = rising(s.up),
+      { a, b, right, down } = this.slab(s),
+      top = PAGE_Y + y,
+      rnd = (k = 1) => (Math.random() * 2 - 1) * k,
+      len = Math.hypot(right, down),
+      dx = right / len,
+      dz = down / len;
+    if (top + (right * a + down * b) * tip < 0) {
+      /* still under it: only a trembling */
+      for (let k = this.some(110 * s.up, dt); k--;)
+        this.bit(s.x + rnd(a), s.z + rnd(b), rnd(0.4), 0.8 + Math.random() * 1.1, rnd(0.4));
+      for (let k = this.some(24 * s.up, dt); k--;) this.dust(s.x + rnd(a), s.z + rnd(b), rnd(0.3), 0.3, rnd(0.3), 0.5, 0.22);
+      return;
+    }
+    if (tip < 0.02) return;
+    /* the line across the page where it leaves the ground: what lay on it runs off that way */
+    const line = (): [number, number] | null => {
+      if (Math.random() * (a + b) < a) {
+        const u = rnd(a),
+          v = (top / tip - right * u) / down;
+        return Math.abs(v) < b ? [u, v] : null;
+      }
+      const v = rnd(b),
+        u = (top / tip - down * v) / right;
+      return Math.abs(u) < a ? [u, v] : null;
+    };
+    /* it is flung up by the page, so it starts out as fast as that is */
+    const ahead = rising(Math.min(LAND, s.up + 0.01)),
+      going = (s.goal > s.up ? 1 : -0.3) / (0.01 * RISE);
+    for (let k = this.some(620, dt); k--;) {
+      const p = line(),
+        q = 0.4 + Math.random() * 2.4;
+      if (!p) continue;
+      const v = Math.max(0, (ahead.y - y - (right * p[0] + down * p[1]) * (ahead.tip - tip)) * going),
+        X = s.x + p[0],
+        Z = s.z + p[1];
+      this.bit(X, Z, dx * q + rnd(0.9), v + 0.4 + Math.random() ** 2 * 2.6, dz * q + rnd(0.9));
+      if (k % 3 === 0)
+        this.dust(
+          X,
+          Z,
+          dx * q * 0.6 + rnd(0.4),
+          v + 0.4 + Math.random() * 0.9,
+          dz * q * 0.6 + rnd(0.4),
+          0.5 + Math.random() * 0.6,
+          0.42,
+        );
+    }
+    /* and round what is already out */
+    for (let k = this.some(90, dt); k--;) {
+      const [u, v, nx, nz] = this.edge(a, b);
+      if (top - (right * u + down * v) * tip > 0)
+        this.dust(s.x + u, s.z + v, nx * (0.4 + Math.random()), 0.35, nz * (0.4 + Math.random()), 0.4, 0.26);
+    }
+  }
+  /** somewhere along the edge of a page, and which way is out */
+  private edge(a: number, b: number): [number, number, number, number] {
+    const q = Math.random() * 2 - 1,
+      o = Math.random() < 0.5 ? -1 : 1;
+    return Math.random() * (a + b) < b ? [o * (a + 0.25), q * b, o, 0] : [q * a, o * (b + 0.25), 0, o];
+  }
+  /** it drops into place, and what is under it has to go somewhere */
+  private settle(s: Slot) {
+    const { a, b } = this.slab(s);
+    for (let k = 0; k < 110; k++) {
+      const [u, v, x, z] = this.edge(a, b),
+        q = 1.2 + Math.random() * 2.4,
+        w = (Math.random() - 0.5) * 0.9;
+      this.dust(s.x + u, s.z + v, x * q + z * w, 0.25 + Math.random() * 0.5, z * q + x * w, 0.35 + Math.random() * 0.4, 0.4);
+      if (k % 2) this.bit(s.x + u, s.z + v, x * q * 0.8 + z * w, 1.2 + Math.random() * 1.8, z * q * 0.8 + x * w);
+    }
   }
   private drawn = 0;
   private active = -1;
   private kept = 0;
   private keptBy = [0, 0];
+  /** half the width of what the sun's shadows are being drawn for */
+  private shade = 0;
 
   /** Prepare to be drawn. `ppu`: how many pixels one of our metres covers near the focus. */
   update(
@@ -577,13 +783,16 @@ export class World {
     const half = clamp(dist * 0.62, 1.6, DOME),
       sh = this.sun.shadow,
       k = sh.camera;
-    if (Math.abs(k.right - half) / half > 0.12) {
+    if (Math.abs(this.shade - half) / half > 0.12) {
+      this.shade = half;
       k.left = k.bottom = -half;
       k.right = k.top = half;
       k.near = 20;
       k.far = 420;
       k.updateProjectionMatrix();
       sh.normalBias = Math.min(0.02, half * 0.0024) + half * 0.0011;
+      /* a shadow starts within two texels of what throws it, however small that is */
+      sh.bias = (-3.3 * half) / this.q.shadow / (k.far - k.near);
     }
     const tx = (k.right * 2) / this.q.shadow,
       dir = U.uSunDir.value,
@@ -648,6 +857,7 @@ export class World {
     });
     this.light?.dispose();
     this.map.tex.dispose();
+    this.forget();
     this.sun.dispose(); /* and its shadow map, which is as big as everything else here together */
   }
 }

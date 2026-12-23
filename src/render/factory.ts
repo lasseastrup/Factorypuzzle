@@ -534,7 +534,7 @@ export class PlotView {
       s /= GOLDEN.s;
     }
     this.shop.batch.draw('box.goldpage', M);
-    this.plotAt(this.plot, M, s, '', { ...o, quiet: true }, false, 0);
+    this.plotAt(this.plot, M, s, '', o, false, 0);
     const G = this.shop.gold;
     if (G) {
       const L = HUES,

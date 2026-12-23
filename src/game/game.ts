@@ -176,6 +176,9 @@ export class Game {
     if (id === 'void') sizes.push({ w: ATELIER.w, h: ATELIER.h });
     if (id === 'meadow') sizes.push({ w: 26, h: 17 });
     const w = new World(this.engine, id, sizes);
+    w.landed = () => {
+      if (w === this.stage.main && this.stage.shake < 0.3 && !this.S.settings.calm) this.stage.shake = 0.3;
+    };
     w.clock = this.clock;
     L.forEach((l, i) => {
       if (this.open(l)) this.lay(w, i, l, true);

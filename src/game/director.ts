@@ -1155,8 +1155,16 @@ export class Director {
       v.outer = 7;
       this.g.world.bare(true);
     }
+    /* and from one page into the next, everything stays where it is on the screen, also while the eye is still finding the middle */
     if (f.open)
       while (a.dist < 12) {
+        const x = (a.x - f.F.x) * K,
+          z = (a.z - f.F.z) * K,
+          c = Math.cos(f.yaw),
+          s = Math.sin(f.yaw);
+        a.x = f.F.x + x * c - z * s;
+        a.y = f.F.y + (a.y - f.F.y) * K;
+        a.z = f.F.z + x * s + z * c;
         a.dist *= K;
         a.yaw -= f.yaw;
         f.n++;
