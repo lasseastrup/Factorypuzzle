@@ -3,7 +3,7 @@
 import { MACHINES } from '../sim/defs.ts';
 import { solvePlot, tally } from '../sim/flatten.ts';
 import { LEVELS, levelById, type End, type Level, type Step } from '../data/levels.ts';
-import { connect, fork, instance, place, type Attempt, type Handle } from './edit.ts';
+import { connect, fork, instance, place, type Attempt, type Handle, forkCount } from './edit.ts';
 import { nearest } from './path.ts';
 import { BOX_IN } from '../sim/defs.ts';
 import { emptyPlot, entById, type Ent, type Plot } from './types.ts';
@@ -93,8 +93,11 @@ export function beltCost(root: Plot): number {
   };
   return Math.round(visit(root, 1, 0) * 10) / 10;
 }
+/** `machines` are forks, on the pages that have no machines: something has to be counted, and that is all there is */
 export interface Score { machines: number; belt: number; ore: number }
-export function score(p: Plot): Score { const t = tally(p); return { machines: t.machines, belt: beltCost(p), ore: t.ore }; }
+export function score(p: Plot): Score { const t = tally(p); return { machines: t.machines || forkCount(p), belt: beltCost(p), ore: t.ore }; }
+/** what a page takes, in one word */
+export const taken = (l: Level) => { const k = new Set([...(l.nodes || []), ...(l.lamps || [])].map(([i]) => (i === 'cuore' ? 'ore' : i))); return k.size > 1 ? (l.nodes?.length ? 'dug' : 'parts') : [...k][0]; };
 const pars = new Map<string, Score>();
 export function par(id: string): Score { if (!pars.has(id)) pars.set(id, score(solved(id).plot)); return pars.get(id)!; }
 

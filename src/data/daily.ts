@@ -2,7 +2,10 @@
 
    It is written backwards. A factory is thought of first and actually built, with the same router and the
    same solver the player has; if it rings, the factory is taken away again and what is left is the page.
-   So every day has at least one answer, and the answer is known. Like a crossword, it is easier on Monday. */
+   So every day has at least one answer, and the answer is known. Like a crossword, it is easier on Monday.
+
+   There are three editions of it, because nobody should be handed a machine they have not met yet: the
+   first is all iron, the second has copper in it, and the third has everything. */
 
 import { MACHINES, type ItemId, type MachineType } from '../sim/defs.ts';
 import { solvePlot } from '../sim/flatten.ts';
@@ -29,7 +32,7 @@ type Plan = [string, (d: Draft, r: () => number) => void];
 const smelt = (d: Draft, s: string, n: number, t = 1) => Array.from({ length: n }, () => d.m('furnace', [s], undefined, t));
 const PLANS: Plan[][] = [
   /* Monday */ [
-    ['Bread and Butter', (d) => { const [a, b] = smelt(d, d.seam('ore', 60), 2); d.bell('plate', 20, [d.m('press', [a])]); d.bell('rod', 30, [d.m('mill', [b])]); }],
+    ['Bread and Butter', (d) => { const [a, b] = smelt(d, d.seam('ore', 60), 2); d.bell('ingot', 30, [a]); d.bell('rod', 30, [d.m('mill', [b])]); }],
     ['Half and Half', (d) => { const [a, b] = smelt(d, d.seam('ore', 60), 2); d.bell('ingot', 30, [a]); d.bell('plate', 20, [d.m('press', [b])]); }],
     ['Two Kinds', (d) => { const a = d.seam('ore', 30), b = d.seam('cuore', 30); d.bell('cuingot', 30, smelt(d, b, 1)); d.bell('plate', 20, [d.m('press', smelt(d, a, 1))]); }],
   ],
@@ -41,11 +44,12 @@ const PLANS: Plan[][] = [
   /* Wednesday */ [
     ['Crossing', (d) => { const a = d.seam('ore', 60), c = d.seam('cuore', 30), [p, q] = smelt(d, a, 2); d.bell('pipe', 60, [d.m('mill', smelt(d, c, 1))]); d.bell('plate', 20, [d.m('press', [p])]); d.bell('rod', 30, [d.m('mill', [q])]); }],
     ['Sand, Mostly', (d) => { const c = d.m('crucible', [d.seam('sand', 60)]); d.bell('glass', 40, [c]); d.bell('slag', 20, [c]); const a = d.seam('ore', 30); d.bell('plate', 20, [d.m('press', smelt(d, a, 1))]); }],
-    ['There and Back', (d) => { const c = d.m('crucible', [d.seam('sand', 50)]); d.bell('glass', 40, [c]); d.back(d.m('tumbler', [c]), c); }],
+    ['Glass for Two', (d) => { const c = d.m('crucible', [d.seam('sand', 60)]); d.bell('glass', 20, [c]); d.bell('glass', 20, [c]); d.bell('slag', 20, [c]); }],
+    ['One of Each', (d) => { const [a, b] = smelt(d, d.seam('ore', 60), 2), [c] = smelt(d, d.seam('ore', 30), 1); d.bell('ingot', 30, [c]); d.bell('plate', 20, [d.m('press', [a])]); d.bell('rod', 30, [d.m('mill', [b])]); }],
   ],
   /* Thursday */ [
     ['The Part That Says Now', (d) => { const [a, b] = smelt(d, d.seam('ore', 60), 2), p = d.m('press', [a]), l = d.m('lathe', [d.m('mill', [b])]); const e = d.m('bench', [p], 'escape'); d.edges.push([l, e, 2]); d.bell('escape', 10, [e]); }],
-    ['Lungs', (d) => { const a = d.seam('ore', 30), c = d.seam('cuore', 30), p = d.m('press', smelt(d, a, 1)), m = d.m('mill', smelt(d, c, 1)); d.bell('bellows', 10, [d.m('bench', [p, m], 'bellows')]); }],
+    ['Lungs, and a Lid', (d) => { const [a, b] = smelt(d, d.seam('ore', 60), 2), c = d.seam('cuore', 30), p = d.m('press', [a]), m = d.m('mill', smelt(d, c, 1)); d.bell('bellows', 10, [d.m('bench', [p, m], 'bellows')]); d.bell('plate', 20, [d.m('press', [b])]); }],
     ['Leftovers', (d) => { const c = d.m('crucible', [d.seam('sand', 50)]); d.bell('glass', 40, [c]); d.back(d.m('tumbler', [c]), c); const a = d.seam('ore', 30); d.bell('rod', 30, [d.m('mill', smelt(d, a, 1))]); }],
   ],
   /* Friday */ [
@@ -54,17 +58,23 @@ const PLANS: Plan[][] = [
     ['Now, and Then', (d) => { const s = d.seam('ore', 60), t = d.seam('ore', 30), [a, b] = smelt(d, s, 2), p = d.m('press', [a]), l = d.m('lathe', [d.m('mill', [b])]), e = d.m('bench', [p], 'escape'); d.edges.push([l, e, 2]); d.bell('escape', 10, [e]); d.bell('plate', 20, [d.m('press', smelt(d, t, 1))]); }],
   ],
   /* Saturday */ [
-    ['Nothing Wasted', (d) => { const c = d.m('crucible', [d.seam('sand', 50)]), r = d.m('mill', smelt(d, d.seam('ore', 30), 1)); d.back(d.m('tumbler', [c]), c); d.bell('lens', 10, [d.m('bench', [c, r], 'lens')]); }],
+    ['Nothing Wasted', (d) => { const c = d.m('crucible', [d.seam('sand', 50)]), [a, b] = smelt(d, d.seam('ore', 60), 2); d.back(d.m('tumbler', [c]), c); d.bell('lens', 10, [d.m('bench', [c, d.m('mill', [a])], 'lens')]); d.bell('plate', 20, [d.m('press', [b])]); }],
     ['Both Hands', (d) => { const s = d.seam('ore', 60), t = d.seam('ore', 30), k = d.seam('cuore', 30), [a, b] = smelt(d, s, 2), p = d.m('press', [a]), l = d.m('lathe', [d.m('mill', [b])]), e = d.m('bench', [p], 'escape'); d.edges.push([l, e, 2]); d.bell('escape', 10, [e]); d.bell('bellows', 10, [d.m('bench', [d.m('press', smelt(d, t, 1)), d.m('mill', smelt(d, k, 1))], 'bellows')]); }],
+    ['Now, and a Spare', (d) => { const s = d.seam('ore', 60), t = d.seam('ore', 30), [a, b] = smelt(d, s, 2), p = d.m('press', [a]), l = d.m('lathe', [d.m('mill', [b])]), e = d.m('bench', [p], 'escape'); d.edges.push([l, e, 2]); d.bell('escape', 10, [e]); d.bell('rod', 30, [d.m('mill', smelt(d, t, 1))]); }],
   ],
   /* Sunday */ [
     ['A Day of Rest', (d) => { const s = d.seam('ore', 60), t = d.seam('ore', 30), g = d.m('crucible', [d.seam('sand', 60)]), [a, b] = smelt(d, s, 2), p = d.m('press', [a]), l = d.m('lathe', [d.m('mill', [b])]), e = d.m('bench', [p], 'escape'); d.edges.push([l, e, 2]); d.bell('escape', 10, [e]); d.bell('lens', 10, [d.m('bench', [g, d.m('mill', smelt(d, t, 1))], 'lens')]); d.bell('slag', 20, [g]); }],
     ['Breath and Glass', (d) => { const s = d.seam('ore', 60), k = d.seam('cuore', 30), g = d.m('crucible', [d.seam('sand', 50)]), [a, b] = smelt(d, s, 2); d.back(d.m('tumbler', [g]), g); d.bell('bellows', 10, [d.m('bench', [d.m('press', [a]), d.m('mill', smelt(d, k, 1))], 'bellows')]); d.bell('lens', 10, [d.m('bench', [g, d.m('mill', [b])], 'lens')]); }],
+    ['Two Pairs of Lungs', (d) => { const [a, b] = smelt(d, d.seam('ore', 60), 2), [p, q] = smelt(d, d.seam('cuore', 60), 2), x = d.m('bench', [d.m('press', [a]), d.m('mill', [p])], 'bellows'), y = d.m('bench', [d.m('press', [b]), d.m('mill', [q])], 'bellows'); d.bell('bellows', 20, [x, y]); }],
+    ['Now, and a Handful', (d) => { const s = d.seam('ore', 60), t = d.seam('ore', 30), [a, b] = smelt(d, s, 2), p = d.m('press', [a]), l = d.m('lathe', [d.m('mill', [b])]), e = d.m('bench', [p], 'escape'); d.edges.push([l, e, 2]); d.bell('escape', 10, [e]); d.bell('screw', 90, [d.m('lathe', [d.m('mill', smelt(d, t, 1))])], 2); }],
   ],
 ];
+/** the first edition a plan can be printed in */
+const IRON = new Set<string>(['ore', 'ingot', 'plate', 'rod', 'screw', 'escape']), SANDY = new Set<string>(['sand', 'glass', 'slag', 'lens']);
+export const editionOf = ([, f]: Plan): number => { const d = new Draft(); f(d, () => 0.5); let e = 1; for (const b of d.bits) for (const i of [b.item, b.recipe, ...(b.type === 'crucible' || b.type === 'tumbler' ? ['sand'] : [])]) if (i) e = Math.max(e, SANDY.has(i) ? 3 : IRON.has(i) ? 1 : 2); return e; };
 /** one sentence for each, as for the pages in the book */
 export const DAILY_HINTS: Record<string, string> = {
-  'Bread and Butter': 'Sixty ore is two furnaces. One of them feeds the press, the other the mill.',
+  'Bread and Butter': 'Sixty ore is two furnaces. One goes straight to its bell, and the other goes by way of the mill.',
   'Half and Half': 'Two furnaces. One goes straight to its bell; the other goes by way of the press.',
   'Two Kinds': 'A furnace does not mind which ore it gets, as long as it only gets one kind.',
   'Small Things': 'Rods, then screws, and the wider belt at the end.',
@@ -72,21 +82,25 @@ export const DAILY_HINTS: Record<string, string> = {
   'A Pair of Pairs': 'Two presses into one bell. The copper only needs a furnace and a mill.',
   'Crossing': 'Lay the longest belt last. It will climb over the others.',
   'Sand, Mostly': 'The crucible gives two things. Each needs somewhere to go, or neither moves.',
-  'There and Back': 'The slag goes to the tumbler, and what the tumbler makes goes back where it came from.',
+  'Glass for Two': 'Forty glass, in two equal shares. A fork is good at that. Do not forget the slag.',
+  'One of Each': 'Three furnaces. One is for the ingots, one for the press and one for the mill.',
   'The Part That Says Now': 'Plates from one furnace; rods and then screws from the other. Ninety screws want the wider belt.',
-  'Lungs': 'Iron makes the plate, copper makes the pipe, and the assembler takes both.',
+  'Lungs, and a Lid': 'Two presses. One is for the bellows, with a copper pipe; the other goes straight to its bell.',
   'Leftovers': 'The crucible wants sixty and the seam gives fifty. The rest is in the slag.',
   'Something to Look Through': 'Glass from the crucible, rods from the mill. Do not forget the slag.',
   'Lungs, and a Spare': 'Of the two iron furnaces, one is for the bellows and one is for the rods.',
   'Now, and Then': 'Two seams of iron. The bigger one makes the escapement.',
-  'Nothing Wasted': 'The tumbler closes the circle. The assembler wants rods as well as glass.',
+  'Nothing Wasted': 'The tumbler closes the circle. One furnace is for the rods, and the other is for the plates.',
   'Both Hands': 'Two assemblers. Do the escapement first, and leave room to get past it.',
+  'Now, and a Spare': 'The bigger seam makes the escapement. The smaller one only needs a furnace and a mill.',
+  'Two Pairs of Lungs': 'Do one pair, and then do it again underneath. Both of them end at the same bell.',
+  'Now, and a Handful': 'Two lathes. One is for the assembler, and the other goes straight to its bell. Both want the wider belt.',
   'A Day of Rest': 'It is two pages you have done before. Do them one at a time.',
   'Breath and Glass': 'One iron furnace for the plates, one for the rods. The tumbler looks after the sand.',
 };
 const half = (v: number) => Math.round(v * 2) / 2;
 /** Decide where to put it, and see if it can be built. */
-function lay(d: Draft, r: () => number, seed: string, title: string): Level | null {
+function lay(d: Draft, r: () => number, id: string, title: string): Level | null {
   const last = Math.max(...d.bits.filter((b) => b.type !== 'bell').map((b) => b.col)) + 1; for (const b of d.bits) if (b.type === 'bell') b.col = last; const cols = Array.from({ length: last + 1 }, (_, c) => d.bits.filter((b) => b.col === c)), tall = Math.max(...cols.map((c) => c.reduce((a, b) => a + (['bench', 'crucible'].includes(b.type) ? 5.4 : ['press', 'mill'].includes(b.type) ? 4.2 : 3.6), 0)));
   const w = Math.min(30, Math.max(17, Math.round(6 + last * 4.4 + r() * 1.5))), h = Math.max(10, Math.min(19, Math.round(tall + 1 + r() * 2))), at = new Map<string, [number, number]>(), row = new Map<string, number>();
   cols.forEach((c, i) => { const key = new Map(c.map((b) => [b.id, i === 0 || i === last ? r() : (b.from.reduce((a, f) => a + (row.get(f) ?? 0.5), 0) / Math.max(1, b.from.length)) + (r() - 0.5) * 0.5])); c.sort((a, b) => key.get(a.id)! - key.get(b.id)!); c.forEach((b, j) => { const u = (j + 0.5) / c.length, s = footprint({ type: b.type, rot: 0 } as any), lo = s.h / 2 + 0.7, hi = h - s.h / 2 - 0.7; row.set(b.id, u); let x = i === 0 ? 3 : i === last ? w - 3 : 3 + ((w - 6) * i) / last + (r() - 0.5) * 1.4, z = lo + (hi - lo) * (c.length === 1 ? 0.5 + (r() - 0.5) * 0.5 : (j + 0.0) / (c.length - 1)) + (r() - 0.5) * 0.6; z = Math.min(hi, Math.max(lo, z)); at.set(b.id, [half(x), half(z)]); }); });
@@ -95,7 +109,7 @@ function lay(d: Draft, r: () => number, seed: string, title: string): Level | nu
   const drills = d.bits.filter((b) => b.type === 'drill'), bells = d.bits.filter((b) => b.type === 'bell'), name = new Map<string, string>(bells.map((b, i) => [b.id, 'b' + (i + 1)])); const nm = (id: string) => name.get(id) || id, steps: Step[] = [];
   for (const b of d.bits) if (b.type !== 'bell') { const [x, z] = at.get(b.id)!; steps.push(['put', b.type, b.id, x, z, 0, b.recipe || null]); } for (const [a, b, t] of d.edges) steps.push(['belt', a, nm(b), t]);
   const stock: Level['stock'] = {}, tray: Card[] = []; for (const b of d.bits) if (b.type !== 'bell') { stock[b.type] = (stock[b.type] || 0) + 1; if (!tray.some((c) => c.type === b.type && (c.recipe || '') === (b.recipe || ''))) tray.push({ type: b.type, ...(b.recipe ? { recipe: b.recipe } : {}) }); } const order = Object.keys(MACHINES); tray.sort((a, b) => order.indexOf(a.type) - order.indexOf(b.type));
-  const L: Level = { id: 'daily-' + seed, world: 0, title, w, h, nodes: drills.map((b) => [b.item!, b.rate!, ...at.get(b.id)!]), bells: bells.map((b) => [b.item!, b.rate!, ...at.get(b.id)!]), rocks, tray, tiers: d.edges.some((e) => e[2] > 1) ? [1, 2] : [1], stock, solution: steps };
+  const L: Level = { id, world: 0, title, w, h, nodes: drills.map((b) => [b.item!, b.rate!, ...at.get(b.id)!]), bells: bells.map((b) => [b.item!, b.rate!, ...at.get(b.id)!]), rocks, tray, tiers: d.edges.some((e) => e[2] > 1) ? [1, 2] : [1], stock, solution: steps };
   try { const o = openLevel(L); if (o.ents.some((e) => spot({ ...o, ents: o.ents.filter((x) => x !== e) }, e))) return null; const p: Plot = replay(o, steps).plot; solvePlot(p); return verdict(p).ok ? L : null; } catch { return null; }
 }
 /** how many belts have to climb over each other. A Monday should not have more than one. */
@@ -103,11 +117,11 @@ const tangle = (L: Level, wd: number) => { const p = replay(openLevel(L), L.solu
 /** the day of the week, Monday first */
 const weekday = (day: string) => (new Date(day + 'T12:00:00Z').getUTCDay() + 6) % 7;
 const made = new Map<string, Level>();
-export function daily(day: string): Level {
-  if (made.has(day)) return made.get(day)!; const wd = weekday(day), P = PLANS[wd], first = Math.floor(rng('plan' + day)() * P.length); 
+export function daily(day: string, edition = 3): Level {
+  const id = 'daily-' + day + (edition < 3 ? '.' + edition : ''); if (made.has(id)) return made.get(id)!; const wd = weekday(day), P = PLANS[wd].filter((q) => editionOf(q) <= edition), first = Math.floor(rng('plan' + day)() * P.length);
   /* of several that work, the one that looks least as if it would */
-  let best: Level | null = null, bs = -1; for (let k = 0, n = 0; k < 400 && n < 6; k++) { const r = rng(day + '/' + k), [title, f] = P[(first + Math.floor(k / 60)) % P.length], d = new Draft(); f(d, r); const L = lay(d, r, day, title); if (!L) continue; n++; const s = tangle(L, wd); if (s > bs) { bs = s; best = L; } }
-  if (!best) throw new Error('no page for ' + day); made.set(day, best); return best;
+  let best: Level | null = null, bs = -1; for (let k = 0, n = 0; k < 400 && n < 6; k++) { const r = rng(day + '/' + k), [title, f] = P[(first + Math.floor(k / 60)) % P.length], d = new Draft(); f(d, r); const L = lay(d, r, id, title); if (!L) continue; n++; const s = tangle(L, wd); if (s > bs) { bs = s; best = L; } }
+  if (!best) throw new Error('no page for ' + day); made.set(id, best); return best;
 }
 /** today, where the reader is */
 export function dayOf(t = new Date()) { return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; }

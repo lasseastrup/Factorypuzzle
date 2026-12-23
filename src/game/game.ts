@@ -117,7 +117,7 @@ export class Game {
     if (!d && !this.cine && !this.ui.titleOpen) this.label(); else if (d || this.ui.titleOpen) this.ui.setPlacard(null);
   }
   /** what there is to choose from. This page is not mentioned until it is needed, and boxes only go so deep. */
-  tray() { const d = this.desk!, own = this.director.offered || !!this.hint.get('self') || !!this.S.done.self; return d.sealed ? [] : d.cards().filter((c) => !(c.self && !own) && !(c.type === 'box' && !c.design && !c.fold && !c.self && d.path.length >= 3)).map((c) => ({ ...c, unmet: !c.design && !this.S.flags['met.' + c.key] })); }
+  tray() { const d = this.desk!, own = this.director.offered || !!this.hint.get('self') || !!this.S.done.self; return d.sealed ? [] : d.cards().filter((c) => !(c.self && !own) && !(c.type === 'box' && !c.design && !c.fold && !c.self && d.path.length >= 3)).map((c) => ({ ...c, unmet: !c.design && !this.S.flags['met.' + c.key] && !LEVELS.some((l) => this.S.done[l.id] && l.tray.some((t) => t.type === c.type && t.recipe === c.recipe && t.fold === c.fold && !t.self === !c.self)) })); }
   /** it has been used: there is no more need to say what it does */
   private meet(e: Ent) { const F = this.S.flags, d = this.desk!, c = d.cards().find((q) => (e.type === 'box' ? (e.self ? q.self : e.def?.golden ? q.fold && q.name === e.name : !q.design && !q.fold && !q.self && q.type === 'box') : q.type === e.type && (!q.recipe || q.recipe === e.recipe))); if (c && !F['met.' + c.key]) { F['met.' + c.key] = 1; this.store.touch(); } }
   cards(force = false) { const d = this.desk; if (d) this.ui.cards(this.tray(), d.sealed ? [] : d.level.tiers, this.tier, force); }
@@ -233,7 +233,7 @@ export class Game {
       case 'menu': this.sound.ui('open'); this.director.menu(); break;
       case 'card': this.hands.lift(v, e as PointerEvent); break;
       case 'cardkey': this.arm(this.armed?.key === v.key ? null : v); break;
-      case 'tier': this.tier = v; this.sound.ui('tick', v); this.cards(true); break;
+      case 'tier': this.tier = v; this.sound.ui('tick', v); this.ui.nudgeBelt(0); this.cards(true); break;
       case 'retier': if (d && this.select) { const a = d.tier(this.select, v); this.sound.ui(a.ok ? 'tick' : 'no', v); this.tier = v; this.cards(true); } break;
       case 'recipe': if (d && this.select) { this.sound.ui('tick'); d.recipe(this.select, v); } break;
       case 'act': this.act(v); break;
@@ -400,7 +400,7 @@ export class Game {
     if (d && this.view) { this.sockets();
       if (this.select && !this.hands.busy && !this.armed) { const q = this.tagOf(this.select); if (q) { const s = this.toScreen(q.x, q.y, q.z); ui.tag(q.t, s.x, s.y); } else ui.tag(null); } else ui.tag(null);
       if (this.rates) { const out: any[] = []; for (const l of d.plot.links) { if (l.path.len < 1.4 || !l.item) continue; pointAt(l.path, l.path.len * 0.5, PT); const s = this.toScreen(PT.x, 0.7, PT.z); out.push({ x: s.x, y: s.y, item: l.item, text: `${fmt(l.flow || 0)}/${l.cap}`, cls: (l.flow || 0) >= (l.cap || 0) - 0.05 || rtOfLink(l).backed ? 'full' : '' }); } for (const e of d.plot.ents) if (MACHINES[e.type].kind === 'machine') { const s = this.toScreen(e.x, 0.4, e.z + footprint(e).h / 2 + 0.15); out.push({ x: s.x, y: s.y, text: `${Math.round((e.f || 0) * 100)}%`, cls: 'mac' }); } ui.setRates(out); } else ui.setRates([]);
-    } else { ui.setRates([]); ui.ports([]); if (!ui.titleOpen) this.labelled.forEach((i, k) => { const s = this.world.slots[i], n = this.stage.cssW < 620, p = this.stage.project(new THREE.Vector3(s.x, 0.5, s.z - (n ? 0 : s.h / 2 + 1.5))); ui.labelAt(k, p.x, p.y, p.z < 1 && p.x > -80 && p.x < this.stage.cssW + 80 && p.y > 40 && p.y < this.stage.cssH - 10 && this.stage.at.dist < 190 && this.stage.at.dist > 14); }); }
+    } else { ui.setRates([]); ui.ports([]); if (!ui.titleOpen) this.labelled.forEach((i, k) => { const s = this.world.slots[i], n = this.stage.cssW < 620, p = this.stage.project(new THREE.Vector3(s.x, 0.5, s.z - (n ? 0 : s.h / 2 + 1.9))); ui.labelAt(k, p.x, p.y, p.z < 1 && p.x > -80 && p.x < this.stage.cssW + 80 && p.y > 40 && p.y < this.stage.cssH - 10 && this.stage.at.dist < 190 && this.stage.at.dist > 14); }); }
   }
   /** which side of a folded page is which */
   private sockets() {

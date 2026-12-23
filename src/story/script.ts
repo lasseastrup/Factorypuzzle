@@ -17,7 +17,7 @@ export const SCRIPT: Record<string, string[]> = {
   'between.done': ['Six strokes to a turn. The shape has closed. Page one is finished.', 'The grass is new, too.'],
   'three-two.in': ['Page two. A press takes three ingots and gives back two plates.', 'Nobody has ever found the missing one. It is in the plates.'],
   'three-two.done': ['Listen to the two of them. Three against two.', 'That is not noise. It has a name, but it isn\'t in here.'],
-  'ninety.in': ['Ninety screws a minute. The belt carries sixty.', 'The manual would like to draw your attention to this.'],
+  'ninety.in': ['A mill draws an ingot out into a rod. A lathe cuts a rod into three screws.', 'Ninety screws a minute. The belt carries sixty.', 'The manual would like to draw your attention to this.'],
   'ninety.jam': ['It\'s not broken. It\'s full. There is a difference, and it matters later.'],
   'ninety.done': ['Eighteen strokes. Nearly a circle.'],
   'fork.in': ['One seam, two bells. A machine has one mouth.', 'A belt can have as many as it likes. Drag off it.'],
@@ -50,7 +50,7 @@ export const SCRIPT: Record<string, string[]> = {
   'sea.in': ['Third movement. Tide.', 'That\'s the sea. It has been leaving and coming back for longer than there have been pages.'],
   'comes-with.in': ['You will ask for glass. You\'ll get glass, and something else.', 'You always get something else.'],
   'comes-with.done': ['Both bells. Nothing wasted.', 'The manual is told this is rare.'],
-  'return.in': ['The seam gives fifty. The crucible wants sixty.', 'The manual has checked the arithmetic, and it\'s not the arithmetic.'],
+  'return.in': ['The seam gives fifty. The crucible wants sixty.', 'The manual has checked the arithmetic, and it\'s not the arithmetic.', 'There is a new machine. It takes slag, and turns it until it is sand again.'],
   'return.done': ['Ten of them have been round before. They came back.', 'The manual didn\'t know things could do that.'],
   'thirds.in': ['Forty here, twenty there. A fork only knows how to be fair.', 'You\'ll have to be unfair on its behalf.'],
   'thirds.done': ['Two of the same path. That is all more is.'],
@@ -94,7 +94,7 @@ export const SCRIPT: Record<string, string[]> = {
   'atelier.after': ['There are no more pages. You could make something anyway.', 'I\'d listen.'],
 
   /* --------------------------------------------------------------- now and then */
-  'atelier.in': ['This page has no quota. The manual isn\'t sure what it is for.'],
+  'atelier.in': ['There is nothing here to finish. The manual isn\'t sure what it is for.'],
   'daily.in': ['Today\'s page. It wasn\'t here yesterday.'],
   'bark.idle': ['Take your time. The manual is printed. It will keep.'],
   'bark.undo': ['Undo is not in the manual. The manual is jealous.'],

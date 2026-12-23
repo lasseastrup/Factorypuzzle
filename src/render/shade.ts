@@ -24,12 +24,13 @@ export const U = {
   uLifeAll: { value: 0 },                      // 1: everything is awake
   uWind: v4(1, 0.3, 1, 0),                     // direction, strength
   uFocus: v4(0, 0, 0, 0),
+  uOpen: v4(0, 0, 0, 0),                       // the page somebody is working on: middle, and half its size
   /** small warm lights: position, and strength */
   uLamp: { value: Array.from({ length: LAMPS }, () => new THREE.Vector4(0, 0, 0, 0)) }, uLampCol: v3(1, 0.62, 0.28),
 };
 
 export const GLSL_COMMON = /* glsl */`
-uniform sampler2D uNoise; uniform float uTime;
+uniform sampler2D uNoise; uniform float uTime; uniform vec4 uOpen;
 uniform vec3 uSunDir, uSunCol, uFogCol, uFogSun; uniform vec4 uFog, uCloud, uWeather, uWind; uniform vec4 uLife[${LIVES}]; uniform float uLifeAll; uniform float uLifeOn[${LIVES}]; uniform vec4 uLamp[${LAMPS}]; uniform vec3 uLampCol;
 float hash12(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 /* how awake the land is here */

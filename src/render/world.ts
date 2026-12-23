@@ -118,12 +118,13 @@ export class World {
   apply() {
     const D = this.def, c = new THREE.Color(); U.uTime.value = this.t; U.uSunDir.value.set(...D.sun).normalize(); if (this.turn || this.scene.environmentRotation.y) { U.uSunDir.value.applyAxisAngle(UP, this.turn); this.scene.environmentRotation.y = this.turn; } c.setHex(D.sunCol).multiplyScalar(D.sunI * 0.32); U.uSunCol.value.set(c.r, c.g, c.b);
     c.setHex(D.fogCol); U.uFogCol.value.set(c.r, c.g, c.b); c.setHex(D.fogSun); U.uFogSun.value.set(c.r, c.g, c.b); U.uFog.value.set(...D.fog); U.uCloud.value.set(...D.cloud); U.uWeather.value.set(...D.weather); U.uWind.value.set(D.wind[0], D.wind[1], D.wind[2], 0);
+    { const s = this.slots[this.active], O = U.uOpen.value; if (s && (O.x !== s.x || O.y !== s.z)) O.set(s.x, s.z, 0, 0); const k = s ? 0.04 : -0.04; this.kept = clamp(this.kept + k, 0, 1); if (s) this.keptBy = [s.w / 2 + 1.4, s.h / 2 + 1.7]; O.z = this.keptBy[0] * this.kept; O.w = this.keptBy[1] * this.kept; }
     for (let i = 0; i < LIVES; i++) U.uLife.value[i].copy(this.life[i]); U.uLifeOn.value.set(this.on); U.uLifeAll.value = this.lifeAll;
     /* the nearest lanterns win */
     const near = this.lamps.length > LAMPS ? [...this.lamps].sort((a, b) => (a.x - this.focus.x) ** 2 + (a.z - this.focus.z) ** 2 - (b.x - this.focus.x) ** 2 - (b.z - this.focus.z) ** 2) : this.lamps; for (let i = 0; i < LAMPS; i++) { const L = near[i]; if (L) U.uLamp.value[i].copy(L); else U.uLamp.value[i].w = 0; }
   }
   /** run the factories (fixed step), whether or not anybody is watching */
-  simulate(dt: number, active: number, loud: (slot: number, view: PlotView) => void) { this.slots.forEach((s, i) => { if (!s.view || s.up < 0.02) return; s.view.step(dt, i === active || this.dist < 170 ? this.fx : null); loud(i, s.view);
+  simulate(dt: number, active: number, loud: (slot: number, view: PlotView) => void) { this.active = active; this.slots.forEach((s, i) => { if (!s.view || s.up < 0.02) return; s.view.step(dt, i === active || this.dist < 170 ? this.fx : null); loud(i, s.view);
     for (const e of s.view.sim.events) if (e.k === 'drop' && !e.extra && s.page && s.plot?.ents.includes(e.ent as any)) s.rings.push({ x: (e.ent as any).x, z: (e.ent as any).z, t: e.land }); s.view.sim.events.length = 0; });
     this.clock += dt; }
 
@@ -135,7 +136,7 @@ export class World {
     for (let i = this.waves.length - 1; i >= 0; i--) { const w = this.waves[i], L = this.life[w.i]; L.z += w.speed * dt * (1 + L.z * 0.012); this.on[w.i] = smooth(w.max, w.max * 0.82, L.z); if (L.z >= w.max) { L.z = w.max; this.on[w.i] = 0; this.waves.splice(i, 1); } }
     this.slots.forEach((s, i) => { if (s.up !== s.goal) { const d = Math.sign(s.goal - s.up) * dt / 2.4; s.up = Math.abs(s.goal - s.up) <= Math.abs(d) ? s.goal : s.up + d; this.lift(i); if (s.view && s.up < 1 && s.up > 0.02) { for (let q = 0; q < 5; q++) { const e = Math.random() * 4 | 0, u = Math.random() * 2 - 1, W = s.w / 2 + 1.7, H = s.h / 2 + 2; const x = s.x + (e < 2 ? (e ? W : -W) : u * W), z = s.z + (e < 2 ? u * H : e === 2 ? H : -H); this.fx.add(FX.dust, x, 0.15, z, (Math.random() - 0.5) * 1.2, 0.8 + Math.random(), (Math.random() - 0.5) * 1.2, 0.5, 1.6, 0.72, 0.64, 0.5, 0.22, { grow: 2.4, drag: 1.4 }); } } } });
   }
-  private drawn = 0;
+  private drawn = 0; private active = -1; private kept = 0; private keptBy = [0, 0];
 
   /** Prepare to be drawn. `ppu`: how many pixels one of our metres covers near the focus. */
   update(cam: THREE.PerspectiveCamera, focus: THREE.Vector3, dist: number, height: number, draw: (i: number, s: Slot, ppu: number) => void) {

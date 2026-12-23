@@ -3,7 +3,7 @@
 
 import * as THREE from 'three';
 import { LEVELS, WORLDS, levelById, type Level } from '../data/levels.ts';
-import { par, solved } from '../model/level.ts';
+import { par, solved, taken } from '../model/level.ts';
 import type { Ent } from '../model/types.ts';
 import { rtOfEnt } from '../sim/transport.ts';
 import { clamp, smooth } from '../render/land.ts';
@@ -50,11 +50,12 @@ export class Director {
     if (this.life) { const w = g.world, L = this.life; w.lifeAll += Math.sign(L.to - w.lifeAll) * Math.min(Math.abs(L.to - w.lifeAll), dt * L.k); if (w.lifeAll === L.to) this.life = null; }
     if (g.ui.titleOpen && !this.scene) { this.drift += dt; st.to.yaw += dt * 0.011; st.to.dist = this.tdist + 3 * Math.sin(this.drift * 0.09); }
     if (this.hands) { const q = this.hands, A = q.a(), B = q.b(); q.t += dt; if (A && B && !g.hands.busy && !g.armed) { const c = (q.t % 2.6) / 2.6, u = smooth(0.18, 0.72, c); g.ui.hand(A[0] + (B[0] - A[0]) * u, A[1] + (B[1] - A[1]) * u - Math.sin(u * Math.PI) * 30); } else g.ui.hand(null); }
+    { const w = this.law; if (!g.story.speaking) w.to = 0; w.now += (w.to - w.now) * Math.min(1, dt * 2.4); }
     if (this.fall) this.falling(dt);
   }
   /** things drawn on the page to point at something */
   draw(v: PlotView) {
-    const w = this.law, d = this.g.desk; if (!this.g.story.speaking) w.to = 0; w.now += (w.to - w.now) * 0.05; if (w.now > 0.01 && d && !d.path.length) { const p = d.root, k = w.now * (0.8 + 0.2 * Math.sin(this.g.clock * 2.4)); v.glowStrip(p.w / 2, p.h + 0.84, 3.3, 0.62, [1.5 * k, 1.05 * k, 0.5 * k]); }
+    const w = this.law, d = this.g.desk; if (w.now > 0.01 && d && !d.path.length) { const p = d.root, k = w.now * (0.8 + 0.2 * Math.sin(this.g.clock * 2.4)); /* above it and below it, never on it: it is to be read */ for (const z of [0.36, 1.32]) v.glowStrip(p.w / 2, p.h + z, 3.6, 0.075, [2.2 * k, 1.45 * k, 0.55 * k]); }
     const b = this.beamAt; if (!b) return; if (b.until()) { this.beamAt = null; return; } const t = this.g.clock, k = 0.5 + 0.5 * Math.sin(t * 3); v.beam(b.x, b.z, 2.2, 3.4, [1.3, 0.95, 0.5], 0.22 + 0.12 * k); v.ringAt(b.x, 0.06, b.z, 1.35 + 0.12 * k, [1.5, 1.1, 0.6], 0.9); }
   private tdist = 46;
 
@@ -123,7 +124,7 @@ export class Director {
   /** the player did something; does the Manual have anything to say about it? */
   edited(why: string) {
     const g = this.g, d = g.desk; if (!d || why === 'enter' || why === 'leave') return; const id = d.level.id;
-    if (id === 'ninety' && why === 'connect') { const jam = d.root.links.some((l) => l.item === 'screw' && l.cap === 60 && (l.flow || 0) > 59); if (jam && g.store.once('ninety.jam')) this.later(3.5, () => { if (g.desk === d) this.say('ninety.jam'); }); }
+    if (id === 'ninety' && why === 'connect') { const jam = d.root.links.some((l) => l.item === 'screw' && l.cap === 60 && (l.flow || 0) > 59); if (jam && g.store.once('ninety.jam')) this.later(3.5, () => { if (g.desk !== d) return; this.say('ninety.jam'); this.later(5, () => { if (g.desk === d && g.tier === 1 && d.root.links.some((l) => l.item === 'screw' && l.cap === 60)) { g.ui.nudgeBelt(2); g.ui.toast('Choose the wider belt, and draw it again.'); } }); }); }
     if (id === 'self' && !this.offered && this.missed(d)) this.offer();
   }
   /** everything has been done that can be, short of breaking the law, and it is not quite enough */
@@ -142,8 +143,8 @@ export class Director {
     const g = this.g; if (l === ATELIER) return; const x = g.extra && l === g.extra.level ? g.extra : null; if (x?.kind === 'visit') { if (g.store.once('visit.rings')) g.ui.toast('It rings for you, too.'); return; } if (l.id === 'self') { this.stopCoach(); void this.finale(); return; }
     if (l.id === 'between') this.stopCoach();
     const { d, fresh, first, score } = g.record(l, x ? g.S.daily : undefined), p = par(l.id); if (!first && !fresh.some(Boolean)) return;
-    const i = LEVELS.indexOf(l), last = START.includes(i + 1), nx = LEVELS[i + 1], less = score.machines < p.machines || score.belt < p.belt - 0.5 || score.ore < p.ore;
-    const show = () => { g.ui.won({ title: first ? l.title : 'Better', line: x && first ? running(g) : less ? 'That is fewer than the manual uses.' : fresh.every(Boolean) ? 'Exactly as the manual would have it.' : first ? 'The shape has closed.' : 'One more jewel.', rows: [{ label: 'machines', got: String(score.machines), par: String(p.machines), on: d.jewels[0], fresh: fresh[0] }, { label: 'metres of belt', got: fmt(score.belt), par: fmt(p.belt), on: d.jewels[1], fresh: fresh[1] }, { label: 'ore a minute', got: fmt(score.ore), par: fmt(p.ore), on: d.jewels[2], fresh: fresh[2] }], next: x ? 'Copy the result' : first ? (last ? 'Step back' : 'Next page') : nx && g.S.done[nx.id] === undefined ? 'Next page' : null, again: 'Stay' }); g.sound.scene('jewels', d.jewels.filter(Boolean).length); };
+    const i = LEVELS.indexOf(l), last = START.includes(i + 1), nx = LEVELS[i + 1], fewer = score.machines < p.machines, shorter = score.belt < p.belt - 0.5, less = score.ore < p.ore - 0.05;
+    const show = () => { g.ui.won({ title: first ? l.title : 'Better', line: x && first ? running(g) : fewer ? 'That is fewer than the manual uses.' : shorter ? "That is shorter than the manual's." : less ? 'That takes less than the manual does.' : fresh.every(Boolean) ? 'Exactly as the manual would have it.' : first ? 'The shape has closed.' : 'One more jewel.', rows: [{ label: l.tray.every((t) => t.type === 'box') ? 'forks' : 'machines', got: String(score.machines), par: String(p.machines), on: d.jewels[0], fresh: fresh[0] }, { label: 'metres of belt', got: fmt(score.belt), par: fmt(p.belt), on: d.jewels[1], fresh: fresh[1] }, { label: `${taken(l)} a minute`, got: fmt(score.ore), par: fmt(p.ore), on: d.jewels[2], fresh: fresh[2] }], next: x ? 'Copy the result' : first ? (last ? 'Step back' : 'Next page') : nx && g.S.done[nx.id] === undefined ? 'Next page' : null, again: 'Stay' }); g.sound.scene('jewels', d.jewels.filter(Boolean).length); };
     if (!first) { show(); g.dress(); return; }
     this.run(async (q) => {
       this.hush(); g.wind(false); g.sound.scene('won'); const w = g.world, s = w.slots[g.slot]; w.wake(g.slot); if (!g.S.settings.calm) g.stage.shake = 0.35; const h = g.home!; g.stage.go({ dist: h.dist * 0.94, pitch: 0.66, aperture: 1.1, y: 1 }, 1.3); if (!g.S.settings.calm) this.orbit = { yaw: 0.055, dist: 0.002, pitch: 0.62 }; void s;
@@ -262,7 +263,7 @@ export class Director {
   private home(first: boolean) {
     this.run(async (q) => {
       const g = this.g, D = g.world.def.dome!, y = g.world.glass!.position.y; this.orbit = null; g.S.flags.ending = 0; g.store.touch();
-      if (first) { g.stage.go({ x: D.x - 7, y: y * 0.5, z: D.z + 12, dist: innerWidth < innerHeight ? 112 : 84, pitch: 0.36, yaw: -0.32, roll: 0, fov: 24, aperture: 0.4 }, 1.8); await q.wait(3); } else { g.above('meadow', 1.6); await q.wait(1.8); }
+      if (first) { g.stage.go({ x: D.x - 5, y: y * 0.5, z: D.z - 3, dist: innerWidth < innerHeight ? 112 : 84, pitch: 0.36, yaw: -0.32, roll: 0, fov: 24, aperture: 0.4 }, 1.8); await q.wait(3); } else { g.above('meadow', 1.6); await q.wait(1.8); }
       this.hush(false); if (first) g.ui.toast('There is a light on, under the glass on the hill.', false, 9000);
     });
   }

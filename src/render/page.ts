@@ -37,10 +37,11 @@ export function printPage(p: Plot, o: PagePrint, maxPx = 2560): THREE.CanvasText
     g.fillStyle = s; g.textAlign = align; g.textBaseline = 'alphabetic'; g.save(); g.translate(x, y); g.scale(1 / 40, 1 / 40); (g as any).letterSpacing = `${space * 40}px`; g.font = `${style} ${size * 40}px ${font}, serif`; g.fillText(t, 0, 0); g.restore();
   };
 
-  /** writing that follows a circle, along the bottom of it */
+  /** writing that follows a circle, along the bottom of it, or along the top if there is no room below */
   const around = (t: string, cx: number, cy: number, r: number, size: number, s: string, font = "'EB Garamond'", style = '', space = 0) => {
-    g.font = `${style} ${size * 40}px ${font}, serif`; const w = [...t].map((q) => g.measureText(q).width / 40 + space), all = w.reduce((a, b) => a + b, 0) - space; let a = Math.PI / 2 + all / 2 / (r + size * 0.3);
-    [...t].forEach((q, i) => { const m = a - (w[i] - space) / 2 / (r + size * 0.3); g.save(); g.translate(cx + Math.cos(m) * (r + size * 0.68), cy + Math.sin(m) * (r + size * 0.68)); g.rotate(m - Math.PI / 2); g.scale(1 / 40, 1 / 40); g.fillStyle = s; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.font = `${style} ${size * 40}px ${font}, serif`; g.fillText(q, 0, 0); g.restore(); a -= w[i] / (r + size * 0.3); });
+    const up = cy + r + size > p.h - 0.1 && cy - r - size > 0.1, d = up ? -1 : 1, mid = r + size * (up ? 0.3 : 0.3), base = r + size * (up ? 0.12 : 0.68);
+    g.font = `${style} ${size * 40}px ${font}, serif`; const w = [...t].map((q) => g.measureText(q).width / 40 + space), all = w.reduce((a, b) => a + b, 0) - space; let a = d * (Math.PI / 2 + all / 2 / mid);
+    [...t].forEach((q, i) => { const m = a - (d * (w[i] - space)) / 2 / mid; g.save(); g.translate(cx + Math.cos(m) * base, cy + Math.sin(m) * base); g.rotate(m - (d * Math.PI) / 2); g.scale(1 / 40, 1 / 40); g.fillStyle = s; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.font = `${style} ${size * 40}px ${font}, serif`; g.fillText(q, 0, 0); g.restore(); a -= (d * w[i]) / mid; });
   };
   const amount = (n: number) => (Math.abs(n - Math.round(n)) < 1e-6 ? String(Math.round(n)) : n.toFixed(4) + '\u2026');
 
@@ -71,12 +72,12 @@ export function printPage(p: Plot, o: PagePrint, maxPx = 2560): THREE.CanvasText
     const n = Math.round((e.rate || 30) / 5), cx = e.x, cy = e.z;
     ring(cx, cy, 1.78, 0.02, INK(0.6)); ring(cx, cy, 1.9, 0.045, INK(0.7));
     if (n <= 40) for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2 - Math.PI / 2; line(cx + Math.cos(a) * 1.78, cy + Math.sin(a) * 1.78, cx + Math.cos(a) * 1.95, cy + Math.sin(a) * 1.95, 0.05, INK(0.85)); }
-    if (e.item) around(`${amount(e.rate || 30)} ${ITEMS[e.item as ItemId].plural}`, cx, cy, 2.06, 0.36, INK(0.88), "'EB Garamond'", 'italic', 0.012);
+    if (e.item) around(`${amount(e.rate || 30)} ${ITEMS[e.item as ItemId].plural}`, cx, cy, 2.06, 0.4, INK(0.9), "'EB Garamond'", 'italic', 0.012);
   }
   /* seams are surveyed: contour lines */
   for (const o2 of p.nodes) {
     for (let i = 0; i < 3; i++) { const r = 1.35 + i * 0.26, seed = o2.x * 1.3 + o2.z * 2.1; g.strokeStyle = INK(0.5 - i * 0.13); g.lineWidth = 0.026; g.beginPath(); for (let a = 0; a <= 48; a++) { const t = (a / 48) * Math.PI * 2, q = r + 0.09 * Math.sin(t * 3 + seed) + 0.07 * Math.sin(t * 5 + seed * 2); const X = o2.x + Math.cos(t) * q, Y = o2.z + Math.sin(t) * q; a ? g.lineTo(X, Y) : g.moveTo(X, Y); } g.stroke(); }
-    around(`${amount(o2.rate)} ${ITEMS[o2.item].plural}`, o2.x, o2.z, 2.0, 0.34, INK(0.85), "'EB Garamond'", 'italic', 0.012);
+    around(`${amount(o2.rate)} ${ITEMS[o2.item].plural}`, o2.x, o2.z, 2.0, 0.38, INK(0.88), "'EB Garamond'", 'italic', 0.012);
   }
   /* margins */
   if (o.margins !== false) {

@@ -178,7 +178,8 @@ export class Orchestra implements Sound {
     /* the picture's clock and the sound card's are not the same clock; lean gently from one towards the other */
     this.anchor += dt; const e = t - this.anchor; if (Math.abs(e) > 0.12) this.anchor = t; else this.anchor += e * 0.05; if (Math.abs(m.clock - this.clock) > 1.5) this.next = Math.ceil(m.clock / STEP); this.clock = m.clock; this.speed = Math.max(0.2, m.speed); this.density *= Math.exp(-dt);
     if (this.room !== m.world) this.enterRoom(m.world); this.targets(dt, m);
-    const fast = this.speed > 1.3; for (let g = 0; this.next * STEP < m.clock + 0.16 * this.speed && g < 40; g++, this.next++) if (!fast) this.beat(this.next, this.when(this.next * STEP));
+    /* when the clock is wound on, the music is not: it keeps its own pace, and skims */
+    const skim = this.speed > 1.3 ? Math.max(2, Math.round(this.speed)) : 1; for (let g = 0; this.next * STEP < m.clock + 0.16 * this.speed && g < 40; g++, this.next++) if (this.next % skim === 0) this.beat(this.next, this.when(this.next * STEP));
     /* birds, once there is something for them to sit in */
     if (m.world === 'meadow' && (this.birdAt -= dt) < 0) { this.birdAt = 0.5 + Math.random() * 5 / (0.25 + m.life); if (Math.random() < 0.15 + m.life) this.hit('bird', Math.floor(Math.random() * 8), t, (0.3 + 0.7 * Math.random()) * (1 - 0.6 * smooth(90, 170, m.dist)), { as: 'birds', pan: Math.random() * 1.8 - 0.9, rate: 0.85 + Math.random() * 0.3 }); }
     if (this.fin === 7 && t + 0.05 > this.knock) { /* a roll, that does not know how long it has */ const u = Math.min(1, (t - this.finAt) / 9); this.hit('low', 38 + (u > 0.6 ? 2 : 0), this.knock + 0.05, 0.1 + 0.5 * u * u, { pan: Math.sin(this.knock * 9) * 0.3 }); this.knock += 0.25 - 0.13 * u; }

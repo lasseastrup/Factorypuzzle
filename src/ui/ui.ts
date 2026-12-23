@@ -31,7 +31,7 @@ function schematic(p: Plot): SVGElement {
 export class UI {
   el: HTMLElement; icons: Icons; on: Handler = () => {};
   private left: HTMLElement; private right: HTMLElement; private nm: HTMLElement; private dl: HTMLElement; private foot: HTMLElement; private tray: HTMLElement; private belts: HTMLElement; private sayEl: HTMLElement; private skipEl: HTMLElement; private noteEl: HTMLElement; private toastEl: HTMLElement; private tagEl: HTMLElement; private labEl: HTMLElement; private rateEl: HTMLElement; private wonEl: HTMLElement; private placard: HTMLElement; private titleEl: HTMLElement; private fanEl: HTMLElement; private handEl: HTMLElement; private photoEl: HTMLElement; private credEl: HTMLElement; private btn: Record<string, HTMLButtonElement> = {};
-  private infoEl = h('div.info.num.hide'); private infoKey = ''; private infoT = 0; private list: TrayCard[] = [];
+  private rib = 0; private infoEl = h('div.info.num.hide'); private infoKey = ''; private infoT = 0; private list: TrayCard[] = [];
   private dials: { box: HTMLElement; got: HTMLElement; ticks: SVGLineElement[]; lit: number; free: boolean }[] = []; private seen = new Set<string>(); private cardEls = new Map<string, HTMLElement>(); private labs: HTMLElement[] = []; private rates: HTMLElement[] = []; private toastT = 0; private armed: string | null = null; private tagKey = ''; private cardKey = ''; sheetOpen: HTMLElement | null = null; touch = matchMedia('(hover: none)').matches;
 
   constructor(host: HTMLElement, icons: Icons) {
@@ -54,6 +54,9 @@ export class UI {
   btns(o: { undo?: boolean; redo?: boolean; rates?: boolean; wind?: boolean; hint?: boolean; home?: boolean }) { if (o.undo != null) this.btn.undo.disabled = !o.undo; if (o.redo != null) this.btn.redo.disabled = !o.redo; if (o.rates != null) this.btn.rates.classList.toggle('on', o.rates); if (o.wind != null) this.btn.wind.classList.toggle('on', o.wind); if (o.hint != null) this.btn.hint.classList.toggle('on', o.hint); if (o.home != null) this.btn.home.disabled = !o.home; }
 
   nudge(k: string, on: boolean) { this.btn[k].classList.toggle('nudge', on); }
+  /** point at a grade of belt until one is chosen */
+  nudgeBelt(t: number) { this.wants = t; this.belts.querySelectorAll('button').forEach((b) => b.classList.toggle('nudge', b.classList.contains('t' + t))); }
+  private wants = 0;
 
   /* ------------------------------------------------------------------------ a page */
 
@@ -75,15 +78,14 @@ export class UI {
     if (d.lit !== lit) { d.ticks.forEach((l, j) => l.classList.toggle('lit', j < lit)); d.box.classList.toggle('shut', d.ticks.length > 0 && lit >= d.ticks.length); d.lit = lit; }
   }
   cards(list: TrayCard[], tiers: number[], tier: number, force = false) {
-    const key = list.map((c) => `${c.key}:${c.left}:${c.count}:${c.unmet}`).join() + '|' + tiers + tier; if (key === this.cardKey && !force) return; this.cardKey = key; let fresh = 0; this.list = list; const met = list.some((c) => this.ribbon(c));
-    this.el.style.setProperty('--rib', met ? '32px' : '0px'); this.cardEls.clear(); set(this.tray, list.map((c, i) => {
+    const key = list.map((c) => `${c.key}:${c.left}:${c.count}:${c.unmet}`).join() + '|' + tiers + tier; if (key === this.cardKey && !force) return; this.cardKey = key; let fresh = 0; this.list = list; const news = list.map((c) => (this.ribbon(c) ? (Object.keys(c.does?.[0]?.in || {}).length > 1 ? 50 : 30) : 0)); this.rib = Math.max(0, ...news); this.el.style.setProperty('--rib', this.rib + 'px'); this.cardEls.clear(); set(this.tray, list.map((c, i) => {
       const isNew = !this.seen.has(c.key); this.seen.add(c.key); const off = c.left === 0;
       const e = h('button.card' + (off ? '.none' : '') + (isNew ? '.new' : ''), { type: 'button', style: isNew ? `animation-delay:${0.08 * fresh++}s` : '', 'aria-label': c.name + (c.note ? ', ' + c.note : ''), 'aria-pressed': this.armed === c.key, onpointerenter: (ev: PointerEvent) => { if (ev.pointerType === 'mouse' && !ev.buttons) this.info(c, 260); }, onpointerleave: (ev: PointerEvent) => { if (ev.pointerType === 'mouse') this.info(null); }, onfocus: (ev: Event) => { if ((ev.target as HTMLElement).matches(':focus-visible')) this.info(c); }, onblur: () => this.info(null), onpointerdown: (ev: PointerEvent) => { if (ev.button === 0) this.on('card', c, ev); }, onclick: (ev: MouseEvent) => { if (ev.detail === 0) this.on('cardkey', c, ev); } },
         this.ribbon(c), c.design && c.def ? h('span.sch', null, schematic(c.def)) : h('img', { src: c.self || c.fold ? this.icons.gold() : c.type === 'bench' && c.recipe ? this.icons.machine(c.type, c.recipe) : this.icons.machine(c.type), alt: '', draggable: 'false' }), i < 9 ? h('kbd', null, String(i + 1)) : null, c.left != null && c.left > 0 && !c.fold && !c.self ? h('span.left', null, String(c.left)) : c.count ? h('span.left', null, '×' + c.count) : null, h('b', null, c.name.length > 13 ? c.name.slice(0, 12) + '…' : c.name), c.note ? h('small', null, c.note) : null);
       e.classList.toggle('on', this.armed === c.key); this.cardEls.set(c.key, e); return e;
     }));
     this.belts.style.display = tiers.length > 1 ? '' : 'none';
-    set(this.belts, tiers.map((t) => h(`button.t${t}` + (t === tier ? '.on' : ''), { type: 'button', role: 'radio', 'aria-checked': t === tier, 'aria-label': `Belt grade ${t}: up to ${[60, 120, 240][t - 1]} a minute`, onclick: () => this.on('tier', t) }, h('i'), String([60, 120, 240][t - 1]))));
+    set(this.belts, tiers.map((t) => h(`button.t${t}` + (t === tier ? '.on' : this.wants === t ? '.nudge' : ''), { type: 'button', role: 'radio', 'aria-checked': t === tier, 'aria-label': `Belt grade ${t}: up to ${[60, 120, 240][t - 1]} a minute`, onclick: () => this.on('tier', t) }, h('i'), String([60, 120, 240][t - 1]))));
     this.lift();
   }
   private amounts(r: Partial<Record<ItemId, number>>) { return Object.keys(r).map((i) => [h('img', { src: this.icons.item(i as ItemId), alt: ITEMS[i as ItemId].name }), h('span', null, String(r[i as ItemId]))]); }
@@ -98,7 +100,7 @@ export class UI {
       this.infoKey = k; const rows = c.type === 'drill' ? [h('div.rc', null, 'Whatever the seam gives.')] : c.share?.length ? [h('div.rc', null, `In at one side. Out again as ${c.share.join(' and ')}.`)] : (c.does || []).map((r) => h('div.rc', null, this.amounts(r.in), icon('next'), this.amounts(r.out), h('em', null, 'a minute')));
       set(this.infoEl, h('h4', null, c.name, c.note ? h('i', null, c.note) : null), rows, c.blurb && c.type !== 'drill' ? h('p', null, c.type === 'box' && !c.design && !c.share ? 'A small plot of its own. Build in it once, and use it as often as you like.' : c.blurb) : null);
     }
-    this.infoEl.classList.remove('hide'); const w = this.infoEl.offsetWidth / 2 + 8, x = at.left + at.width / 2; this.infoEl.style.left = Math.max(w, Math.min(innerWidth - w, x)) + 'px'; this.infoEl.style.bottom = innerHeight - at.top + 14 + 'px'; this.el.style.setProperty('--info', this.infoEl.offsetHeight + 12 + 'px');
+    this.infoEl.classList.remove('hide'); const w = this.infoEl.offsetWidth / 2 + 8, x = at.left + at.width / 2; this.infoEl.style.left = Math.max(w, Math.min(innerWidth - w, x)) + 'px'; this.infoEl.style.bottom = innerHeight - at.top + 14 + 'px'; this.el.style.setProperty('--info', this.infoEl.offsetHeight + (c.key === this.armed ? 24 : 12) + 'px');
   }
   /** the words sit just above the tray, however tall it is */
   lift() { const p = this.photoEl; this.el.style.setProperty('--foot', (p && !p.classList.contains('hide') ? p.offsetHeight : this.foot.offsetHeight) + 'px'); }
@@ -107,7 +109,7 @@ export class UI {
   point(key: string | null) { for (const [k, e] of this.cardEls) e.classList.toggle('point', k === key); }
   cardAt(key: string) { return this.cardEls.get(key)?.getBoundingClientRect() || null; }
   /** how much of the window the page may use */
-  insets() { const f = this.foot.getBoundingClientRect(), n = innerWidth < 620; return { top: n ? 72 + Math.max(50, this.dl.offsetHeight) : innerHeight < 520 ? 62 : this.dl.classList.contains('low') ? 142 : 84, bottom: Math.max(innerHeight < 520 ? 96 : 134, f.height + 26), side: n ? 8 : 26 }; }
+  insets() { const f = this.foot.getBoundingClientRect(), n = innerWidth < 620; return { top: n ? 72 + Math.max(50, this.dl.offsetHeight) : innerHeight < 520 ? 62 : this.dl.classList.contains('low') ? 142 : 84, bottom: Math.max(innerHeight < 520 ? 96 : 134, f.height + 26) + (innerHeight < 520 ? 0 : this.rib), side: n ? 8 : 26 }; }
 
   /* ------------------------------------------------------------------------ small talk */
 
