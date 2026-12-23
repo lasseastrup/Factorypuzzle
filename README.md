@@ -2,7 +2,9 @@
 
 **A manual, in five movements.** A factory puzzle about throughput that turns out to be about something else.
 
-![The meadow](docs/img/title.jpg)
+[![The meadow, with the title over it](docs/img/title.jpg)](docs/trailer.mp4)
+
+**[The trailer](docs/trailer.mp4)**: a minute and a half, with sound, taken frame by frame from the game itself.
 
 You are given a page, some ore, and a bell that wants to be struck a certain number of times a minute.
 You put machines on the page and draw belts between them. If the numbers divide, the strokes on the
@@ -46,7 +48,7 @@ bell's dial land in the same places on every turn, a shape closes, and the page 
 | Go into a box | double-click it, or zoom in on it | double-tap it | `E` |
 | Undo, redo | the arrows, top right | the same | `Ctrl Z`, `Ctrl Shift Z` |
 | Wind the clock on | the double arrow | the same | `Space` |
-| Show rates | the gauge | | `V` |
+| Show rates | the gauge | the same, or in the menu on a phone | `V` |
 | A hint | the lamp | the same | `H` |
 
 Drag the ground to move about, hold the right button to lean the camera, `P` to take a picture, `M` for silence,
@@ -58,11 +60,13 @@ Drag the ground to move about, hold the right button to lean the camera, `P` to 
 npm install
 npm run build     # writes index.html: one file, with the fonts and three.js inside it
 npm run serve     # http://localhost:8080
-npm test          # the simulation, the puzzles, the script and the score
+npm test          # the simulation, the puzzles, the script, the score, and the monkey
 npm run verify    # types, tests and a build
+npm run format    # the source, laid out the way it is here
 ```
 
 `index.html` also works opened straight from disk. **Edit `src/`, not `index.html`**: it is generated.
+The trailer is filmed by `tools/trailer.mjs`, which says at the top how it goes about it.
 
 ## Where things are
 
@@ -71,11 +75,11 @@ npm run verify    # types, tests and a build
 | `src/sim/` | What a factory does. A solver for steady rates, and a separate simulation that moves every item. No DOM, no drawing. |
 | `src/model/` | Pages as immutable data: placing, routing belts around things, forks and bridges, saving, folding into links. |
 | `src/data/` | The 23 pages with their reference solutions, the hints, and the maker of daily pages. |
-| `src/render/` | The five worlds, the machines and the picture, on three.js. Every model and texture is made in code. |
+| `src/render/` | The five worlds, the machines and the picture, on three.js. Every model and texture is made in code, down to the fur on the fox. |
 | `src/audio/` | The instruments, the score, and the orchestra that conducts one with the other. |
 | `src/story/`, `assets/voice/` | The Manual's script, and the Manual. |
 | `src/game/`, `src/ui/` | Hands, camera, scenes, sheets, and everything on the glass. |
-| `test/` | Tests for all of the above that can be tested without a screen. |
+| `test/` | Tests for all of the above that can be tested without a screen, and a monkey that plays every page. |
 | `docs/design.md` | How and why it is the way it is. **It gives away the ending.** |
 | `archive/prototype/` | The prototype this grew out of. Still playable. |
 
@@ -97,3 +101,5 @@ repository, so the game itself never calls anybody. Everything else is made on t
 leaves your browser.
 
 Set in EB Garamond and Jost. Drawn with [three.js](https://threejs.org).
+
+![There is a fox. The fox isn't in the manual.](docs/img/fox.jpg)
