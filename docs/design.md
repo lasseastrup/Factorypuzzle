@@ -184,7 +184,8 @@ the edges, and lit like a miniature on a bench. Warm light, long lens, shallow f
 
 - Every machine is a *mechanism*: the press stamps on the frame the plate appears, because the animation
   phase is the production accumulator.
-- Ingots leave the furnace glowing and cool along the belt.
+- Ingots leave the furnace glowing and cool on their way. They cool by the second and not by the metre: every thing
+  on a belt knows when it was made, so a fork, a merge or a box does not make it hot again, and in a queue it goes cold.
 - The same machine weathers by world: pollen, dew, salt, snow.
 - State is behaviour, not badges (the rings and lamps of the prototype were removed on purpose): a starved
   machine labours, a blocked one stands still. A small pressure gauge on the casing says the rest.

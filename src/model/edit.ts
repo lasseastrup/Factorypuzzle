@@ -5,7 +5,7 @@
    will be committed — not an estimate of it — and undo is just an old value. */
 
 import { BELTS, MACHINES, recipeOf, type ItemId, type MachineType } from '../sim/defs.ts';
-import { JAM, type LinkRT } from '../sim/transport.ts';
+import { JAM, riding, type LinkRT } from '../sim/transport.ts';
 import { buildPath, nearest, relevel } from './path.ts';
 import { Field, corners, route, type Cand, type Route } from './route.ts';
 import { DIRS, boxPorts, entById, footprint, linkById, snap, type Ent, type Link, type Plot } from './types.ts';
@@ -328,8 +328,8 @@ function tapRun(p: Plot, first: Link): Cand[] {
 /* ------------------------------------------------------------------------------- forks */
 
 const rtOf = (l: Link): LinkRT | undefined => (l as any).rt;
-const newRT = (it: number[], item: any, stamp: number): LinkRT => ({
-  it,
+const newRT = (on: Pick<LinkRT, 'it' | 'born'>, item: any, stamp: number): LinkRT => ({
+  ...on,
   tok: 1,
   sent: 0,
   backed: false,
@@ -378,10 +378,12 @@ function cut(a: Attempt, l: Link, x: number, z: number): Ent {
   a.carry.push(() => {
     if (!old) return;
     const k = oldLen / (l1len + l2len); // rounding a corner differently changes the length a little
-    const ahead = old.it.filter((s) => s / k > l1len).map((s) => s / k - l1len),
-      behind = old.it.filter((s) => s / k <= l1len).map((s) => s / k);
+    const ahead = riding(old, (s) => (s / k > l1len ? s / k - l1len : null));
     (l2 as any).rt = newRT(ahead, old.item, old.stamp);
-    old.it = behind;
+    Object.assign(
+      old,
+      riding(old, (s) => (s / k <= l1len ? s / k : null)),
+    );
   });
   return j;
 }
@@ -426,6 +428,7 @@ function tidy(a: Attempt) {
         a.carry.push(() => {
           if (ra && rb) {
             ra.it = [...rb.it.map((s) => Math.min(len, s + la)), ...ra.it];
+            ra.born = [...rb.born, ...ra.born];
             for (let i = 1; i < ra.it.length; i++) ra.it[i] = Math.min(ra.it[i], ra.it[i - 1] - JAM);
           }
         });
@@ -993,7 +996,11 @@ export function place(p0: Plot, q: PlaceArgs): Attempt {
       const rt = rtOf(L),
         len = L.length!;
       a.carry.push(() => {
-        if (rt) rt.it = rt.it.filter((s) => s < len - 0.2);
+        if (rt)
+          Object.assign(
+            rt,
+            riding(rt, (s) => (s < len - 0.2 ? s : null)),
+          );
       });
       relevel(p.links);
       return a;

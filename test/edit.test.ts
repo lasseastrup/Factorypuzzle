@@ -5,7 +5,8 @@ import { openBox, openLevel, replay, solved } from '../src/model/level.ts';
 import { LEVELS, levelById } from '../src/data/levels.ts';
 import { solvePlot } from '../src/sim/flatten.ts';
 import { Transport, rtOfLink } from '../src/sim/transport.ts';
-import { footprint, entById, type Plot } from '../src/model/types.ts';
+import { footprint, entById, type Link, type Plot } from '../src/model/types.ts';
+import { pointAt } from '../src/model/path.ts';
 import { emptyPlot } from '../src/model/types.ts';
 
 const ok = (a: Attempt) => {
@@ -321,6 +322,71 @@ test('nothing is lost when a belt is cut, or joined again', () => {
   void x;
   const healed = ok(remove(cut, 'g'));
   assert.equal(n(healed), was);
+});
+
+test('and nothing on it is any younger for it', () => {
+  /* what has come some way has cooled down, and does not begin again where a belt was cut */
+  const L = levelById('one-line'),
+    p = ok(place(replay(openLevel(L), L.solution).plot, { type: 'press', id: 'g', x: 12.5, z: 10 })),
+    tr = new Transport(),
+    go = (q: Plot, secs: number) => {
+      tr.load(solvePlot(q).flat);
+      for (let i = 0; i < secs * 60; i++) {
+        tr.step(1 / 60);
+        tr.events.length = 0;
+      }
+    },
+    /** every ingot on the page: when it was made, and where it is */
+    ingots = (q: Plot) => {
+      const o: [number, number, number][] = [];
+      for (const l of q.links) {
+        const r = rtOfLink(l);
+        assert.equal(r.born.length, r.it.length);
+        if (r.item === 'ingot') r.it.forEach((v, i) => o.push([r.born[i], ...at(l, v)]));
+      }
+      return o.sort((a, b) => a[0] - b[0]);
+    },
+    at = (l: Link, v: number): [number, number] => {
+      const q = pointAt(l.path, Math.max(0, Math.min(v, l.path.len)), { x: 0, y: 0, z: 0, tx: 0, tz: 1, slope: 0 });
+      return [q.x, q.z];
+    },
+    /* four furnaces strike together, so some of them are the same age: those have to be told apart by where they are */
+    same = (a: [number, number, number][], b: [number, number, number][], what: string) => {
+      assert.deepEqual(
+        a.map((q) => q[0]),
+        b.map((q) => q[0]),
+        what,
+      );
+      for (const w of b)
+        assert.ok(
+          a.some((q) => q[0] === w[0] && Math.hypot(q[1] - w[1], q[2] - w[2]) < 0.3),
+          `${what}: what was made at ${w[0]} is not at ${w.slice(1)} any more`,
+        );
+    };
+  go(p, 20);
+  const was = ingots(p),
+    last = p.links.find((l) => l.to === 'b1')!;
+  assert.ok(was.length > 5 && new Set(was.map((q) => q[0])).size > 2, `${was.length} ingots`);
+  const cut = ok(connect(p, { k: 'link', id: last.id, x: 13, z: 6.5 }, E('g'), { tier: 1 }));
+  assert.equal(cut.links.length, p.links.length + 2);
+  same(ingots(cut), was, 'cut');
+  same(ingots(ok(remove(cut, 'g'))), was, 'and joined again');
+  /* a box that is stood in the line takes away what was ahead of it, and leaves the rest */
+  let q = openLevel({ ...levelById('between'), w: 24, bells: [] });
+  for (const [type, id, x] of [
+    ['drill', 'd', 3],
+    ['furnace', 'f', 6.5],
+    ['press', 'g', 18],
+  ] as const)
+    q = ok(place(q, { type, id, x, z: 4.5 }));
+  q = ok(connect(ok(connect(q, E('d'), E('f'), { tier: 1 })), E('f'), E('g'), { tier: 1 }));
+  go(q, 14);
+  const full = ingots(q),
+    more = ok(place(q, { type: 'box', id: 'x', x: 12.5, z: 4.5, def: openBox() })),
+    left = ingots(more);
+  assert.equal(more.links.length, 3);
+  assert.ok(left.length && left.length < full.length, `${left.length} of ${full.length}`);
+  for (const w of left) assert.ok(full.some((o) => o[0] === w[0] && Math.hypot(o[1] - w[1], o[2] - w[2]) < 0.3));
 });
 
 test('every copy of a box follows the one that was changed', () => {

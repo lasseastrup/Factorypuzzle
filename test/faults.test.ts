@@ -1,11 +1,12 @@
 /* Things that went wrong once, when somebody else had the book in their hands. */
 import test, { describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { Hand, LEVELS, canvas, disk, game, log, sit, until, wait, win } from './rig.ts';
+import { Matrix4 } from 'three';
+import { Hand, LEVELS, PlotView, canvas, disk, game, heatOf, log, sit, until, wait, win } from './rig.ts';
 import { openBox, openLevel, replay, solved } from '../src/model/level.ts';
 import { spread } from '../src/ui/spread.ts';
 import { aside, over, type Edges } from '../src/ui/aside.ts';
-import { connect, move, place, remove, type Attempt } from '../src/model/edit.ts';
+import { connect, instance, move, place, remove, type Attempt } from '../src/model/edit.ts';
 import { pack, unpack } from '../src/model/pack.ts';
 import { footprint } from '../src/model/types.ts';
 import { levelById } from '../src/data/levels.ts';
@@ -402,6 +403,106 @@ describe('belts', () => {
     assert.equal(hit.link, l.id);
     const top = g.toScreen(a.x, 0.9, a.z);
     assert.equal(g.hands.at(top.x, top.y).ent, a.id, 'but a bell is still a bell');
+  });
+});
+
+describe('what comes out of a furnace', () => {
+  /** a page that runs, and what is drawn of the things on it */
+  const running = (id: string) => {
+    const said: any[][] = [],
+      view: any = new (PlotView as any)(
+        { batch: { draw: (...a: any[]) => said.push(a) } },
+        instance(solved(id).plot),
+        new Matrix4(),
+      );
+    return {
+      view,
+      sim: view.sim,
+      go(secs: number, each: () => void = () => {}) {
+        for (let i = 0; i < secs * 30; i++) {
+          view.sim.step(1 / 30);
+          view.sim.events.length = 0;
+          each();
+        }
+      },
+      /** how hot each thing on a belt is drawn, and how far along it is */
+      riding(k: any): [number, number][] {
+        said.length = 0;
+        view.riders(k.l.src, view.M, {}, false);
+        const at = k.rt.it.filter((s: number) => s >= 0);
+        assert.equal(said.length, at.length);
+        return said.map((a, i) => [at[i], a[6]]);
+      },
+      drawn: said,
+    };
+  };
+  test('goes on cooling through every split, every merge and every box, on every page', () => {
+    let hot = 0,
+      met = 0;
+    for (const { id } of LEVELS) {
+      const { sim, go, riding } = running(id),
+        /* how long a thing has been under way when it comes onto a belt, if it came by the shortest way there is */
+        way = new Map<any, number>(
+          sim.lks.map((k: any) => [k, ['machine', 'drill', 'source'].includes(k.from.kind) ? 0 : Infinity]),
+        );
+      for (let n = 0; n < sim.lks.length; n++)
+        for (const k of sim.lks)
+          for (const j of k.from.ins) if (way.get(k)) way.set(k, Math.min(way.get(k)!, way.get(j)! + j.len / j.v));
+      go(30, () => {
+        for (const k of sim.lks)
+          for (const [s, heat] of riding(k)) {
+            const most = heatOf(k.rt.item, way.get(k)! + s / k.v);
+            assert.ok(
+              Number.isFinite(heat) && heat <= most + 1e-6,
+              `${id}: ${k.rt.item} is at ${heat.toFixed(2)} and can only be at ${most.toFixed(2)}`,
+            );
+            if (heat > 0.05) hot++;
+            if (heat > 0.05 && way.get(k)) met++;
+          }
+      });
+    }
+    /* and it is not because nothing is hot any more */
+    assert.ok(hot > 1000 && met > 100, `${hot}, and ${met} of them beyond a fork or a box`);
+  });
+  test('is hottest at the furnace, and cold three seconds later, on any belt', () => {
+    const { sim, go, riding } = running('one-line'),
+      f = sim.lks.filter((k: any) => k.from.kind === 'machine');
+    let most = 0;
+    go(20, () => {
+      for (const k of f) for (const [s, heat] of riding(k)) if (s < 0.1) most = Math.max(most, heat);
+    });
+    assert.ok(most > 0.55, `${most}`);
+    assert.equal(heatOf('ingot', 3), 0);
+    assert.equal(heatOf('ore', 0), 0);
+  });
+  test('cools down in a queue as well', () => {
+    const { view, sim, go, riding } = running('one-line');
+    go(20);
+    /* the bell is taken away, and everything stands still up to the furnaces */
+    view.set(done(remove(view.plot, view.plot.links.find((l: any) => l.to === 'b1').id)));
+    go(30);
+    const L = sim.lks.filter((k: any) => k.rt.item === 'ingot');
+    assert.ok(
+      L.length > 3 && L.some((k: any) => k.rt.backed && k.from.kind === 'machine' && k.rt.it.at(-1) < 0.6),
+      'they do not queue',
+    );
+    for (const k of L) for (const [, heat] of riding(k)) assert.equal(heat, 0);
+  });
+  test('is as hot when it falls into the bell as it was at the end of its belt', () => {
+    const { view, go, drawn } = running('between'),
+      bell = view.plot.ents.find((e: any) => e.type === 'bell'),
+      heats = new Set<number>();
+    go(20, () => {
+      drawn.length = 0;
+      view.ent(bell, view.plot, view.M, 1, '', { ppu: 40, quiet: true }, true, 0);
+      for (const a of drawn) if (a[0] === 'item.ingot') heats.add(a[6]);
+    });
+    const end = view.plot.links.find((l: any) => l.to === bell.id).length / 1.5;
+    assert.ok(heats.size > 5);
+    assert.ok(
+      Math.abs(Math.max(...heats) - heatOf('ingot', end)) < 0.03,
+      `${Math.max(...heats)} and not ${heatOf('ingot', end)}`,
+    );
   });
 });
 

@@ -25,7 +25,8 @@ export const FALL = 0.26; // least time from belt end to bell
 const CRADLE = 4.2; // things a bell will keep waiting for the beat
 
 export interface LinkRT {
-  it: number[];
+  it: number[]; // how far along each thing is, the first in the queue first
+  born: number[]; // and when each was made. A fork or a box hands this on, so that what is cooling goes on cooling
   tok: number;
   sent: number;
   backed: boolean;
@@ -46,7 +47,7 @@ export interface EntRT {
   told: number; // stroke already announced to audio
   duty: number; // smoothed share of time spent working
   owed: number[];
-  hold: { t: number }[]; // self-box: what is inside
+  hold: { t: number; born: number }[]; // self-box: what is inside
   marks: Mark[];
   lastLand: number;
   total: number; // bells
@@ -57,6 +58,7 @@ export interface Mark {
   item: ItemId;
   n: number;
   at: number;
+  born: number;
   link: HLink;
 }
 
@@ -67,8 +69,13 @@ export type SimEvent =
   | { k: 'drop'; ent: HEnt; item: ItemId; t: number; land: number; link: HLink; extra: boolean; n: number };
 
 const linkRT = (l: HLink): LinkRT =>
-  ((l as any).rt ||= { it: [], tok: BURST, sent: 0, backed: false, stamp: 0, item: null, since: null });
+  ((l as any).rt ||= { it: [], born: [], tok: BURST, sent: 0, backed: false, stamp: 0, item: null, since: null });
 export const rtOfLink = linkRT;
+/** What is on a belt, when the belt itself is changed: `to` says where each thing is now, or null if it is not on it any more. */
+export function riding(rt: LinkRT, to: (s: number) => number | null): Pick<LinkRT, 'it' | 'born'> {
+  const on = rt.it.map((s, i) => [to(s), rt.born[i]] as const).filter((q): q is readonly [number, number] => q[0] != null);
+  return { it: on.map((q) => q[0]), born: on.map((q) => q[1]) };
+}
 export const rtOfEnt = (e: HEnt): EntRT =>
   ((e as any).rt ||= {
     p: 0,
@@ -163,6 +170,7 @@ export class Transport {
       const rt = linkRT(l.src);
       if (rt.item && l.item && rt.item !== l.item) {
         rt.it = [];
+        rt.born = [];
       }
       if (l.item) rt.item = l.item;
       if (!rt.stamp) rt.stamp = this.t;
@@ -230,11 +238,12 @@ export class Transport {
     const it = k.rt.it;
     return k.rt.tok >= 1 - 1e-6 && (!it.length || it[it.length - 1] >= JAM);
   }
-  private put(k: Lk, at: number) {
+  private put(k: Lk, at: number, born = at) {
     const it = k.rt.it;
     let pos = (k.rt.stamp - at) * k.v;
     if (it.length) pos = Math.min(pos, it[it.length - 1] - JAM);
     it.push(pos);
+    k.rt.born.push(born);
     k.rt.tok -= 1;
     k.rt.sent++;
   }
@@ -252,6 +261,7 @@ export class Transport {
         const ta = Math.min(t1, t1 - (p - k.len) / k.v);
         if (this.handOver(k, it[i] >= k.len - 1e-9 ? t1 : ta)) {
           it.shift();
+          rt.born.shift();
           rt.since = null;
           i--;
           continue;
@@ -287,7 +297,7 @@ export class Transport {
         }
         if (!best) return false;
         best.rt.item = item;
-        this.put(best, now);
+        this.put(best, now, k.rt.born[0]);
         return true;
       }
       case 'machine': {
@@ -301,7 +311,7 @@ export class Transport {
       }
       case 'self': {
         if (n.rt.hold.length >= 4) return false;
-        n.rt.hold.push({ t: now });
+        n.rt.hold.push({ t: now, born: k.rt.born[0] });
         return true;
       }
       case 'bell': {
@@ -334,7 +344,7 @@ export class Transport {
       }
     }
     rt.total++;
-    const m: Mark = { t: land, extra, item, n: rt.total, at: now, link: k.l.src };
+    const m: Mark = { t: land, extra, item, n: rt.total, at: now, born: k.rt.born[0], link: k.l.src };
     rt.marks.push(m);
     while (rt.marks.length && rt.marks[0].t < now - TURN * (free ? 24 : 2)) rt.marks.shift();
     this.events.push({ k: 'drop', ent: n.e.src, item, t: now, land, link: k.l.src, extra, n: rt.total });
@@ -482,9 +492,10 @@ export class Transport {
         rt.owed[i] = (rt.owed[i] || 0) + flows[i] / sum;
       });
       rt.owed[best] -= 1;
-      const at = Math.min(t1, rt.hold.shift()!.t + 0.5);
+      const h = rt.hold.shift()!,
+        at = Math.min(t1, h.t + 0.5);
       k.rt.item = k.l.item || k.rt.item;
-      this.put(k, at);
+      this.put(k, at, h.born);
       rt.last = at;
       this.events.push({ k: 'strike', ent: n.e.src, item: k.rt.item!, t: at, link: k.l.src, deep: 0 });
     }

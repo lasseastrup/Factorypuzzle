@@ -90,12 +90,12 @@ const { Game, ATELIER } = await import('../src/game/game.ts'),
   { Store } = await import('../src/game/save.ts'),
   { World } = await import('../src/render/world.ts'),
   { WORLD_DEFS } = await import('../src/render/worlds.ts'),
-  { PlotView, Shop } = await import('../src/render/factory.ts'),
+  { PlotView, Shop, heatOf } = await import('../src/render/factory.ts'),
   { Silence } = await import('../src/audio/sound.ts');
 const { LEVELS } = await import('../src/data/levels.ts'),
   { boxPorts } = await import('../src/model/types.ts'),
   { nearest } = await import('../src/model/path.ts');
-export { Store, LEVELS, ATELIER };
+export { Store, LEVELS, ATELIER, PlotView, heatOf };
 const ORDER = ['meadow', 'highlands', 'sea', 'snow', 'void'];
 
 /** a landscape with nothing in it but its pages */

@@ -311,6 +311,8 @@ const HOT: Partial<Record<ItemId, number>> = {
   rod: 0.32,
   pipe: 0.28,
 };
+/** They cool from the moment they are made, on however many belts, and also while they are standing still. */
+export const heatOf = (item: ItemId, age: number) => (HOT[item] || 0) * clamp(1 - age / 3) ** 1.5;
 
 export class PlotView {
   shop: Shop;
@@ -638,15 +640,16 @@ export class PlotView {
     const rt = rtOfLink(l);
     if (!rt.item || !rt.it.length) return;
     const B = this.shop.batch,
-      key = 'item.' + rt.item,
-      hot = HOT[rt.item] || 0,
-      big = rt.item === 'ore' || rt.item === 'cuore' ? 1.15 : 1.3;
+      item = rt.item,
+      key = 'item.' + item,
+      big = item === 'ore' || item === 'cuore' ? 1.15 : 1.3;
     const lit = top ? o.lit?.get(l.id) || 0 : 0;
-    for (const pos of rt.it) {
+    for (let i = 0; i < rt.it.length; i++) {
+      const pos = rt.it[i];
       if (pos < 0) continue;
       pointAt(l.path, Math.min(pos, l.path.len), pt);
       local(m1, M, pt.x, pt.y + 0.012, pt.z, -Math.atan(pt.slope), Math.atan2(pt.tx, pt.tz), 0, big);
-      B.draw(key, m1, 1, 1, 1, 1, hot ? hot * clamp(1 - pos / 4.5) ** 1.5 : 0, lit * 0.6);
+      B.draw(key, m1, 1, 1, 1, 1, heatOf(item, this.sim.t - rt.born[i]), lit * 0.6);
     }
   }
   private hoods(l: Link, p: Plot, M: THREE.Matrix4) {
@@ -924,7 +927,7 @@ export class PlotView {
           Z = sz + (lz - sz) * u,
           k = clamp((t - m.at) / 0.12 + 0.3);
         local(m1, base, X, 0.3 + arc - 0.1 * u, Z, u * 5, slot + u * 3, 0, 1.15 * (1 - 0.35 * u) * k);
-        if (item) B.draw('item.' + m.item, m1, 1, 1, 1, 1, 0, 0, 0.15 * u);
+        if (item) B.draw('item.' + m.item, m1, 1, 1, 1, 1, heatOf(m.item, t - m.born), 0, 0.15 * u);
       }
     }
     /* the bell answers */

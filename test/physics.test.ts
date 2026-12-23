@@ -195,6 +195,32 @@ describe('belts', () => {
       }
     }
   });
+  test('everything on them is as old as it is, whatever it has come through', () => {
+    const all = { ...PLOTS, 'the last plot': () => golden(100, 100 / PHI, 100 - 100 / PHI, { self: true }) };
+    for (const [name, make] of Object.entries(all)) {
+      const tr = new Transport(),
+        made = new Set<string>();
+      let through = 0;
+      tr.load(solvePlot(make()).flat);
+      for (let i = 0; i < 60 * 40; i++) {
+        tr.step(1 / 60);
+        for (const e of tr.events) {
+          if (e.k === 'strike' && e.ent.type !== 'box') made.add(`${e.item} ${e.t}`);
+          if (e.k === 'drop')
+            assert.ok(made.has(`${e.item} ${rtOfEnt(e.ent).marks.at(-1)!.born}`), `${name}: what fell into ${e.ent.id}`);
+        }
+        tr.events.length = 0;
+        for (const k of tr.lks) {
+          assert.equal(k.rt.born.length, k.rt.it.length);
+          for (const b of k.rt.born) {
+            assert.ok(made.has(`${k.rt.item} ${b}`), `${name}: on ${k.l.id} is ${k.rt.item} from ${b}, when none was made`);
+            if (k.from.kind === 'junction' || k.from.kind === 'self') through++;
+          }
+        }
+      }
+      if (make().ents.some((e) => e.type === 'junction' || e.type === 'box')) assert.ok(through > 100, `${name}: ${through}`);
+    }
+  });
   test('no belt carries more than it is rated for', () => {
     const p = PLOTS.escapement();
     p.links.forEach((l) => {

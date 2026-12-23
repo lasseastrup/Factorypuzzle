@@ -9,6 +9,7 @@ import { solved } from '../src/model/level.ts';
 import { pack, unpack } from '../src/model/pack.ts';
 import type { Plot } from '../src/model/types.ts';
 import { MACHINES } from '../src/sim/defs.ts';
+import { rtOfLink } from '../src/sim/transport.ts';
 
 const [SEED, MOVES] = (process.env.MONKEY || '1x140').split('x').map(Number),
   text = (p: Plot) => JSON.stringify(pack(p));
@@ -56,6 +57,8 @@ function sound(p: Plot, where = 'the page') {
     assert.ok(p.ents.some((e) => e.id === l.from) && p.ents.some((e) => e.id === l.to), `${where}: ${l.id} hangs in the air`);
     assert.ok(l.path.n > 1 && l.path.len > 0, `${where}: ${l.id} has no length`);
     assert.ok((l.flow || 0) >= -1e-6 && (l.flow || 0) <= (l.cap || 0) + 0.02, `${where}: ${l.id} carries ${l.flow} of ${l.cap}`);
+    const { it, born } = rtOfLink(l);
+    assert.ok(it.length === born.length && born.every(Number.isFinite), `${where}: ${l.id} has ${it} on it, made at ${born}`);
   }
   for (const e of p.ents) {
     const i = p.links.filter((l) => l.to === e.id).length,
