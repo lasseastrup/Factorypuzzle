@@ -3,6 +3,7 @@
    same events a browser would send, because a page that can be solved is not yet a page that can be played. */
 
 import * as THREE from 'three';
+import { Engine } from '../src/render/engine.ts';
 
 export const SIZE = { w: 1280, h: 800 };
 class Target {
@@ -263,7 +264,14 @@ export function game(o: Start = {}): any {
   world.innerWidth = o.w || SIZE.w;
   world.innerHeight = o.h || SIZE.h;
   const store: any = new (Store as any)(),
-    engine: any = { q: { name: 'low', shadow: 512, grass: 0, scale: 1, portal: 0.5, msaa: false }, time: 0, size() {}, gl: null };
+    engine: any = {
+      q: { name: 'low', shadow: 512, grass: 0, scale: 1, portal: 0.5, msaa: false },
+      time: 0,
+      size() {},
+      gl: null,
+      past: { scene: null, time: 0, view: new THREE.Matrix4() },
+      carry: Engine.prototype.carry,
+    };
   for (const id of o.done || [])
     store.data.done[id] = { at: 0, jewels: [true, true, true], best: { machines: 1, belt: 1, ore: 1 }, edits: 0, undos: 0 };
   if (o.done?.length) store.data.flags.begun = 1;

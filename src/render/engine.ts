@@ -108,7 +108,7 @@ export const defaultLook = (): Look => ({
   knee: 1.0,
   shafts: 0,
   vignette: 0.32,
-  grain: 0.022,
+  grain: 0.015,
   slope: new THREE.Vector3(1.2, 1.2, 1.2),
   offset: new THREE.Vector3(0, 0, 0),
   power: new THREE.Vector3(1.3, 1.3, 1.3),
@@ -134,9 +134,13 @@ export interface View {
 
 const VS = `out vec2 v; void main(){ v = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(v * 2. - 1., 0., 1.); }`;
 const LIN = `uniform vec4 uCam; float lin(float d){ return uCam.x * uCam.y / (uCam.y - d * (uCam.y - uCam.x)); }`;
-/* one pixel that isn't a number spreads through the glow until it is a black square. This is the only door, and it stops here.
-   A comparison and not max(): chips don't agree on which is larger, nothing or zero */
-const SANE = `vec3 sane(vec3 c){ return min(mix(vec3(0.), c, greaterThan(c, vec3(0.))), vec3(90.)); }`;
+/* One pixel that isn't a number spreads through the glow until it is a black square. This is the only door, and it stops here:
+   whatever is broken takes after its neighbours. We look at the bits, because a compiler in a hurry may decide that every
+   number is one. */
+const SANE = `bool broken(vec3 c){ return any(greaterThan(floatBitsToUint(c) & 0x7fffffffu, uvec3(0x7f800000u))); }
+vec3 whole(sampler2D t, ivec2 p){ vec3 c = texelFetch(t, p, 0).rgb; if (broken(c)) { vec3 s = vec3(0.); float w = 0.; ivec2 m = textureSize(t, 0) - 1;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec3 q = texelFetch(t, clamp(p + ivec2(i, j), ivec2(0), m), 0).rgb; if (!broken(q)) { s += clamp(q, 0., 90.); w += 1.; } }
+  c = s / max(w, 1.); } return clamp(c, 0., 90.); }`;
 
 function pass(fs: string, uniforms: Record<string, any>) {
   return new THREE.RawShaderMaterial({
@@ -161,6 +165,9 @@ export class Engine {
   main!: THREE.WebGLRenderTarget;
   private aoA!: THREE.WebGLRenderTarget;
   private aoB!: THREE.WebGLRenderTarget;
+  /** the shading of the picture before this one, and from where it was seen */
+  private aoC!: THREE.WebGLRenderTarget;
+  private past = { scene: null as THREE.Scene | null, time: 0, view: new THREE.Matrix4() };
   private lit!: THREE.WebGLRenderTarget;
   private ldr!: THREE.WebGLRenderTarget;
   private half!: THREE.WebGLRenderTarget;
@@ -228,6 +235,7 @@ export class Engine {
       this.main,
       this.aoA,
       this.aoB,
+      this.aoC,
       this.lit,
       this.ldr,
       this.half,
@@ -244,6 +252,8 @@ export class Engine {
     this.main = this.sceneTarget(w, h);
     this.aoA = this.rt(w / 2, h / 2);
     this.aoB = this.rt(w / 2, h / 2);
+    this.aoC = this.rt(w / 2, h / 2);
+    this.past.scene = null;
     this.lit = this.rt(w, h);
     this.ldr = this.rt(w, h, { type: THREE.UnsignedByteType });
     this.half = this.rt(w / 2, h / 2);
@@ -275,31 +285,41 @@ export class Engine {
         float d = texture(tD, c0).r; if (d >= 1.) { o = vec4(1., 1e4, 0., 1.); return; }
         vec3 p = P(c0), l = P(c0 - vec2(uPx.x, 0.)), r = P(c0 + vec2(uPx.x, 0.)), b = P(c0 - vec2(0., uPx.y)), t = P(c0 + vec2(0., uPx.y));
         vec3 dx = abs(l.z - p.z) < abs(r.z - p.z) ? p - l : r - p, dy = abs(b.z - p.z) < abs(t.z - p.z) ? p - b : t - p, n = normalize(cross(dx, dy));
-        float a = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) * 6.2831853, s = 0., z = -p.z;
+        float a = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) * 6.2831853, s = 0., k = 0., z = -p.z;
         const int N = ${Math.max(4, q.ao)};
         for (int i = 0; i < N; i++) {
           float f = (float(i) + .5) / float(N), rad = uR * f * f + .0012 * z, w = a + float(i) * 2.399963;
-          vec2 u = S(c0 + vec2(cos(w), sin(w)) * rad / (z * uP.xy) * .5); if (u.x < 0. || u.y < 0. || u.x > 1. || u.y > 1.) continue; vec3 e = P(u) - p;
+          vec2 u = S(c0 + vec2(cos(w), sin(w)) * rad / (z * uP.xy) * .5); if (u.x < 0. || u.y < 0. || u.x > 1. || u.y > 1.) continue; k += 1.; vec3 e = P(u) - p;
           float dd = dot(e, e), dn = dot(e, n);
           s += max(0., dn - .0014 * z - .006 * uR) / (dd + .02 * uR * uR) * uR * smoothstep(uR * uR * 1.6, 0., dd);
         }
-        float ao = clamp(1. - s * 1.15 / float(N), 0., 1.);
+        float ao = clamp(1. - s * 1.15 / max(k, 1.), 0., 1.); /* what is off the screen has no say: it isn't sky */
         o = vec4(ao, z, 0., 1.); }`,
       { tD: null, uCam: new THREE.Vector4(), uP: new THREE.Vector4(), uPx: new THREE.Vector2(), uT: 0, uR: 1.1 },
     );
-    m.aoBlur = pass(
-      `uniform sampler2D t; uniform vec2 uD; void main(){ vec2 c = texture(t, v).rg; float s = c.r * 1.4, w = 1.4;
-      for (int i = -3; i <= 3; i++) if (i != 0) { vec2 q = texture(t, v + uD * float(i)).rg; float k = exp(-float(i * i) * .12) * smoothstep(.06, 0., abs(q.g - c.g) / c.g); s += q.r * k; w += k; } o = vec4(s / w, c.g, 0., 1.); }`,
-      { t: null, uD: new THREE.Vector2() },
+    /* Smoothed along one direction and then the other. In a field of grass every blade throws its bit of shade on the next one, and all of
+       them move: so the second time round it also remembers what the same spot looked like a moment ago, wherever that was on the screen,
+       unless something else was there. Nothing broken gets in or out of there, or it would stay for good */
+    const near = `vec2 c = texture(t, v).rg; float s = c.r * 1.4, w = 1.4; for (int i = -3; i <= 3; i++) if (i != 0) { vec2 q = texture(t, v + uD * float(i)).rg; float k = exp(-float(i * i) * .12) * smoothstep(.06, 0., abs(q.g - c.g) / c.g); s += q.r * k; w += k; } s /= w;`;
+    m.aoBlur = pass(`uniform sampler2D t; uniform vec2 uD; void main(){ ${near} o = vec4(s, c.g, 0., 1.); }`, {
+      t: null,
+      uD: new THREE.Vector2(),
+    });
+    m.aoLast = pass(
+      `${SANE} uniform sampler2D t, tH; uniform vec2 uD; uniform vec4 uP; uniform mat4 uBack; uniform float uMem;
+      void main(){ ${near} if (broken(vec3(s, c))) { o = vec4(1., 1e4, 0., 1.); return; } vec4 b = uBack * vec4((v * 2. - 1.) * uP.xy * c.g, -c.g, 1.);
+        if (uMem > 0. && b.w > 0.) { vec2 u = b.xy / b.w * .5 + .5; if (all(greaterThan(u, vec2(0.))) && all(lessThan(u, vec2(1.)))) { vec2 q = texture(tH, u).rg; if (!broken(vec3(q, 0.))) s = mix(s, q.r, uMem * (1. - smoothstep(.04, .12, abs(q.g - b.w) / b.w))); } }
+        o = vec4(s, c.g, 0., 1.); }`,
+      { t: null, tH: null, uD: new THREE.Vector2(), uP: new THREE.Vector4(), uBack: new THREE.Matrix4(), uMem: 0 },
     );
     m.lit = pass(
-      `${LIN} ${SANE} uniform sampler2D t, tA, tD; uniform float uAO; void main(){ vec4 c = texture(t, v); float z = lin(texture(tD, v).r), a = texture(tA, v).r;
-      a = mix(1., pow(a, 1.5), uAO * smoothstep(190., 60., z)); vec3 tint = mix(vec3(.55, .42, .46), vec3(1.), a); o = vec4(sane(c.rgb * mix(vec3(1.), tint * a, step(a, .9999))), 1.); }`,
+      `${LIN} ${SANE} uniform sampler2D t, tA, tD; uniform float uAO; void main(){ vec3 c = whole(t, ivec2(gl_FragCoord.xy)); float z = lin(texture(tD, v).r), a = texture(tA, v).r;
+      a = mix(1., pow(max(a, 0.), 1.5), uAO * smoothstep(190., 60., z)); vec3 tint = mix(vec3(.55, .42, .46), vec3(1.), a); o = vec4(c * mix(vec3(1.), tint * a, step(a, .9999)), 1.); }`,
       { t: null, tA: null, tD: null, uAO: 1, uCam: new THREE.Vector4() },
     );
-    m.copy = pass(`${SANE} uniform sampler2D t; void main(){ o = vec4(sane(texture(t, v).rgb), 1.); }`, { t: null });
+    m.copy = pass(`${SANE} uniform sampler2D t; void main(){ o = vec4(whole(t, ivec2(gl_FragCoord.xy)), 1.); }`, { t: null });
     m.piece = pass(
-      `${SANE} uniform sampler2D t; uniform vec4 uR; void main(){ o = vec4(sane(texture(t, mix(uR.xy, uR.zw, v)).rgb), 1.); }`,
+      `${SANE} uniform sampler2D t; uniform vec4 uR; void main(){ vec2 u = mix(uR.xy, uR.zw, v); vec3 c = texture(t, u).rgb; o = vec4(broken(c) ? whole(t, ivec2(u * vec2(textureSize(t, 0)))) : clamp(c, 0., 90.), 1.); }`,
       {
         t: null,
         uR: new THREE.Vector4(0, 0, 1, 1),
@@ -428,6 +448,18 @@ export class Engine {
     this.keep();
   }
 
+  /** The place was exchanged for another one, k times as large, and the camera moved so that all of it is still where it was on
+      the screen. Then what is remembered of the last picture is still true, only the measures are different */
+  carry(from: THREE.Matrix4, to: THREE.Matrix4, k: number, scene: THREE.Scene) {
+    const was = this.past;
+    if (!was.scene) return;
+    was.view
+      .multiply(from)
+      .scale(new THREE.Vector3(1 / k, 1 / k, 1 / k))
+      .multiply(to.clone().invert());
+    was.scene = scene;
+  }
+
   render(V: View, to: THREE.WebGLRenderTarget | null = null) {
     const { gl, q } = this,
       c = V.camera,
@@ -445,17 +477,31 @@ export class Engine {
     const hp = new THREE.Vector2(2 / w, 2 / h),
       px = new THREE.Vector2(1 / w, 1 / h);
     if (q.ao) {
+      const was = this.past,
+        dt = this.time - was.time,
+        uP = new THREE.Vector4(1 / P[0], 1 / P[5], 0, 0);
       this.run('ao', this.aoA, {
         tD: d,
         uCam: cam,
-        uP: new THREE.Vector4(1 / P[0], 1 / P[5], 0, 0),
+        uP,
         uPx: px,
         uT: this.time,
         uR: 1.1 * (V.unit || 1),
       });
       this.run('aoBlur', this.aoB, { t: this.aoA.texture, uD: new THREE.Vector2(hp.x, 0) });
-      this.run('aoBlur', this.aoA, { t: this.aoB.texture, uD: new THREE.Vector2(0, hp.y) });
+      this.run('aoLast', this.aoA, {
+        t: this.aoB.texture,
+        tH: this.aoC.texture,
+        uD: new THREE.Vector2(0, hp.y),
+        uP,
+        uBack: was.view.multiply(c.matrixWorld),
+        uMem: was.scene === V.scene && dt >= 0 && dt < 0.3 ? Math.min(0.92, Math.exp(-dt / 0.1)) : 0,
+      });
       this.run('lit', this.lit, { t: this.main.texture, tA: this.aoA.texture, tD: d, uAO: L.ao, uCam: cam });
+      [this.aoA, this.aoC] = [this.aoC, this.aoA];
+      was.scene = V.scene;
+      was.time = this.time;
+      was.view.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse);
     } else this.run('copy', this.lit, { t: this.main.texture });
     let shafts = 0;
     const S = new THREE.Vector3();

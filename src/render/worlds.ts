@@ -163,7 +163,7 @@ export function flyers(
       vec3 P(float t){ float a = t * uQ.z / uO.z + iA.x * 6.283, r = uO.z * (.35 + .75 * iA.y) * (1. + .3 * sin(a * 2.3 + iA.z * 9.)); return round_(vec3(uO.x + cos(a) * r, uO.w + uQ.x * (iA.w * 2. - 1.) + uQ.x * .5 * sin(a * 3.1 + iA.z * 20.) + uFl * .5 * sin(t * 5. + iA.x * 40.), uO.y + sin(a * 1.03 + iA.z) * r * .8) + uFl * vec3(sin(t * 2.7 + iA.z * 50.), 0., cos(t * 3.1 + iA.w * 50.)) * .8); }
       void main(){ vec3 p = P(uTime), f = normalize(P(uTime + .08) - p), s = normalize(cross(vec3(0., 1., 0.), f)), u = cross(f, s); float gl = uFl > 0. ? 1. : smoothstep(-.2, .5, sin(uTime * .7 + iA.x * 30.)), fl = sin(uTime * uQ.w * (.85 + .3 * iA.y) + iA.x * 50.) * mix(.25, 1., gl); float wx = abs(position.x), late = sin(uTime * uQ.w * (.85 + .3 * iA.y) + iA.x * 50. - .9) * mix(.25, 1., gl), bend = uFl > 0. ? wx * fl * .95 : min(wx, .5) * fl * .8 + max(0., wx - .5) * (late * 1.1 - .22) + min(wx, .5) * .16;
         vec3 q = s * position.x + f * position.z + u * (position.y + bend); w = p + q * uQ.y * (.75 + .5 * iA.z) * (uFl > 0. ? 1. : smoothstep(34., 78., distance(p, cameraPosition))); c = iC * tone; sh = .82 + .18 * fl; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); }`,
-    fragmentShader: `${GLSL_COMMON} varying vec3 c, w; varying float sh; void main(){ gl_FragColor = vec4(airlight(c * sh * (uSunCol * .32 + uFogCol * .5), w), 1.); }`,
+    fragmentShader: `${GLSL_COMMON} varying vec3 c, w; varying float sh; void main(){ gl_FragColor = vec4(airlight(max(c * sh, 0.) * (uSunCol * .32 + uFogCol * .5), w), 1.); }`,
   });
   const mesh = new THREE.Mesh(g, m);
   mesh.frustumCulled = false;
@@ -233,7 +233,7 @@ export function motes(
     },
     vertexShader: `${GLSL_COMMON} attribute vec2 iB; uniform vec4 uO, uQ; uniform vec3 uAt; uniform float uPx; varying float a, soft; void main(){ vec3 p = position * vec3(uO.x, uO.y, uO.x); p.y -= uTime * uO.w * (.6 + .8 * iB.x); p.xz += uWind.xy * uTime * uQ.x * (.5 + iB.y) + vec2(sin(uTime * (.6 + iB.x) + iB.y * 40.), cos(uTime * (.5 + iB.y) + iB.x * 40.)) * uQ.x * .5;
       vec3 o = vec3(uAt.x - uO.x * .5, 0., uAt.z - uO.x * .5); p = vec3(mod(p.x - o.x, uO.x) + o.x, mod(p.y, uO.y), mod(p.z - o.z, uO.x) + o.z); vec4 v = viewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * v; /* between the eye and what it is looking at, they are out of focus */ soft = 1. - smoothstep(.2, .6, -v.z / max(1., distance(cameraPosition, uAt)));
-      gl_PointSize = clamp(uO.z * (.5 + iB.x) * uPx / -v.z, 1., 26.) * (1. + .9 * soft); vec2 e = abs(p.xz - uAt.xz) / (uO.x * .5); a = smoothstep(1., .75, max(e.x, e.y)) * smoothstep(0., .1, p.y / uO.y) * smoothstep(1., .85, p.y / uO.y); a *= mix(1., pow(.5 + .5 * sin(uTime * (1. + 2.5 * iB.x) + iB.y * 60.), 3.), uQ.w) * (1. - .78 * soft); }`,
+      gl_PointSize = clamp(uO.z * (.5 + iB.x) * uPx / -v.z, 1., 26.) * (1. + .9 * soft); vec2 e = abs(p.xz - uAt.xz) / (uO.x * .5); a = smoothstep(1., .75, max(e.x, e.y)) * smoothstep(0., .1, p.y / uO.y) * smoothstep(1., .85, p.y / uO.y); a *= mix(1., pow(max(.5 + .5 * sin(uTime * (1. + 2.5 * iB.x) + iB.y * 60.), 0.), 3.), uQ.w) * (1. - .78 * soft); }`,
     fragmentShader: `uniform vec4 uQ; uniform vec3 uC; varying float a, soft; void main(){ float r = length(gl_PointCoord - .5) * 2.; float k = uQ.z > 0. ? exp(-r * r * 5.) : smoothstep(1., mix(.4, -.4, soft), r); gl_FragColor = vec4(uC * (uQ.z > 0. ? uQ.z : 1.), k * a * uQ.y); }`,
   });
   const p = new THREE.Points(g, m);
@@ -1183,7 +1183,7 @@ const SEA: WorldDef = {
     stars: 0,
     aurora: 0,
     hills: [[0x8fa3b0, 0.035, 0.075, 2.2]],
-    low: 'c = mix(c, vec3(.28, .52, .56) * .9 + uSn * pow(sd, 6.) * .5, smoothstep(.012, -.004, h));',
+    low: 'c = mix(c, vec3(.28, .52, .56) * .9 + uSn * pow(max(sd, 0.), 6.) * .5, smoothstep(.012, -.004, h));',
   },
   ground: { dry: 0xe2d3b0, lush: 0xe0d2a8, lush2: 0x9db058, earth: 0xdcc9a0, rock: 0x8f857a, path: 0xe0cda0 },
   grass: {
@@ -1368,7 +1368,7 @@ const SEA: WorldDef = {
         vertexShader:
           'varying float z; varying vec3 n, v; void main(){ z = position.z / 90.; vec4 p = modelViewMatrix * vec4(position, 1.); n = normalize(normalMatrix * normal); v = normalize(p.xyz); gl_Position = projectionMatrix * p; }',
         fragmentShader:
-          'varying float z; varying vec3 n, v; void main(){ float a = pow(1. - abs(z), 2.2) * pow(abs(dot(n, v)), 1.5); gl_FragColor = vec4(vec3(1., .86, .58) * a * .5, 1.); }',
+          'varying float z; varying vec3 n, v; void main(){ float a = pow(max(1. - abs(z), 0.), 2.2) * pow(max(abs(dot(n, v)), 0.), 1.5); gl_FragColor = vec4(vec3(1., .86, .58) * a * .5, 1.); }',
       }),
     );
     beam.position.set(82, h(82, -58) + 13.9, -58);
@@ -1674,7 +1674,7 @@ const VOID: WorldDef = {
     L.sat = 1.16;
     L.power.set(1.22, 1.22, 1.2);
     L.vignette = 0.5;
-    L.grain = 0.03;
+    L.grain = 0.02;
   },
   land: () => [0, 0, 0, 0],
   build: (w) => {
@@ -1685,7 +1685,7 @@ const VOID: WorldDef = {
       color: `{ vec2 q = vWorld.xz; if (dot(q, q) > ${(DOME * DOME).toFixed(1)}) discard; float n = texture2D(uNoise, q * .02).r, r = length(q);
         rg = .1 + .16 * n; vec3 g = vec3(1., .68, .28);
         vec2 c = vec2(4.92, 2.35), d = q - c; float th = atan(d.y, d.x), lr = log(max(length(d), 1e-3)) / .30634896; float k = fract((lr - th) / 6.2831853 + uK.x); float w = min(k, 1. - k) * 6.2831853 * .30634896 * length(d); float px = fwidth(length(d)) * 1.2; float ln = smoothstep(.05 + px, .02, w) * smoothstep(13.5, 17., r) * smoothstep(145., 30., r);
-        for (int i = 1; i < 7; i++) { float R = 13. * pow(1.61803, float(i)); ln = max(ln, .32 * smoothstep(.03 + px, 0., abs(r - R)) * smoothstep(145., 60., r)); }
+        for (int i = 1; i < 7; i++) { float R = 13. * exp(.4812 * float(i)); ln = max(ln, .32 * smoothstep(.03 + px, 0., abs(r - R)) * smoothstep(145., 60., r)); }
         float tick = smoothstep(.012, .0, abs(fract(atan(q.y, q.x) / 6.2831853 * 60.) - .5) - .0) * 0.; glowOut += g * (ln * (1.4 + .5 * sin(r * .4 - uTime * .8)) + tick); }`,
       uniforms: { uK: { value: new THREE.Vector4(0, 0, 0, 0) } },
       fragmentPars: 'uniform vec4 uK;',

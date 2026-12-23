@@ -37,7 +37,7 @@ function glowMaterial() {
     side: THREE.DoubleSide,
     uniforms: {},
     vertexShader: `attribute vec4 iCol, iFx; attribute vec2 uv2; varying vec4 c; varying vec2 u; varying vec4 f; void main(){ c = iCol; u = uv2; f = iFx; gl_Position = projectionMatrix * viewMatrix * modelMatrix * instanceMatrix * vec4(position, 1.); }`,
-    fragmentShader: `varying vec4 c; varying vec2 u; varying vec4 f; void main(){ float a = c.a; if (f.x > .5) a *= smoothstep(1., .55, abs(u.x)); if (f.y > .5) a *= pow(1. - clamp(length(u), 0., 1.), 2.); gl_FragColor = vec4(c.rgb * a, 1.); }`,
+    fragmentShader: `varying vec4 c; varying vec2 u; varying vec4 f; void main(){ float a = c.a; if (f.x > .5) a *= smoothstep(1., .55, abs(u.x)); if (f.y > .5) a *= pow(max(1. - length(u), 0.), 2.); gl_FragColor = vec4(c.rgb * a, 1.); }`,
   }));
 }
 const flatGeo = (pos: number[], uv: number[], idx: number[]) => {

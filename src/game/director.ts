@@ -1156,6 +1156,7 @@ export class Director {
       this.g.world.bare(true);
     }
     /* and from one page into the next, everything stays where it is on the screen, also while the eye is still finding the middle */
+    const was = { ...a };
     if (f.open)
       while (a.dist < 12) {
         const x = (a.x - f.F.x) * K,
@@ -1169,6 +1170,7 @@ export class Director {
         a.yaw -= f.yaw;
         f.n++;
       }
+    if (a.dist > was.dist) st.leapt(was, a.dist / was.dist);
     this.g.world.turn = a.yaw - f.from + this.side * smooth(0, 7, f.t);
     Object.assign(st.to, a);
     this.hueNow += (this.hue - this.hueNow) * Math.min(1, dt * 0.7);

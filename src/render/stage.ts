@@ -204,23 +204,34 @@ export class Stage {
     if (p.length() > CROSS && b.length() > CROSS * 0.95 && w.def && this.mayLeave(w.id)) {
       const out = this.get(parentOf(w.id)),
         M = out.outward(),
-        s = GLASS_K;
+        s = GLASS_K,
+        was = { ...this.at };
       this.lookBack(w);
       this.shift(M, s);
       this.main = out;
       out.focus.set(this.at.x, 0, this.at.z);
       this.onCross?.(w.id, out.id);
       this.pose(this.cam, this.at);
+      this.leapt(was, s);
     } else if (w.def.dome && this.mayEnter(w.def.dome.world)) {
       const q = p.clone().applyMatrix4(w.inward());
       if (q.length() < CROSS * 0.98 && q.y > -1 && b.clone().applyMatrix4(w.inward()).length() < CROSS) {
-        const inn = this.get(w.def.dome.world);
+        const inn = this.get(w.def.dome.world),
+          was = { ...this.at };
         this.shift(w.inward(), 1 / GLASS_K);
         this.main = inn;
         this.onCross?.(w.id, inn.id);
         this.pose(this.cam, this.at);
+        this.leapt(was, 1 / GLASS_K);
       }
     }
+  }
+  /** we are somewhere else, where everything is k times as large, and it has to look as if we weren't */
+  leapt(from: Shot, k: number) {
+    this.pose(this.spare, from);
+    const was = this.spare.matrixWorld.clone();
+    this.pose(this.spare, this.at);
+    this.engine.carry(was, this.spare.matrixWorld, k, this.main.scene);
   }
   /** nobody will look through this glass for a while */
   private lookBack(w: World) {

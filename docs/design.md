@@ -277,6 +277,14 @@ highlands it is stone, at sea it is water and foam, in the snow it is snow, and 
 Wherever its lines run along the screen, the eye finds them: clouds get square shoulders, snow lies in rows. So
 the clouds, the ground, the water and the ice read that picture askew, in two different directions.
 
+**Nothing flickers but fire.** Most blades of grass are thinner than a pixel, and what is thinner than a pixel is there
+in one picture and gone in the next. So none is drawn thinner than one: where they would be, there are fewer of them, and
+those are whole. Which ones stay depends on where one is looking from, and never on the wind. The shade that thousands of
+moving blades throw on each other is remembered for a tenth of a second, and finds its place again when the camera moves
+or when one world takes the place of another. And no shader takes a power of anything that could be below zero, not even
+just outside the edge of a triangle: many graphics cards answer that with something that is not a number, and that is a
+black dot. Others hide it, so looking is no proof, and `test/shaders.test.ts` reads all the shaders instead.
+
 **Quality** adapts. How much AO, depth of field, shadow, grass and portal there is gets settled before the
 first page, by timing a few real pictures. After that only the resolution moves, and only if it helps: a
 phone that is saving its battery shows thirty pictures a second whatever they cost, so `game/pace.ts` looks

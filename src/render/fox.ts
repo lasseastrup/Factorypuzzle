@@ -211,7 +211,7 @@ float cover = mix(smoothstep(px, -px, length(hp) - .74 * (1. - reach * .72)), sm
 float shy = (r2 - .5) * .5, white = smoothstep(-.12, .12, vCoat.x + shy), dark = smoothstep(-.12, .12, vCoat.y + shy);
 vec3 red = mix(vec3(.36, .072, .012), vec3(.78, .25, .048), clamp(vCoat.w + (r3 - .5) * .45, 0., 1.));
 diffuseColor.rgb = mix(mix(red, mix(vec3(.50, .36, .27), vec3(1., .91, .78), smoothstep(.05, .9, vCoat.w)), white), vec3(.024, .013, .010), dark) * (.84 + .32 * r1) * mix(mix(mix(.38, .72, white), 1.1, smoothstep(0., .8, vLayer)), .92, uBare);`,
-    emit: 'totalEmissiveRadiance += diffuseColor.rgb * (uSunCol * .085 * pow(1. - abs(dot(normalize(vViewPosition), normal)), 2.5) + vec3(.17, .075, .06) * max(0., -vWN.y));',
+    emit: 'totalEmissiveRadiance += diffuseColor.rgb * (uSunCol * .085 * pow(max(1. - abs(dot(normalize(vViewPosition), normal)), 0.), 2.5) + vec3(.17, .075, .06) * max(0., -vWN.y));',
   });
 
 /* ------------------------------------------------------------------------ how it stands, and how it sits */

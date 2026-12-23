@@ -457,7 +457,7 @@ export function pageMaterial(
       diffuseColor.rgb = mix(paper, uInk, clamp(ink, 0., 1.) * uWake); rg = uPg.x + (pf.b - .5) * .16; mt = uPg.y;
       diffuseColor.rgb = mix(diffuseColor.rgb, uGold, au * uWake); mt = mix(mt, 1., au); rg = mix(rg, .24, au);
       glowOut += uInk * ink * uPg.z * uWake + uGold * au * uPg.w * uWake;
-      for (int i = 0; i < 4; i++) { vec4 R = uRing[i]; if (R.z >= 0.) { float d = distance(pq, R.xy), w = .16 + R.z * .05; glowOut += uGold * R.w * exp(-pow((d - R.z) / w, 2.)) * 1.2; } }
+      for (int i = 0; i < 4; i++) { vec4 R = uRing[i]; if (R.z >= 0.) { float w = .16 + R.z * .05, d = (distance(pq, R.xy) - R.z) / w; glowOut += uGold * R.w * exp(-d * d) * 1.2; } }
       rg = mix(rg, rg * .4, uWeather.x * smoothstep(.35, .75, pn.r)); diffuseColor.rgb *= 1. - .2 * uWeather.x;
       { float rim = 1. - smoothstep(-.1, .9, min(eg.x, eg.y) + (pn.r - .5) * 2.6 + (pf.r - .5) * .6); float sn = uWeather.y * smoothstep(.35, .7, rim); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.8, .86, .95), sn * .75); rg = mix(rg, .85, sn); }
       /* on its way up, what it came through is still lying on it, or running off it, or shining */

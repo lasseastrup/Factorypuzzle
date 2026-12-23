@@ -18,6 +18,40 @@ const lens = () => new THREE.PerspectiveCamera(24, 1.6, 1, 9000),
       `${what}: ${a.toArray().map((v) => v.toFixed(5))} and ${b.toArray().map((v) => v.toFixed(5))}`,
     );
 
+/** The engine remembers the shading of the last picture. After a jump, every spot has to be found again where it was on the screen
+    then, and as far away as it was then: that is how the engine can tell that it is the same spot */
+function remembers(S: any, jump: () => void) {
+  const a = lens(),
+    b = lens(),
+    past = S.engine.past,
+    d = S.at.dist;
+  S.pose(a, S.at);
+  past.scene = S.main.scene;
+  past.view.multiplyMatrices(a.projectionMatrix, a.matrixWorldInverse);
+  const P = a.projectionMatrix.clone();
+  jump();
+  const k = S.at.dist / d;
+  assert.ok(k > 1.5 || k < 0.7, 'that was no jump');
+  assert.equal(past.scene, S.main.scene);
+  S.pose(b, S.at);
+  const spot = (q: THREE.Vector4) => new THREE.Vector3(q.x / q.w, q.y / q.w, q.w / d);
+  for (const [x, y, z] of [
+    [0, 0, -1],
+    [0.2, -0.1, -0.9],
+    [-0.25, 0.12, -1.4],
+  ])
+    near(
+      spot(
+        new THREE.Vector4(x * d * k, y * d * k, z * d * k, 1).applyMatrix4(
+          new THREE.Matrix4().multiplyMatrices(past.view, b.matrixWorld),
+        ),
+      ),
+      spot(new THREE.Vector4(x * d, y * d, z * d, 1).applyMatrix4(P)),
+      1e-5,
+      'a remembered spot',
+    );
+}
+
 describe('falling from a page into the one inside it', () => {
   test('moves nothing on the screen, even before the eye has found the middle', async () => {
     const g = await sit('self');
@@ -48,7 +82,7 @@ describe('falling from a page into the one inside it', () => {
       Object.assign(a, { x: f.F.x + x, y: f.F.y + y, z: f.F.z + z, dist: 11.99, pitch: 1.05, yaw: 0.7, roll: 0 });
       const n = f.n,
         was = seen(2);
-      g.director.falling(1e-9);
+      remembers(g.stage, () => g.director.falling(1e-9));
       assert.equal(f.n, n + 1, 'it was to pass from one into the next');
       seen(1).forEach((p, i) => near(p, was[i], 1e-5, `a corner, ${x ? 'on the way' : 'arrived'}`));
     }
@@ -159,13 +193,30 @@ describe('a world that goes under glass', () => {
     const c = lens();
     S.pose(c, S.at);
     const p = new THREE.Vector3(30, 2, -20).project(c);
-    S.step(1e-9);
+    remembers(S, () => S.step(1e-9));
     assert.equal(S.main.id, 'sea');
     assert.equal(kept.length, 1);
     /* and the world is where it was, only smaller */
     S.pose(c, S.at);
     near(new THREE.Vector3(30, 2, -20).applyMatrix4(S.main.outward()).project(c).setZ(0), p.setZ(0), 1e-4, 'a tree');
     assert.ok(Math.abs(S.at.dist - CROSS * 1.01 * GLASS_K) < 1e-6);
+  });
+  test('or in', () => {
+    const S = game({ done: all }).stage;
+    S.enter('sea');
+    const w = S.main,
+      p = w.glass.position;
+    S.mayEnter = () => true;
+    S.onCross = null;
+    S.cut({ x: p.x, y: p.y, z: p.z, dist: CROSS * 0.9 * GLASS_K, pitch: 0.8, yaw: 0.2, roll: 0 });
+    const c = lens(),
+      at = new THREE.Vector3(30, 2, -20);
+    S.pose(c, S.at);
+    const was = at.clone().applyMatrix4(w.outward()).project(c).setZ(0);
+    remembers(S, () => S.step(1e-9));
+    assert.equal(S.main.id, 'highlands');
+    S.pose(c, S.at);
+    near(at.clone().project(c).setZ(0), was, 1e-4, 'a tree');
   });
 });
 

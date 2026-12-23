@@ -63,11 +63,11 @@ vec3 airlight(vec3 col, vec3 p){
   float e1 = exp(-clamp((p.y - uFog.z) * uFog.y, -4., 8.)), x = max((cameraPosition.y - p.y) * uFog.y, -18.);
   float od = uFog.x * e1 * L * (abs(x) < 1e-3 ? 1. : (1. - exp(-x)) / x);
   float f = min(1. - exp(-od), uFog.w), s = max(dot(v, uSunDir), 0.);
-  return mix(col, mix(uFogCol, uFogSun, clamp(pow(s, 5.) * .75 + pow(s, 40.) * .3, 0., 1.)), f);
+  return mix(col, mix(uFogCol, uFogSun, clamp(pow(max(s, 0.), 5.) * .75 + pow(max(s, 0.), 40.) * .3, 0., 1.)), f);
 }
 /* lanterns: too many for real lights, so they are added by hand */
 vec3 lampLight(vec3 p, vec3 n){ vec3 s = vec3(0.); for (int i = 0; i < ${LAMPS}; i++) { vec4 L = uLamp[i]; if (L.w > 0.) { vec3 d = L.xyz - p; float q = dot(d, d); s += uLampCol * L.w * (.25 + .75 * max(0., dot(n, d) / sqrt(q + .01))) / (1. + q * .16) * smoothstep(420., 60., q); } } return s; }
-vec3 heatGlow(float h){ return vec3(1., .16, .015) * h * h * 2.2 + vec3(1., .5, .12) * h * h * h * h * 5. + vec3(1., .85, .55) * pow(h, 9.) * 5.; }
+vec3 heatGlow(float h){ return vec3(1., .16, .015) * h * h * 2.2 + vec3(1., .5, .12) * h * h * h * h * 5. + vec3(1., .85, .55) * pow(max(h, 0.), 9.) * 5.; }
 `;
 
 /* Turns the numbers kit.ts wrote on each vertex into a finish. */
@@ -215,7 +215,7 @@ ${o.normal || ''}`,
 ${
   o.batch
     ? `totalEmissiveRadiance += heatGlow(vFx.x);
-{ float rim = pow(1. - abs(dot(normalize(vViewPosition), normal)), 2.); totalEmissiveRadiance += vec3(1., .82, .5) * vFx.y * (.05 + rim * .9); totalEmissiveRadiance += diffuseColor.rgb * (vFx.z + uWeather.y * vec3(.62, .43, .27)); }`
+{ float rim = pow(max(1. - abs(dot(normalize(vViewPosition), normal)), 0.), 2.); totalEmissiveRadiance += vec3(1., .82, .5) * vFx.y * (.05 + rim * .9); totalEmissiveRadiance += diffuseColor.rgb * (vFx.z + uWeather.y * vec3(.62, .43, .27)); }`
     : ''
 }
 ${o.emit || ''}`,

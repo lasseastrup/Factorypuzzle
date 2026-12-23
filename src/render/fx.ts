@@ -56,7 +56,7 @@ export class Particles {
         else if (m.y < 1.5) { a = smoothstep(1., 0., abs(q.y)) * smoothstep(1., .2, abs(q.x)) * c.a; gl_FragColor = vec4(k * a, a * .12); }
         else if (m.y < 2.5) { a = (exp(-r * r * 9.) + .5 * max(0., 1. - abs(q.x) * 14.) * (1. - r) * step(r, 1.) + .5 * max(0., 1. - abs(q.y) * 14.) * (1. - r) * step(r, 1.)) * c.a; gl_FragColor = vec4(k * a, 0.); }
         else if (m.y < 3.5) { a = step(length(q * vec2(1.2, 1.)), .95) * c.a; if (a < .1) discard; k *= .7 + .4 * q.y; gl_FragColor = vec4(airlight(k, vw) * a, a); }
-        else if (m.y < 4.5) { a = exp(-pow((r - .82) / .09, 2.)) * c.a; gl_FragColor = vec4(k * a, 0.); }
+        else if (m.y < 4.5) { float e = (r - .82) / .09; a = exp(-e * e) * c.a; gl_FragColor = vec4(k * a, 0.); }
         else { a = smoothstep(1., 0., r) * c.a * low; gl_FragColor = vec4(airlight(k, vw) * a, a); } }`,
     });
     this.mesh = new THREE.Mesh(g, m);

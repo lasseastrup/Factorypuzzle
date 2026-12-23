@@ -159,7 +159,7 @@ export class World {
       this.scene.add(this.ground);
     }
     if (D.grass) {
-      this.grass = new Grass(this.lu, D.grass, this.q.grass);
+      this.grass = new Grass(this.lu, D.grass, D.ground!, this.q.grass);
       this.scene.add(this.grass.mesh);
     }
     D.build(this);
@@ -431,13 +431,13 @@ export class World {
       vertexShader:
         'varying vec3 w, n, o; void main(){ o = position; vec4 p = modelMatrix * vec4(position, 1.); w = p.xyz; n = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * p; }',
       fragmentShader: `varying vec3 w, n, o; uniform sampler2D tIn, tWas, uNoise; uniform mat4 uWas; uniform vec2 uRes; uniform float uOn, uDark, uFr, uTime; uniform vec3 uA, uB, uC, uSunDir, uSunCol, uFogCol;
-        void main(){ vec3 v = normalize(cameraPosition - w), N = normalize(n); float f = pow(1. - max(dot(v, N), 0.), 4.); vec3 c;
+        void main(){ vec3 v = normalize(cameraPosition - w), N = normalize(n); float f = pow(max(1. - max(dot(v, N), 0.), 0.), 4.); vec3 c;
           /* what can be seen of it from far off */
           vec3 rd = -v; float b = dot(o, rd) , t = -2. * b; vec3 hit = o + rd * max(t, 0.); float gy = o.y / max(1e-3, -rd.y); vec3 g = o + rd * gy; c = (rd.y < 0. && length(g.xz) < ${GLASS_R.toFixed(1)}) ? uB * (.8 + .5 * texture2D(uNoise, g.xz * .2).r) : mix(uC, uA, smoothstep(0., .55, hit.y / ${GLASS_R.toFixed(1)}));
           if (uOn > 1.5) { vec4 q = uWas * vec4(w, 1.); c = texture2D(tWas, q.xy / q.w).rgb; }
           else if (uOn > .5) c = texture2D(tIn, gl_FragCoord.xy / uRes).rgb;
           c = mix(c, vec3(.006, .006, .012) + vec3(1., .75, .4) * .02 * texture2D(uNoise, o.xy * .2 + uTime * .01).r, uDark);
-          vec3 r = reflect(-v, N); float sd = max(dot(r, uSunDir), 0.), sp = pow(sd, 1400.) * 14. + pow(sd, 260.) * 1.2 + pow(sd, 40.) * .35; vec3 sk = uFogCol * smoothstep(-.1, .8, r.y); float band = smoothstep(.02, .0, abs(fract(atan(o.z, o.x) * 1.2732395) - .5) - .16) * smoothstep(.55, .9, N.y) * .0;
+          vec3 r = reflect(-v, N); float sd = max(dot(r, uSunDir), 0.), sp = pow(max(sd, 0.), 1400.) * 14. + pow(max(sd, 0.), 260.) * 1.2 + pow(max(sd, 0.), 40.) * .35; vec3 sk = uFogCol * smoothstep(-.1, .8, r.y); float band = smoothstep(.02, .0, abs(fract(atan(o.z, o.x) * 1.2732395) - .5) - .16) * smoothstep(.55, .9, N.y) * .0;
           c = c * (1. - f * .5) + (sk * (.04 + f * .75) + uSunCol * sp * .16 + band) * uFr; gl_FragColor = vec4(c, 1.); }`,
     });
     const g = new THREE.SphereGeometry(GLASS_R, 72, 28, 0, Math.PI * 2, 0, Math.PI / 2);
@@ -804,8 +804,8 @@ export class World {
       f = r.multiplyScalar(a).add(up.multiplyScalar(b)).addScaledVector(dir, c);
     this.sun.target.position.copy(f);
     this.sun.position.copy(f).addScaledVector(dir, 200);
-    if (this.grass) this.grass.at(focus.x, focus.z + Math.min(8, dist * 0.05), smooth(190, 95, dist));
     const px = height / (2 * Math.tan((cam.fov * Math.PI) / 360));
+    if (this.grass) this.grass.at(focus.x, focus.z + Math.min(8, dist * 0.05), smooth(190, 95, dist), 1 / px);
     for (const m of this.motes) {
       const u = (m.material as THREE.ShaderMaterial).uniforms;
       u.uAt.value.copy(focus);
