@@ -1,61 +1,98 @@
-# RATIO — factory ratio puzzle (prototype)
+# RATIO
 
-A top-down 3D puzzle about balancing throughput. Each level gives you ore nodes and a
-quota; you place machines, **paint** conveyor belts between them, and try to make every
-machine run at exactly 100% with nothing starved and nothing backed up.
+**A manual, in five movements.** A factory puzzle about throughput that turns out to be about something else.
 
-**Play it:** https://lasseastrup.github.io/Factorypuzzle/
+![The meadow, running](docs/img/meadow.jpg)
 
-Built for mobile: one-finger pan, pinch zoom, drag to paint a belt.
+You are given a page, some ore, and a bell that wants to be struck a certain number of times a minute.
+You put machines on the page and draw belts between them. If the numbers divide, the strokes on the
+bell's dial land in the same places on every turn, a shape closes, and the page starts to play music.
+
+**Play it:** https://lasseastrup.github.io/Factorypuzzle/ once this is on `main`, or open `index.html`.
+
+## What is in it
+
+- **23 pages in five movements**: Pulse, Breath, Tide, Memory and Self. Each has its own landscape, its own
+  ratio and its own idea: forks, crossings, boxes inside boxes, by-products that have to go somewhere,
+  loops that feed themselves, and a last page that has to contain itself.
+- **One continuous place.** There are no loading screens or level maps. Every page lies in a landscape, every
+  landscape stands under a glass dome inside the next one, and you can zoom all the way out.
+- **A factory that is an orchestra.** All music and sound is synthesised in the browser. Every machine plays
+  a part, in time and in key, so what you build is what you hear.
+- **A narrator**, the Manual, with 169 recorded lines and some opinions about boxes.
+- **A new puzzle every day**, built backwards from a working factory, so it always has an answer.
+- **The Atelier**: an empty page with everything on it, for when the book is finished.
+- **Pages fold into links.** Send one to somebody and it opens in their meadow, running.
+- Three jewels a page, hints that are drawn on the paper, a photo mode, captions, a still camera for people who
+  get motion sick, keyboard, mouse and touch.
+
+| | |
+|---|---|
+| ![The highlands](docs/img/highlands.jpg) | ![The sea](docs/img/sea.jpg) |
+| ![The snow](docs/img/snow.jpg) | ![Inside a box](docs/img/box.jpg) |
+
+## How to play
+
+| | Mouse | Touch | Keys |
+|---|---|---|---|
+| Put a machine down | drag its card, or click the card and then the page | drag its card | `1` to `9` |
+| Lay a belt | drag from a machine to where it should go | the same | |
+| Split or join a belt | drag from, or onto, the middle of a belt | the same | |
+| Move a machine | hold it, or click it and drag | hold it | |
+| Turn it, copy it, remove it | click it for a tag | tap it for a tag | `R`, `C`, `X` |
+| Change the grade of belt | the swatches by the tray | the same | `Q` |
+| Look closer, or further out | wheel | pinch | `+` `-` |
+| Go into a box | double-click it, or zoom in on it | double-tap it | `E` |
+| Undo, redo | the arrows, top right | the same | `Ctrl Z`, `Ctrl Shift Z` |
+| Wind the clock on | the double arrow | the same | `Space` |
+| Show rates | the gauge | | `V` |
+| A hint | the lamp | the same | `H` |
+
+Drag the ground to move about, hold the right button to lean the camera, `P` to take a picture, `M` for silence,
+`Esc` to step back.
+
+## Running it
+
+```sh
+npm install
+npm run build     # writes index.html: one file, with the fonts and three.js inside it
+npm run serve     # http://localhost:8080
+npm test          # the simulation, the puzzles, the script and the score
+npm run verify    # types, tests and a build
+```
+
+`index.html` also works opened straight from disk. **Edit `src/`, not `index.html`**: it is generated.
 
 ## Where things are
 
 | Path | What it is |
 |---|---|
-| `index.html` | The playable build. Self-contained — three.js is inlined, no external requests. This is what Pages serves. |
-| `src/sim.js` | The simulation core. Pure maths, no rendering, no DOM. |
-| `src/game.html` | Renderer, input, and UI. Contains a `/*__SIM__*/` marker where the sim is injected at build time. |
-| `docs/design.md` | Game design document. |
-| `test/` | Test suites — see below. |
-| `build.mjs` | Produces `index.html` and `dist/ratio.html` from `src/`. |
+| `src/sim/` | What a factory does. A solver for steady rates, and a separate simulation that moves every item. No DOM, no drawing. |
+| `src/model/` | Pages as immutable data: placing, routing belts around things, forks and bridges, saving, folding into links. |
+| `src/data/` | The 23 pages with their reference solutions, the hints, and the maker of daily pages. |
+| `src/render/` | The five worlds, the machines and the picture, on three.js. Every model and texture is made in code. |
+| `src/audio/` | The instruments, the score, and the orchestra that conducts one with the other. |
+| `src/story/`, `assets/voice/` | The Manual's script, and the Manual. |
+| `src/game/`, `src/ui/` | Hands, camera, scenes, sheets, and everything on the glass. |
+| `test/` | Tests for all of the above that can be tested without a screen. |
+| `docs/design.md` | How and why it is the way it is. **It gives away the ending.** |
+| `archive/prototype/` | The prototype this grew out of. Still playable. |
 
-## Build and test
+## Some of how it works
 
-```sh
-npm install
-npm run build     # regenerates index.html from src/
-npm test          # 22 solver + 18 level + 8 geometry assertions, plus a headless boot
-```
+**Two answers that have to agree.** A solver works out what every machine will settle at, including loops,
+by-products and boxes that contain themselves. Independently, a second simulation moves each ore along each belt
+and strikes each bell. The tests build every page and check that the two agree.
 
-**Edit `src/`, never `index.html`** — it is generated, and hand edits get overwritten by
-the next build.
+**The last page.** A box holding the page it is on can only settle at one rate: if the page passes on a share *r* of
+what it is given, then *r* = 1 / (1 + *r*), and the only answer is 0.6180339… Nobody typed that number in. The
+solver finds it, and the tests check that it is the golden ratio.
 
-## The tests, and what they are for
+**The music.** Belts deliver on a beat, so a working ratio is already a rhythm. The score is four strands that can all be
+sounded together; which ones you hear depends on where you are and how well the page is running.
 
-- **`test/sim.test.js`** — 22 assertions on the flow solver. The important one reproduces
-  the design document's worked example exactly: 8 machines, 10 reinforced plates/min, every
-  machine at 100%. It also checks the failure case, where a 90/min line on a 60/min belt
-  throttles the whole chain to precisely 6.667/min and correctly names the belt as the cause.
-- **`test/levels.test.js`** — 18 assertions confirming every level is solvable at par with
-  no machine below 100%. This guards design pillar 1: a quota that cannot be hit cleanly
-  makes the whole game's payoff unreachable.
-- **`test/harness.js`** — boots the real page against real three.js with a stub DOM, so a
-  browser's opaque "Script error" becomes a stack trace. Also runs a **visibility audit**
-  (object count, frustum containment, near/far planes, fog range vs camera distance) and the
-  painted-belt geometry suite.
+**The narrator** is a synthetic voice (ElevenLabs), generated by `tools/voice.mjs` from the script and kept in the
+repository, so the game itself never calls anybody. Everything else is made on the spot, and nothing you do
+leaves your browser.
 
-The harness stubs `WebGLRenderer`, so nothing rasterises. It verifies logic and geometry,
-not pixels. Rendering bugs still need a human looking at the screen.
-
-## Simulation notes
-
-The solver runs two passes. The first computes each machine's *potential* rate ignoring belt
-capacity and backpressure; the second relaxes downward with both applied. Two passes rather
-than one because a single-pass fixed point deadlocks on any two-input machine — an assembler
-needing plates and screws will refuse to request either while both are absent, and sit at
-zero forever. The potential pass also makes the bottleneck trace possible: comparing potential
-against actual is what identifies which belt is the real culprit once a throttle has
-propagated through the whole chain.
-
-The solver knows only topology, not geometry. Removing the grid in favour of painted belts
-changed no line of it.
+Set in EB Garamond and Jost. Drawn with [three.js](https://threejs.org).

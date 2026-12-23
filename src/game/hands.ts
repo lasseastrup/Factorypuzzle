@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { BELT_Y, nearest } from '../model/path.ts';
 import { boxPorts, footprint, snap, type Ent } from '../model/types.ts';
 import { ITEMS, MACHINES, type ItemId } from '../sim/defs.ts';
-import type { Attempt, Handle } from '../model/edit.ts';
+import { spot, type Attempt, type Handle } from '../model/edit.ts';
 import { clamp } from '../render/land.ts';
 import { fmt } from '../ui/ui.ts';
 import type { TrayCard } from './desk.ts';
@@ -17,6 +17,8 @@ export interface Hit { ent: string | null; link: string | null; port?: number; x
 type Mode = 'none' | 'press' | 'pan' | 'belt' | 'move' | 'lift' | 'carry' | 'pinch' | 'orbit' | 'dead';
 const TALL: Partial<Record<string, number>> = { box: 0.55, bell: 1.45, junction: 0.5, source: 1.1, termIn: 0.8, termOut: 0.8, crucible: 1.9, loom: 2.3, bench: 1.5 };
 const STEP = 0.4;
+/** steps outward, nearest first */
+const AROUND = Array.from({ length: 81 }, (_, i) => [((i % 9) - 4) * 0.5, (Math.floor(i / 9) - 4) * 0.5]).filter(([a, b]) => (a || b) && Math.hypot(a, b) < 2.05).sort((a, b) => Math.hypot(a[0], a[1]) - Math.hypot(b[0], b[1]));
 
 export class Hands {
   g: Game; mode: Mode = 'none'; private p = new Map<number, Ptr>(); private lead: Ptr | null = null; private hit: Hit | null = null; private dirty = false; private mouse: { x: number; y: number; over: boolean } = { x: 0, y: 0, over: false }; private last = { x: 0, y: 0, d: 0 };
@@ -150,7 +152,7 @@ export class Hands {
 
   private shift(q: Ptr) {
     const g = this.g, d = g.desk!, id = this.moving!, e = d.ent(id), f = this.floor(q.x, q.y - (q.touch ? 30 : 0)); if (!e || !f) return; const x = f[0] + this.off.x, z = f[1] + this.off.z, key = `${snap(x)},${snap(z)},${g.rot}`; if (key === this.ghostKey) return; this.ghostKey = key;
-    const a = d.consider(() => d.move(id, x, z, (e.rot + g.rot) % 4)); this.plan = a.ok ? a : null; this.why = a.why || ''; const at = a.ok ? a.ent! : { ...e, x: snap(x), z: snap(z), rot: (e.rot + g.rot) % 4 }; g.skip = id; g.ghosts = [{ type: e.type, x: at.x, z: at.z, rot: at.rot, item: e.recipe as ItemId, def: e.def as any, self: e.self, ok: a.ok }]; g.ui.note(this.why || null, q.x, q.y - 40, true); g.canvas.style.cursor = 'grabbing';
+    const a = this.near((X, Z) => d.consider(() => d.move(id, X, Z, (e.rot + g.rot) % 4)), x, z); this.plan = a.ok ? a : null; this.why = a.why || ''; const at = a.ok ? a.ent! : { ...e, x: snap(x), z: snap(z), rot: (e.rot + g.rot) % 4 }; g.skip = id; g.ghosts = [{ type: e.type, x: at.x, z: at.z, rot: at.rot, item: e.recipe as ItemId, def: e.def as any, self: e.self, ok: a.ok }]; g.ui.note(this.why || null, q.x, q.y - 40, true); g.canvas.style.cursor = 'grabbing';
   }
   private endMove(q: Ptr) {
     const g = this.g, d = g.desk!, e = d.ent(this.moving!), a = this.plan; g.ui.note(null); this.ghostKey = ''; this.moving = null; this.plan = null; const r = g.rot; g.rot = 0; g.ghosts = []; g.skip = null; if (!e) { d.forget(); return; }
@@ -158,9 +160,14 @@ export class Hands {
     if (a && (a.ent!.x !== e.x || a.ent!.z !== e.z || r)) { d.commit(a, 'move'); g.sound.ui('place', g.panOf(a.ent!)); } else { d.forget(); if (!a) g.no(this.why); }
   }
   /** the machine in hand, where it would go */
+  /** if it will not quite go there, then the nearest place that it will */
+  private near(put: (x: number, z: number) => Attempt, x: number, z: number): Attempt {
+    const a = put(x, z), e = a.ent, k = e && MACHINES[e.type].kind; if (a.ok || !e || k === 'drill' || k === 'term' || e.self || e.def?.golden || /^There are/.test(a.why || '')) return a; const p = this.g.desk!.plot;
+    for (const [i, j] of AROUND) { const X = snap(x) + i, Z = snap(z) + j; if (spot(p, { ...e, x: X, z: Z })) continue; const b = put(X, Z); if (b.ok) return b; } return put(x, z);
+  }
   private ghost(px: number, py: number) {
     const g = this.g, d = g.desk, c = g.armed; if (!d || !c) return; const f = this.floor(px, py); if (!f) return; const key = `${c.key},${snap(f[0])},${snap(f[1])},${g.rot},${d.edits},${d.path.length}`; if (key === this.ghostKey) { this.say(px, py); return; } this.ghostKey = key;
-    const a = d.consider(() => d.place(d.args(c, f[0], f[1], g.rot))), p = d.plot, on = f[0] > -1 && f[1] > -1 && f[0] < p.w + 1 && f[1] < p.h + 1; this.plan = a.ok ? a : null; this.why = on ? a.why || '' : ''; const e = a.ent!; g.skip = a.ok ? e.id : null;
+    const put = (x: number, z: number) => d.consider(() => d.place(d.args(c, x, z, g.rot))), a = this.near(put, f[0], f[1]), p = d.plot, on = f[0] > -1 && f[1] > -1 && f[0] < p.w + 1 && f[1] < p.h + 1; this.plan = a.ok ? a : null; this.why = on ? a.why || '' : ''; const e = a.ent!; g.skip = a.ok ? e.id : null;
     g.ghosts = e ? [{ type: e.type, x: a.ok ? e.x : snap(e.x), z: a.ok ? e.z : snap(e.z), rot: e.rot, item: e.recipe as ItemId, def: e.def as any, self: e.self, ok: a.ok }] : []; this.say(px, py);
   }
   private say(px: number, py: number) { this.g.ui.note(this.why || null, px, py - 46, true); }
@@ -187,4 +194,3 @@ export class Hands {
     }
   }
 }
-void MACHINES;
