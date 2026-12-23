@@ -134,6 +134,9 @@ export interface View {
 
 const VS = `out vec2 v; void main(){ v = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(v * 2. - 1., 0., 1.); }`;
 const LIN = `uniform vec4 uCam; float lin(float d){ return uCam.x * uCam.y / (uCam.y - d * (uCam.y - uCam.x)); }`;
+/* one pixel that isn't a number spreads through the glow until it is a black square. This is the only door, and it stops here.
+   A comparison and not max(): chips don't agree on which is larger, nothing or zero */
+const SANE = `vec3 sane(vec3 c){ return min(mix(vec3(0.), c, greaterThan(c, vec3(0.))), vec3(90.)); }`;
 
 function pass(fs: string, uniforms: Record<string, any>) {
   return new THREE.RawShaderMaterial({
@@ -290,13 +293,13 @@ export class Engine {
       { t: null, uD: new THREE.Vector2() },
     );
     m.lit = pass(
-      `${LIN} uniform sampler2D t, tA, tD; uniform float uAO; void main(){ vec4 c = texture(t, v); float z = lin(texture(tD, v).r), a = texture(tA, v).r;
-      a = mix(1., pow(a, 1.5), uAO * smoothstep(190., 60., z)); vec3 tint = mix(vec3(.55, .42, .46), vec3(1.), a); o = vec4(min(c.rgb * mix(vec3(1.), tint * a, step(a, .9999)), vec3(90.)), 1.); }`,
+      `${LIN} ${SANE} uniform sampler2D t, tA, tD; uniform float uAO; void main(){ vec4 c = texture(t, v); float z = lin(texture(tD, v).r), a = texture(tA, v).r;
+      a = mix(1., pow(a, 1.5), uAO * smoothstep(190., 60., z)); vec3 tint = mix(vec3(.55, .42, .46), vec3(1.), a); o = vec4(sane(c.rgb * mix(vec3(1.), tint * a, step(a, .9999))), 1.); }`,
       { t: null, tA: null, tD: null, uAO: 1, uCam: new THREE.Vector4() },
     );
-    m.copy = pass(`uniform sampler2D t; void main(){ o = vec4(min(texture(t, v).rgb, vec3(90.)), 1.); }`, { t: null });
+    m.copy = pass(`${SANE} uniform sampler2D t; void main(){ o = vec4(sane(texture(t, v).rgb), 1.); }`, { t: null });
     m.piece = pass(
-      `uniform sampler2D t; uniform vec4 uR; void main(){ o = vec4(min(texture(t, mix(uR.xy, uR.zw, v)).rgb, vec3(90.)), 1.); }`,
+      `${SANE} uniform sampler2D t; uniform vec4 uR; void main(){ o = vec4(sane(texture(t, mix(uR.xy, uR.zw, v)).rgb), 1.); }`,
       {
         t: null,
         uR: new THREE.Vector4(0, 0, 1, 1),
