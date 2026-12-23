@@ -10,7 +10,7 @@ You are given a page, some ore, and a bell that wants to be struck a certain num
 You put machines on the page and draw belts between them. If the numbers divide, the strokes on the
 bell's dial land in the same places on every turn, a shape closes, and the page starts to play music.
 
-**Play it:** https://lasseastrup.github.io/Factorypuzzle/ once this is on `main`, or open `index.html`.
+**Play it:** https://lasseastrup.github.io/Factorypuzzle/, or open `index.html`.
 
 ## What is in it
 
