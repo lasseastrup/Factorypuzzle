@@ -8,28 +8,32 @@
 import * as THREE from 'three';
 import { noiseTexture } from './noise.ts';
 
-export const LIVES = 8, LAMPS = 10;
+export const LIVES = 8,
+  LAMPS = 10;
 const v3 = (x = 0, y = 0, z = 0) => ({ value: new THREE.Vector3(x, y, z) });
 const v4 = (x = 0, y = 0, z = 0, w = 0) => ({ value: new THREE.Vector4(x, y, z, w) });
 export const U = {
   uNoise: { value: null as THREE.Texture | null },
   uTime: { value: 0 },
-  uSunDir: v3(0.4, 0.6, 0.3), uSunCol: v3(1, 1, 1),
-  uFogCol: v3(0.7, 0.8, 0.9), uFogSun: v3(1, 0.85, 0.6),
-  uFog: v4(0.004, 0.05, 0, 0.96),              // density, falloff with height, base height, most it can hide
-  uCloud: v4(0.012, 0.5, 0.01, 0.004),         // scale, depth of shadow, drift
-  uWeather: v4(0, 0, 0, 0),                    // wet, snow, dust, night
+  uSunDir: v3(0.4, 0.6, 0.3),
+  uSunCol: v3(1, 1, 1),
+  uFogCol: v3(0.7, 0.8, 0.9),
+  uFogSun: v3(1, 0.85, 0.6),
+  uFog: v4(0.004, 0.05, 0, 0.96), // density, falloff with height, base height, most it can hide
+  uCloud: v4(0.012, 0.5, 0.01, 0.004), // scale, depth of shadow, drift
+  uWeather: v4(0, 0, 0, 0), // wet, snow, dust, night
   uLife: { value: Array.from({ length: LIVES }, () => new THREE.Vector4(0, 0, -100, 8)) },
   uLifeOn: { value: new Float32Array(LIVES) }, // which of them are still spreading
-  uLifeAll: { value: 0 },                      // 1: everything is awake
-  uWind: v4(1, 0.3, 1, 0),                     // direction, strength
+  uLifeAll: { value: 0 }, // 1: everything is awake
+  uWind: v4(1, 0.3, 1, 0), // direction, strength
   uFocus: v4(0, 0, 0, 0),
-  uOpen: v4(0, 0, 0, 0),                       // the page somebody is working on: middle, and half its size
+  uOpen: v4(0, 0, 0, 0), // the page somebody is working on: middle, and half its size
   /** small warm lights: position, and strength */
-  uLamp: { value: Array.from({ length: LAMPS }, () => new THREE.Vector4(0, 0, 0, 0)) }, uLampCol: v3(1, 0.62, 0.28),
+  uLamp: { value: Array.from({ length: LAMPS }, () => new THREE.Vector4(0, 0, 0, 0)) },
+  uLampCol: v3(1, 0.62, 0.28),
 };
 
-export const GLSL_COMMON = /* glsl */`
+export const GLSL_COMMON = /* glsl */ `
 uniform sampler2D uNoise; uniform float uTime; uniform vec4 uOpen;
 uniform vec3 uSunDir, uSunCol, uFogCol, uFogSun; uniform vec4 uFog, uCloud, uWeather, uWind; uniform vec4 uLife[${LIVES}]; uniform float uLifeAll; uniform float uLifeOn[${LIVES}]; uniform vec4 uLamp[${LAMPS}]; uniform vec3 uLampCol;
 float hash12(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -64,7 +68,7 @@ vec3 heatGlow(float h){ return vec3(1., .16, .015) * h * h * 2.2 + vec3(1., .5, 
 `;
 
 /* Turns the numbers kit.ts wrote on each vertex into a finish. */
-const GLSL_SURFACE = /* glsl */`
+const GLSL_SURFACE = /* glsl */ `
 #ifndef SNOWK
 #define SNOWK 1.
 #endif
@@ -118,9 +122,19 @@ export interface Dress {
   /** drawn by a Batch: per-instance colour and state */
   batch?: boolean;
   /** extra code */
-  vertexPars?: string; vertex?: string; vertexWorld?: string; fragmentPars?: string; color?: string; rough?: string; emit?: string; normal?: string; last?: string;
+  vertexPars?: string;
+  vertex?: string;
+  vertexWorld?: string;
+  fragmentPars?: string;
+  color?: string;
+  rough?: string;
+  emit?: string;
+  normal?: string;
+  last?: string;
   uniforms?: Record<string, { value: any }>;
-  key?: string; noCloud?: boolean; noFog?: boolean;
+  key?: string;
+  noCloud?: boolean;
+  noFog?: boolean;
 }
 
 export function dress<T extends THREE.Material>(m: T, o: Dress = {}): T {
@@ -128,18 +142,26 @@ export function dress<T extends THREE.Material>(m: T, o: Dress = {}): T {
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U, o.uniforms || {});
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', `#include <common>
+      .replace(
+        '#include <common>',
+        `#include <common>
 ${GLSL_COMMON}
 varying vec3 vWorld, vObj, vObjN, vWN;
 ${o.surf ? 'attribute vec4 aSurf; varying vec4 vSurf;' : ''}
 ${o.batch ? 'attribute vec4 iCol; attribute vec4 iFx; varying vec4 vCol4; varying vec4 vFx;' : ''}
-${o.vertexPars || ''}`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
+${o.vertexPars || ''}`,
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
 ${o.surf ? 'vSurf = aSurf;' : ''}
 ${o.batch ? 'vCol4 = iCol; vFx = iFx;' : ''}
 vObj = position; vObjN = objectNormal;
-${o.vertex || ''}`)
-      .replace('#include <project_vertex>', `
+${o.vertex || ''}`,
+      )
+      .replace(
+        '#include <project_vertex>',
+        `
 vec4 wpos = vec4(transformed, 1.);
 #ifdef USE_INSTANCING
 wpos = instanceMatrix * wpos;
@@ -147,39 +169,71 @@ wpos = instanceMatrix * wpos;
 wpos = modelMatrix * wpos;
 ${o.vertexWorld || ''}
 vWorld = wpos.xyz; vWN = inverseTransformDirection(transformedNormal, viewMatrix);
-vec4 mvPosition = viewMatrix * wpos; gl_Position = projectionMatrix * mvPosition;`)
-      .replace('#include <worldpos_vertex>', `
+vec4 mvPosition = viewMatrix * wpos; gl_Position = projectionMatrix * mvPosition;`,
+      )
+      .replace(
+        '#include <worldpos_vertex>',
+        `
 #if defined( USE_ENVMAP ) || defined( DISTANCE ) || defined ( USE_SHADOWMAP ) || defined ( USE_TRANSMISSION ) || NUM_SPOT_LIGHT_COORDS > 0
 vec4 worldPosition = wpos;
-#endif`);
+#endif`,
+      );
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>
+      .replace(
+        '#include <common>',
+        `#include <common>
 ${o.batch ? '#define SNOWK .12' : ''}
 ${GLSL_COMMON}
 varying vec3 vWorld, vObj, vObjN, vWN;
 ${o.surf ? 'varying vec4 vSurf;' : ''}
 ${o.batch ? 'varying vec4 vCol4; varying vec4 vFx;' : ''}
 ${GLSL_SURFACE}
-${o.fragmentPars || ''}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>
+${o.fragmentPars || ''}`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
 float mt = metalness, rg = roughness; vec3 glowOut = vec3(0.); vec3 wnG = normalize(vWN);
 ${o.batch ? 'diffuseColor.rgb *= vCol4.rgb;' : ''}
 ${o.surf ? 'finish(diffuseColor.rgb, mt, rg, glowOut, vSurf, vObj, normalize(vObjN), vWorld, wnG);' : ''}
 ${o.batch && o.surf ? 'if (vCol4.a < .9) { /* only a drawing of it */ float lu = dot(diffuseColor.rgb, vec3(.35, .55, .1)); diffuseColor.rgb = vec3(.02, .1, .2) + vec3(.05, .2, .3) * lu; glowOut = vec3(.03, .3, .62) * (.35 + 1.1 * lu); mt = 0.; rg = .5; if (fract(dot(vWorld, vec3(1.7, 2.3, 1.7)) - uTime * .35) < .2) glowOut *= 1.7; }' : ''}
-${o.color || ''}`)
+${o.color || ''}`,
+      )
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor = clamp(rg, .045, 1.); ${o.rough || ''}`)
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = mt;')
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-${o.normal || ''}`)
-      .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance += glowOut + diffuseColor.rgb * lampLight(vWorld, normalize(vWN)) * (gl_FrontFacing ? 1. : .6);
-${o.batch ? `totalEmissiveRadiance += heatGlow(vFx.x);
-{ float rim = pow(1. - abs(dot(normalize(vViewPosition), normal)), 2.); totalEmissiveRadiance += vec3(1., .82, .5) * vFx.y * (.05 + rim * .9); totalEmissiveRadiance += diffuseColor.rgb * (vFx.z + uWeather.y * vec3(.62, .43, .27)); }` : ''}
-${o.emit || ''}`)
-      .replace('#include <lights_fragment_begin>', o.noCloud ? '#include <lights_fragment_begin>' : THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); if ( UNROLLED_LOOP_INDEX == 0 ) directLight.color *= cloudShade(vWorld);'))
-      .replace('#include <fog_fragment>', `${o.last || ''}
-${o.noFog ? '' : 'gl_FragColor.rgb = airlight(gl_FragColor.rgb, vWorld);'}`);
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+${o.normal || ''}`,
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `totalEmissiveRadiance += glowOut + diffuseColor.rgb * lampLight(vWorld, normalize(vWN)) * (gl_FrontFacing ? 1. : .6);
+${
+  o.batch
+    ? `totalEmissiveRadiance += heatGlow(vFx.x);
+{ float rim = pow(1. - abs(dot(normalize(vViewPosition), normal)), 2.); totalEmissiveRadiance += vec3(1., .82, .5) * vFx.y * (.05 + rim * .9); totalEmissiveRadiance += diffuseColor.rgb * (vFx.z + uWeather.y * vec3(.62, .43, .27)); }`
+    : ''
+}
+${o.emit || ''}`,
+      )
+      .replace(
+        '#include <lights_fragment_begin>',
+        o.noCloud
+          ? '#include <lights_fragment_begin>'
+          : THREE.ShaderChunk.lights_fragment_begin.replace(
+              'getDirectionalLightInfo( directionalLight, directLight );',
+              'getDirectionalLightInfo( directionalLight, directLight ); if ( UNROLLED_LOOP_INDEX == 0 ) directLight.color *= cloudShade(vWorld);',
+            ),
+      )
+      .replace(
+        '#include <fog_fragment>',
+        `${o.last || ''}
+${o.noFog ? '' : 'gl_FragColor.rgb = airlight(gl_FragColor.rgb, vWorld);'}`,
+      );
   };
-  m.customProgramCacheKey = () => 'dress:' + (o.key || '') + (o.surf ? 's' : '') + (o.batch ? 'b' : '') + (o.noCloud ? 'c' : '') + (o.noFog ? 'f' : '');
+  m.customProgramCacheKey = () =>
+    'dress:' + (o.key || '') + (o.surf ? 's' : '') + (o.batch ? 'b' : '') + (o.noCloud ? 'c' : '') + (o.noFog ? 'f' : '');
   return m;
 }
 
@@ -187,10 +241,14 @@ ${o.noFog ? '' : 'gl_FragColor.rgb = airlight(gl_FragColor.rgb, vWorld);'}`);
 export function softShadows(taps: number) {
   const c = THREE.ShaderChunk as any;
   const src: string = c.shadowmap_pars_fragment;
-  const a = src.indexOf('shadow = (\n\t\t\t\t\ttexture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( 0, 5, phi )'), b = src.indexOf(') * 0.2;', a);
+  const a = src.indexOf('shadow = (\n\t\t\t\t\ttexture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( 0, 5, phi )'),
+    b = src.indexOf(') * 0.2;', a);
   if (a < 0 || b < 0) return false;
-  c.shadowmap_pars_fragment = src.slice(0, a) + `shadow = 0.0;
+  c.shadowmap_pars_fragment =
+    src.slice(0, a) +
+    `shadow = 0.0;
 				for ( int q = 0; q < ${taps}; q ++ ) shadow += texture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( q, ${taps}, phi ) * radius, shadowCoord.z ) );
-				shadow /= ${taps}.0;` + src.slice(b + ') * 0.2;'.length);
+				shadow /= ${taps}.0;` +
+    src.slice(b + ') * 0.2;'.length);
   return true;
 }

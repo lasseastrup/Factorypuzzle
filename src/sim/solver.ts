@@ -24,21 +24,50 @@ export type State = 'running' | 'starved' | 'throttled' | 'blocked' | 'stopped' 
 
 /** What the solver needs to know about a machine. */
 export interface SEnt {
-  id: string; type: MachineType; recipe?: string | null;
+  id: string;
+  type: MachineType;
+  recipe?: string | null;
   /** drills and sources */
-  rate?: number; item?: ItemId | null;
+  rate?: number;
+  item?: ItemId | null;
   /* ---- written by solve() ---- */
-  f?: number; fIn?: number; fOut?: number; fPot?: number; state?: State;
-  avail?: Rates; deficits?: Rates; isRoot?: boolean; blame?: SLink | null; mixed?: boolean;
+  f?: number;
+  fIn?: number;
+  fOut?: number;
+  fPot?: number;
+  state?: State;
+  avail?: Rates;
+  deficits?: Rates;
+  isRoot?: boolean;
+  blame?: SLink | null;
+  mixed?: boolean;
 }
 export interface SLink {
-  id: string; from: string; to: string; fromPort?: number; cap: number;
+  id: string;
+  from: string;
+  to: string;
+  fromPort?: number;
+  cap: number;
   /* ---- written by solve() ---- */
-  item?: ItemId | null; flow?: number; want?: number; drain?: number; pot?: number; lim?: number;
-  saturated?: boolean; over?: boolean; wrong?: boolean;
+  item?: ItemId | null;
+  flow?: number;
+  want?: number;
+  drain?: number;
+  pot?: number;
+  lim?: number;
+  saturated?: boolean;
+  over?: boolean;
+  wrong?: boolean;
 }
-export interface Net<E extends SEnt = SEnt, L extends SLink = SLink> { ents: E[]; links: L[] }
-export interface Solution { output: Record<string, Rates>; choke: SLink[]; sweeps: number }
+export interface Net<E extends SEnt = SEnt, L extends SLink = SLink> {
+  ents: E[];
+  links: L[];
+}
+export interface Solution {
+  output: Record<string, Rates>;
+  choke: SLink[];
+  sweeps: number;
+}
 
 const EPS = 1e-9;
 const MAX_SWEEPS = 900;
@@ -56,7 +85,8 @@ export function waterfill(total: number, caps: number[]): number[] {
     const next: number[] = [];
     for (const i of live) {
       const give = Math.min(share, caps[i] - out[i]);
-      out[i] += give; moved += give;
+      out[i] += give;
+      moved += give;
       if (out[i] < caps[i] - EPS) next.push(i);
     }
     left -= moved;
@@ -66,32 +96,55 @@ export function waterfill(total: number, caps: number[]): number[] {
   return out;
 }
 
-const passive = (t: MachineType) => { const k = MACHINES[t].kind; return k === 'junction' || k === 'term'; };
+const passive = (t: MachineType) => {
+  const k = MACHINES[t].kind;
+  return k === 'junction' || k === 'term';
+};
 
 /** Which item each link carries. Follows material out of the sources, through forks and
     terminals, letting machines that adapt to their input do so on the way. */
 export function inferItems(net: Net): void {
   const byId = new Map(net.ents.map((e) => [e.id, e]));
-  const ins = new Map<string, SLink[]>(), outs = new Map<string, SLink[]>();
-  for (const e of net.ents) { ins.set(e.id, []); outs.set(e.id, []); e.mixed = false; }
-  for (const l of net.links) {
-    l.item = null; l.wrong = false;
-    ins.get(l.to)?.push(l); outs.get(l.from)?.push(l);
+  const ins = new Map<string, SLink[]>(),
+    outs = new Map<string, SLink[]>();
+  for (const e of net.ents) {
+    ins.set(e.id, []);
+    outs.set(e.id, []);
+    e.mixed = false;
   }
-  const carried = new Map<string, ItemId>();   // what a passive node carries
+  for (const l of net.links) {
+    l.item = null;
+    l.wrong = false;
+    ins.get(l.to)?.push(l);
+    outs.get(l.from)?.push(l);
+  }
+  const carried = new Map<string, ItemId>(); // what a passive node carries
 
   for (let pass = 0; pass < net.ents.length + 3; pass++) {
     let changed = false;
-    const set = (l: SLink, item: ItemId | null) => { if (item && l.item !== item) { l.item = item; changed = true; } };
+    const set = (l: SLink, item: ItemId | null) => {
+      if (item && l.item !== item) {
+        l.item = item;
+        changed = true;
+      }
+    };
     for (const e of net.ents) {
       const def = MACHINES[e.type];
       const o = outs.get(e.id)!;
-      if (def.kind === 'drill' || def.kind === 'source') { for (const l of o) set(l, e.item || null); continue; }
+      if (def.kind === 'drill' || def.kind === 'source') {
+        for (const l of o) set(l, e.item || null);
+        continue;
+      }
       if (passive(e.type)) {
         if (!carried.has(e.id)) {
           const first = ins.get(e.id)!.find((l) => l.item);
-          if (first) { carried.set(e.id, first.item!); changed = true; }
-          else if (e.item) { carried.set(e.id, e.item); changed = true; }
+          if (first) {
+            carried.set(e.id, first.item!);
+            changed = true;
+          } else if (e.item) {
+            carried.set(e.id, e.item);
+            changed = true;
+          }
         }
         const it = carried.get(e.id);
         if (it) for (const l of o) set(l, it);
@@ -101,8 +154,14 @@ export function inferItems(net: Net): void {
       if (def.auto) {
         const arriving = ins.get(e.id)!.find((l) => l.item);
         const r = arriving && def.recipes.find((x) => x.in[arriving.item!] != null);
-        if (r && e.recipe !== r.id) { e.recipe = r.id; changed = true; }
-        if (!e.recipe) { e.recipe = def.recipes[0].id; changed = true; }
+        if (r && e.recipe !== r.id) {
+          e.recipe = r.id;
+          changed = true;
+        }
+        if (!e.recipe) {
+          e.recipe = def.recipes[0].id;
+          changed = true;
+        }
       }
       const r = recipeOf(e.type, e.recipe);
       if (!r) continue;
@@ -116,9 +175,18 @@ export function inferItems(net: Net): void {
   for (const l of net.links) {
     const d = byId.get(l.to);
     if (!d || !l.item) continue;
-    if (passive(d.type)) { if (carried.has(d.id) && carried.get(d.id) !== l.item) { l.wrong = true; d.mixed = true; } continue; }
+    if (passive(d.type)) {
+      if (carried.has(d.id) && carried.get(d.id) !== l.item) {
+        l.wrong = true;
+        d.mixed = true;
+      }
+      continue;
+    }
     const kind = MACHINES[d.type].kind;
-    if (kind === 'bell') { if (d.item && d.item !== l.item) l.wrong = true; continue; }
+    if (kind === 'bell') {
+      if (d.item && d.item !== l.item) l.wrong = true;
+      continue;
+    }
     const r = recipeOf(d.type, d.recipe);
     if (!r || r.in[l.item] == null) l.wrong = true;
   }
@@ -129,17 +197,23 @@ export function solve(net: Net, opts: { roomy?: (l: SLink) => boolean } = {}): S
   inferItems(net);
 
   const { ents, links } = net;
-  const n = ents.length, m = links.length;
+  const n = ents.length,
+    m = links.length;
   const idx = new Map<string, number>();
   ents.forEach((e, i) => idx.set(e.id, i));
 
-  const from = new Int32Array(m), to = new Int32Array(m);
-  const inL: number[][] = ents.map(() => []), outL: number[][] = ents.map(() => []);
+  const from = new Int32Array(m),
+    to = new Int32Array(m);
+  const inL: number[][] = ents.map(() => []),
+    outL: number[][] = ents.map(() => []);
   links.forEach((l, k) => {
-    const a = idx.get(l.from), b = idx.get(l.to);
-    from[k] = a == null ? -1 : a; to[k] = b == null ? -1 : b;
+    const a = idx.get(l.from),
+      b = idx.get(l.to);
+    from[k] = a == null ? -1 : a;
+    to[k] = b == null ? -1 : b;
     if (a == null || b == null) return;
-    outL[a].push(k); inL[b].push(k);
+    outL[a].push(k);
+    inL[b].push(k);
   });
 
   const kind = ents.map((e) => MACHINES[e.type].kind);
@@ -151,36 +225,60 @@ export function solve(net: Net, opts: { roomy?: (l: SLink) => boolean } = {}): S
 
   /* input link per ingredient, output link per product */
   const inOf = ents.map((_, i) => {
-    const r = rec[i]; if (!r || kind[i] !== 'machine') return null;
+    const r = rec[i];
+    if (!r || kind[i] !== 'machine') return null;
     return (Object.keys(r.in) as ItemId[]).map((it) => ({
-      it, need: r.in[it]!, ls: inL[i].filter((k) => links[k].item === it && !links[k].wrong) }));
+      it,
+      need: r.in[it]!,
+      ls: inL[i].filter((k) => links[k].item === it && !links[k].wrong),
+    }));
   });
   const outOf = ents.map((_, i) => {
-    const r = rec[i]; if (!r || kind[i] !== 'machine') return null;
+    const r = rec[i];
+    if (!r || kind[i] !== 'machine') return null;
     return (Object.keys(r.out) as ItemId[]).map((it) => ({
-      it, make: r.out[it]!, ls: outL[i].filter((k) => links[k].item === it) }));
+      it,
+      make: r.out[it]!,
+      ls: outL[i].filter((k) => links[k].item === it),
+    }));
   });
 
-  const flow = new Float64Array(m), lim = new Float64Array(m), want = new Float64Array(m);
-  const f = new Float64Array(n), fIn = new Float64Array(n), fOut = new Float64Array(n);
-  const sum = (a: Float64Array, ks: number[]) => { let s = 0; for (const k of ks) s += a[k]; return s; };
+  const flow = new Float64Array(m),
+    lim = new Float64Array(m),
+    want = new Float64Array(m);
+  const f = new Float64Array(n),
+    fIn = new Float64Array(n),
+    fOut = new Float64Array(n);
+  const sum = (a: Float64Array, ks: number[]) => {
+    let s = 0;
+    for (const k of ks) s += a[k];
+    return s;
+  };
 
   const forward = (ceil: Float64Array | number[], useBack: boolean): number => {
     let delta = 0;
-    const put = (k: number, v: number) => { delta = Math.max(delta, Math.abs(v - flow[k])); flow[k] = v; };
+    const put = (k: number, v: number) => {
+      delta = Math.max(delta, Math.abs(v - flow[k]));
+      flow[k] = v;
+    };
     for (const i of order) {
       const outs = outL[i];
       switch (kind[i]) {
-        case 'drill': case 'source': {
+        case 'drill':
+        case 'source': {
           const rate = ents[i].rate || 0;
           fIn[i] = 1;
           fOut[i] = outs.length && rate > 0 ? Math.min(1, sum(ceil as any, outs) / rate) : 0;
           f[i] = fOut[i];
-          for (const k of outs) { want[k] = rate; put(k, (rate * f[i]) / outs.length); }
+          for (const k of outs) {
+            want[k] = rate;
+            put(k, (rate * f[i]) / outs.length);
+          }
           break;
         }
         case 'machine': {
-          const ins = inOf[i], prods = outOf[i];
+          const ins = inOf[i],
+            prods = outOf[i];
           let a = ins && ins.length ? 1 : 0;
           if (ins) for (const x of ins) a = Math.min(a, sum(flow, x.ls) / x.need);
           fIn[i] = Math.min(1, a);
@@ -188,20 +286,36 @@ export function solve(net: Net, opts: { roomy?: (l: SLink) => boolean } = {}): S
           if (prods) for (const p of prods) b = Math.min(b, p.ls.length ? sum(ceil as any, p.ls) / p.make : 0);
           fOut[i] = Math.min(1, b);
           f[i] = useBack ? Math.min(fIn[i], fOut[i]) : fIn[i];
-          if (prods) for (const p of prods) for (const k of p.ls) { want[k] = p.make * fIn[i]; put(k, Math.min((ceil as any)[k], p.make * f[i])); }
+          if (prods)
+            for (const p of prods)
+              for (const k of p.ls) {
+                want[k] = p.make * fIn[i];
+                put(k, Math.min((ceil as any)[k], p.make * f[i]));
+              }
           break;
         }
-        case 'junction': case 'term': {
-          const total = sum(flow, inL[i].filter((k) => !links[k].wrong));
-          fIn[i] = 1; f[i] = total > EPS ? 1 : 0;
+        case 'junction':
+        case 'term': {
+          const total = sum(
+            flow,
+            inL[i].filter((k) => !links[k].wrong),
+          );
+          fIn[i] = 1;
+          f[i] = total > EPS ? 1 : 0;
           if (!outs.length) break;
           const caps = outs.map((k) => (ceil as any)[k] as number);
           const got = waterfill(total, caps);
-          let used = 0; for (const g of got) used += g;
-          outs.forEach((k, q) => { want[k] = Math.max(total / outs.length, total - (used - got[q])); put(k, got[q]); });
+          let used = 0;
+          for (const g of got) used += g;
+          outs.forEach((k, q) => {
+            want[k] = Math.max(total / outs.length, total - (used - got[q]));
+            put(k, got[q]);
+          });
           break;
         }
-        default: f[i] = 1; fIn[i] = 1;
+        default:
+          f[i] = 1;
+          fIn[i] = 1;
       }
     }
     return delta;
@@ -211,15 +325,20 @@ export function solve(net: Net, opts: { roomy?: (l: SLink) => boolean } = {}): S
     let delta = 0;
     const put = (k: number, v: number) => {
       const x = room[k] ? cap[k] : Math.max(0, Math.min(cap[k], v));
-      delta = Math.max(delta, Math.abs(x - lim[k])); lim[k] = x;
+      delta = Math.max(delta, Math.abs(x - lim[k]));
+      lim[k] = x;
     };
     for (let q = order.length - 1; q >= 0; q--) {
-      const i = order[q], ins = inL[i];
+      const i = order[q],
+        ins = inL[i];
       if (!ins.length) continue;
       switch (kind[i]) {
-        case 'bell': for (const k of ins) put(k, cap[k]); break;
+        case 'bell':
+          for (const k of ins) put(k, cap[k]);
+          break;
         case 'machine': {
-          const need = inOf[i], prods = outOf[i];
+          const need = inOf[i],
+            prods = outOf[i];
           for (const k of ins) if (links[k].wrong) put(k, 0);
           if (!need) break;
           let b = prods && prods.length ? 1 : 0;
@@ -231,21 +350,28 @@ export function solve(net: Net, opts: { roomy?: (l: SLink) => boolean } = {}): S
             const T = x.need * Math.max(0, Math.min(1, g));
             const w = x.ls.map((k) => want[k]);
             const a = waterfill(T, w);
-            let used = 0; for (const v of a) used += v;
+            let used = 0;
+            for (const v of a) used += v;
             x.ls.forEach((k, z) => put(k, a[z] + (T - used)));
           }
           break;
         }
-        case 'junction': case 'term': {
+        case 'junction':
+        case 'term': {
           const T = sum(lim, outL[i]);
           const good = ins.filter((k) => !links[k].wrong);
-          const a = waterfill(T, good.map((k) => want[k]));
-          let used = 0; for (const v of a) used += v;
+          const a = waterfill(
+            T,
+            good.map((k) => want[k]),
+          );
+          let used = 0;
+          for (const v of a) used += v;
           good.forEach((k, z) => put(k, a[z] + (T - used)));
           for (const k of ins) if (links[k].wrong) put(k, 0);
           break;
         }
-        default: for (const k of ins) put(k, 0);
+        default:
+          for (const k of ins) put(k, 0);
       }
     }
     return delta;
@@ -254,14 +380,20 @@ export function solve(net: Net, opts: { roomy?: (l: SLink) => boolean } = {}): S
   /* ---- potential: no ceilings at all. Exists so diagnostics can say where it went wrong. ---- */
   const open = links.map((l) => (l.wrong ? 0 : 1e6));
   let sweeps = 0;
-  for (let k = 0; k < 400; k++) { sweeps++; if (forward(open, false) < 1e-9) break; }
+  for (let k = 0; k < 400; k++) {
+    sweeps++;
+    if (forward(open, false) < 1e-9) break;
+  }
   for (let k = 0; k < m; k++) links[k].pot = flow[k];
   for (let i = 0; i < n; i++) ents[i].fPot = fIn[i];
 
   /* ---- charge the loops with every belt accepting ---- */
   flow.fill(0);
   for (let k = 0; k < m; k++) lim[k] = cap[k];
-  for (let k = 0; k < 400; k++) { sweeps++; if (forward(lim, false) < 1e-10) break; }
+  for (let k = 0; k < 400; k++) {
+    sweeps++;
+    if (forward(lim, false) < 1e-10) break;
+  }
 
   /* ---- then let backpressure in ---- */
   for (let k = 0; k < MAX_SWEEPS; k++) {
@@ -275,14 +407,19 @@ export function solve(net: Net, opts: { roomy?: (l: SLink) => boolean } = {}): S
   const choke: SLink[] = [];
   for (let k = 0; k < m; k++) {
     const l = links[k];
-    l.flow = flow[k] < 1e-7 ? 0 : flow[k]; l.lim = lim[k]; l.want = want[k];
+    l.flow = flow[k] < 1e-7 ? 0 : flow[k];
+    l.lim = lim[k];
+    l.want = want[k];
     l.saturated = l.flow >= l.cap - 1e-4;
     l.over = (l.pot || 0) > l.cap + 1e-4;
     if (l.saturated && l.over) choke.push(l);
     /* What the far end really removes. A belt accumulates at flow minus drain; getting this
        wrong either evaporates material or invents it. */
     const i = to[k];
-    if (i < 0) { l.drain = 0; continue; }
+    if (i < 0) {
+      l.drain = 0;
+      continue;
+    }
     if (kind[i] === 'bell') l.drain = l.wrong ? 0 : l.flow;
     else if (kind[i] === 'machine') {
       const x = inOf[i] && inOf[i]!.find((y) => y.it === l.item);
@@ -290,23 +427,38 @@ export function solve(net: Net, opts: { roomy?: (l: SLink) => boolean } = {}): S
       const tot = x ? sum(flow, x.ls) : 0;
       l.drain = tot > EPS ? Math.min(l.flow, T * (l.flow / tot)) : 0;
     } else {
-      const gin = sum(flow, inL[i]), gout = sum(flow, outL[i]);
+      const gin = sum(flow, inL[i]),
+        gout = sum(flow, outL[i]);
       l.drain = gin > EPS ? (l.flow / gin) * Math.min(gin, gout) : 0;
     }
   }
 
   for (let i = 0; i < n; i++) {
     const e = ents[i];
-    e.f = f[i] < 1e-9 ? 0 : f[i]; e.fIn = fIn[i]; e.fOut = fOut[i];
-    e.isRoot = false; e.blame = null;
-    e.avail = {}; e.deficits = {};
-    for (const k of inL[i]) if (links[k].item && !links[k].wrong) e.avail[links[k].item!] = (e.avail[links[k].item!] || 0) + links[k].flow!;
+    e.f = f[i] < 1e-9 ? 0 : f[i];
+    e.fIn = fIn[i];
+    e.fOut = fOut[i];
+    e.isRoot = false;
+    e.blame = null;
+    e.avail = {};
+    e.deficits = {};
+    for (const k of inL[i])
+      if (links[k].item && !links[k].wrong) e.avail[links[k].item!] = (e.avail[links[k].item!] || 0) + links[k].flow!;
     const r = rec[i];
-    if (r && kind[i] === 'machine') for (const it of Object.keys(r.in) as ItemId[]) {
-      const short = r.in[it]! - (e.avail[it] || 0);
-      if (short > 1e-3) e.deficits[it] = short;
-    }
-    e.state = classify(kind[i], r != null, f[i], fIn[i], fOut[i], e.fPot || 0, outL[i].map((k) => links[k]));
+    if (r && kind[i] === 'machine')
+      for (const it of Object.keys(r.in) as ItemId[]) {
+        const short = r.in[it]! - (e.avail[it] || 0);
+        if (short > 1e-3) e.deficits[it] = short;
+      }
+    e.state = classify(
+      kind[i],
+      r != null,
+      f[i],
+      fIn[i],
+      fOut[i],
+      e.fPot || 0,
+      outL[i].map((k) => links[k]),
+    );
     if (kind[i] === 'bell') output[e.id] = { ...e.avail };
   }
 
@@ -316,11 +468,26 @@ export function solve(net: Net, opts: { roomy?: (l: SLink) => boolean } = {}): S
   if (choke.length) {
     const seen = new Map<number, SLink>();
     const q: number[] = [];
-    for (const l of choke) { const s = idx.get(l.from)!; if (!seen.has(s)) { seen.set(s, l); q.push(s); ents[s].isRoot = true; } }
+    for (const l of choke) {
+      const s = idx.get(l.from)!;
+      if (!seen.has(s)) {
+        seen.set(s, l);
+        q.push(s);
+        ents[s].isRoot = true;
+      }
+    }
     while (q.length) {
       const i = q.shift()!;
-      for (const k of outL[i]) if (!seen.has(to[k])) { seen.set(to[k], seen.get(i)!); q.push(to[k]); }
-      for (const k of inL[i]) if (!seen.has(from[k])) { seen.set(from[k], seen.get(i)!); q.push(from[k]); }
+      for (const k of outL[i])
+        if (!seen.has(to[k])) {
+          seen.set(to[k], seen.get(i)!);
+          q.push(to[k]);
+        }
+      for (const k of inL[i])
+        if (!seen.has(from[k])) {
+          seen.set(from[k], seen.get(i)!);
+          q.push(from[k]);
+        }
     }
     for (const [i, l] of seen) {
       const e = ents[i];
@@ -350,7 +517,8 @@ function classify(kind: string, hasRecipe: boolean, f: number, fIn: number, fOut
 /** Reverse postorder from the sources: every node before its successors, except across the links
     that close a loop. */
 function sweepOrder(n: number, outL: number[][], to: Int32Array, inL: number[][]): number[] {
-  const seen = new Uint8Array(n), post: number[] = [];
+  const seen = new Uint8Array(n),
+    post: number[] = [];
   const visit = (root: number) => {
     if (seen[root]) return;
     const stack: [number, number][] = [[root, 0]];
@@ -360,8 +528,14 @@ function sweepOrder(n: number, outL: number[][], to: Int32Array, inL: number[][]
       const outs = outL[top[0]];
       if (top[1] < outs.length) {
         const nxt = to[outs[top[1]++]];
-        if (nxt >= 0 && !seen[nxt]) { seen[nxt] = 1; stack.push([nxt, 0]); }
-      } else { post.push(top[0]); stack.pop(); }
+        if (nxt >= 0 && !seen[nxt]) {
+          seen[nxt] = 1;
+          stack.push([nxt, 0]);
+        }
+      } else {
+        post.push(top[0]);
+        stack.pop();
+      }
     }
   };
   for (let i = 0; i < n; i++) if (!inL[i].length) visit(i);

@@ -7,86 +7,218 @@ import { type Path } from '../model/path.ts';
 import { dress } from './shade.ts';
 
 /** how wide the belt is, how thick its rails are and how high they stand, by grade. Two belts are never nearer than a metre */
-const GRADE: [number, number, number][] = [[0.62, 0.055, 0.055], [0.71, 0.07, 0.07], [0.79, 0.085, 0.085]];
+const GRADE: [number, number, number][] = [
+  [0.62, 0.055, 0.055],
+  [0.71, 0.07, 0.07],
+  [0.79, 0.085, 0.085],
+];
 export const grade = (tier?: number | null) => GRADE[(tier || 1) - 1] || GRADE[0];
 const MAXL = 256;
 
 /** what the shader should know about each belt */
 export class BeltState {
-  data = new Float32Array(MAXL * 4); tex: THREE.DataTexture;
-  constructor() { this.tex = new THREE.DataTexture(this.data, MAXL, 1, THREE.RGBAFormat, THREE.FloatType); this.tex.magFilter = this.tex.minFilter = THREE.NearestFilter; this.tex.needsUpdate = true; }
+  data = new Float32Array(MAXL * 4);
+  tex: THREE.DataTexture;
+  constructor() {
+    this.tex = new THREE.DataTexture(this.data, MAXL, 1, THREE.RGBAFormat, THREE.FloatType);
+    this.tex.magFilter = this.tex.minFilter = THREE.NearestFilter;
+    this.tex.needsUpdate = true;
+  }
   /** scroll in metres; light 0..1; fill 0..1.3 (flow over capacity); ghost 0..1 */
-  set(i: number, scroll: number, light: number, fill: number, ghost: number) { const k = (i % MAXL) * 4, d = this.data; d[k] = scroll % 64; d[k + 1] = light; d[k + 2] = fill; d[k + 3] = ghost; }
-  flush() { this.tex.needsUpdate = true; }
+  set(i: number, scroll: number, light: number, fill: number, ghost: number) {
+    const k = (i % MAXL) * 4,
+      d = this.data;
+    d[k] = scroll % 64;
+    d[k + 1] = light;
+    d[k + 2] = fill;
+    d[k + 3] = ghost;
+  }
+  flush() {
+    this.tex.needsUpdate = true;
+  }
 }
 
 /** thin a path: keep a sample wherever it bends or climbs */
 function keep(p: Path): number[] {
-  const out = [0]; let last = 0;
+  const out = [0];
+  let last = 0;
   for (let i = 1; i < p.n - 1; i++) {
-    const turn = p.tx[last] * p.tx[i] + p.tz[last] * p.tz[i] < 0.9985, climb = Math.abs(p.y[i] - (p.y[last] + (p.y[Math.min(p.n - 1, i + 1)] - p.y[last]) * ((i - last) / (i + 1 - last)))) > 0.004;
-    if (turn || climb || i - last >= 20) { if (last !== i - 1 && (turn || climb)) out.push(i - 1); out.push(i); last = i; }
+    const turn = p.tx[last] * p.tx[i] + p.tz[last] * p.tz[i] < 0.9985,
+      climb =
+        Math.abs(p.y[i] - (p.y[last] + (p.y[Math.min(p.n - 1, i + 1)] - p.y[last]) * ((i - last) / (i + 1 - last)))) > 0.004;
+    if (turn || climb || i - last >= 20) {
+      if (last !== i - 1 && (turn || climb)) out.push(i - 1);
+      out.push(i);
+      last = i;
+    }
   }
   out.push(p.n - 1);
   return out.filter((v, k) => !k || v !== out[k - 1]);
 }
 
-export interface BeltIn { path: Path; tier: number; i: number }
+export interface BeltIn {
+  path: Path;
+  tier: number;
+  i: number;
+}
 
 export function beltGeometry(list: BeltIn[]): THREE.BufferGeometry {
-  const pos: number[] = [], nor: number[] = [], uv: number[] = [], info: number[] = [], idx: number[] = [];
-  const v = (x: number, y: number, z: number, nx: number, ny: number, nz: number, u: number, s: number, i: number, kind: number, tier: number) => { pos.push(x, y, z); nor.push(nx, ny, nz); uv.push(u, s); info.push(i, kind, tier); return pos.length / 3 - 1; };
+  const pos: number[] = [],
+    nor: number[] = [],
+    uv: number[] = [],
+    info: number[] = [],
+    idx: number[] = [];
+  const v = (
+    x: number,
+    y: number,
+    z: number,
+    nx: number,
+    ny: number,
+    nz: number,
+    u: number,
+    s: number,
+    i: number,
+    kind: number,
+    tier: number,
+  ) => {
+    pos.push(x, y, z);
+    nor.push(nx, ny, nz);
+    uv.push(u, s);
+    info.push(i, kind, tier);
+    return pos.length / 3 - 1;
+  };
   for (const { path: p, tier, i } of list) {
-    const ks = keep(p), [wide, w, top] = grade(tier), W = wide / 2;
+    const ks = keep(p),
+      [wide, w, top] = grade(tier),
+      W = wide / 2;
     /* across the belt: position, height, normal, kind (0 surface, 1 rail, 2 skirt) */
     const strip = (a: [number, number], b: [number, number], n: [number, number], kind: number) => {
-      let pa = -1, pb = -1;
+      let pa = -1,
+        pb = -1;
       for (const k of ks) {
-        const s = (k / (p.n - 1)) * p.len, sx = p.tz[k], sz = -p.tx[k], q0 = Math.max(0, k - 1), q1 = Math.min(p.n - 1, k + 1), sl = (p.y[q1] - p.y[q0]) / ((q1 - q0) * (p.len / (p.n - 1)));
-        const ny = n[1] / Math.hypot(1, sl), nt = -sl * ny;
-        const A = v(p.x[k] + sx * a[0], p.y[k] + a[1], p.z[k] + sz * a[0], sx * n[0] + p.tx[k] * nt, ny, sz * n[0] + p.tz[k] * nt, a[0] / W, s, i, kind, tier);
-        const B = v(p.x[k] + sx * b[0], p.y[k] + b[1], p.z[k] + sz * b[0], sx * n[0] + p.tx[k] * nt, ny, sz * n[0] + p.tz[k] * nt, b[0] / W, s, i, kind, tier);
+        const s = (k / (p.n - 1)) * p.len,
+          sx = p.tz[k],
+          sz = -p.tx[k],
+          q0 = Math.max(0, k - 1),
+          q1 = Math.min(p.n - 1, k + 1),
+          sl = (p.y[q1] - p.y[q0]) / ((q1 - q0) * (p.len / (p.n - 1)));
+        const ny = n[1] / Math.hypot(1, sl),
+          nt = -sl * ny;
+        const A = v(
+          p.x[k] + sx * a[0],
+          p.y[k] + a[1],
+          p.z[k] + sz * a[0],
+          sx * n[0] + p.tx[k] * nt,
+          ny,
+          sz * n[0] + p.tz[k] * nt,
+          a[0] / W,
+          s,
+          i,
+          kind,
+          tier,
+        );
+        const B = v(
+          p.x[k] + sx * b[0],
+          p.y[k] + b[1],
+          p.z[k] + sz * b[0],
+          sx * n[0] + p.tx[k] * nt,
+          ny,
+          sz * n[0] + p.tz[k] * nt,
+          b[0] / W,
+          s,
+          i,
+          kind,
+          tier,
+        );
         if (pa >= 0) idx.push(pa, pb, B, pa, B, A);
-        pa = A; pb = B;
+        pa = A;
+        pb = B;
       }
     };
-    const low = -0.12, c = 0.014;
+    const low = -0.12,
+      c = 0.014;
     strip([W, 0], [-W, 0], [0, 1], 0);
     for (const g of [1, -1]) {
       /* rail: inner face, chamfer, top, chamfer, outer face down to the skirt */
-      const I = W, O = W + w, P: [number, number][] = [[I, 0], [I, top - c], [I + c, top], [O - c, top], [O, top - c], [O, low], [O - 0.05, low - 0.05]];
-      const N: [number, number][] = [[-1, 0], [-0.7, 0.7], [0, 1], [0.7, 0.7], [1, 0], [0.7, -0.7]];
+      const I = W,
+        O = W + w,
+        P: [number, number][] = [
+          [I, 0],
+          [I, top - c],
+          [I + c, top],
+          [O - c, top],
+          [O, top - c],
+          [O, low],
+          [O - 0.05, low - 0.05],
+        ];
+      const N: [number, number][] = [
+        [-1, 0],
+        [-0.7, 0.7],
+        [0, 1],
+        [0.7, 0.7],
+        [1, 0],
+        [0.7, -0.7],
+      ];
       for (let q = 0; q < N.length; q++) {
-        const a: [number, number] = [P[q][0] * g, P[q][1]], b: [number, number] = [P[q + 1][0] * g, P[q + 1][1]], n: [number, number] = [N[q][0] * g, N[q][1]];
-        if (g > 0) strip(b, a, n, q === 5 ? 2 : 1); else strip(a, b, n, q === 5 ? 2 : 1);
+        const a: [number, number] = [P[q][0] * g, P[q][1]],
+          b: [number, number] = [P[q + 1][0] * g, P[q + 1][1]],
+          n: [number, number] = [N[q][0] * g, N[q][1]];
+        if (g > 0) strip(b, a, n, q === 5 ? 2 : 1);
+        else strip(a, b, n, q === 5 ? 2 : 1);
       }
     }
     /* legs */
-    const step = 1.5, m = Math.max(1, Math.round((p.len - 0.6) / step));
+    const step = 1.5,
+      m = Math.max(1, Math.round((p.len - 0.6) / step));
     for (let q = 0; q <= m; q++) {
-      const s = 0.3 + ((p.len - 0.6) * q) / m, k = Math.round((s / p.len) * (p.n - 1)), h = p.y[k] - 0.13; if (k < 0 || h < 0.02) continue;
-      const tx = p.tx[k], tz = p.tz[k], sx = tz, sz = -tx;
+      const s = 0.3 + ((p.len - 0.6) * q) / m,
+        k = Math.round((s / p.len) * (p.n - 1)),
+        h = p.y[k] - 0.13;
+      if (k < 0 || h < 0.02) continue;
+      const tx = p.tx[k],
+        tz = p.tz[k],
+        sx = tz,
+        sz = -tx;
       for (const g of [-1, 1]) {
-        const cx = p.x[k] + sx * g * (W + 0.02), cz = p.z[k] + sz * g * (W + 0.02), r = 0.035;
-        for (const [dx, dz] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
-          const ex = -dz, ez = dx, X = cx + dx * r, Z = cz + dz * r;
-          const a = v(X - ex * r, 0, Z - ez * r, dx, 0, dz, 0, s, i, 3, tier), b = v(X + ex * r, 0, Z + ez * r, dx, 0, dz, 0, s, i, 3, tier), c2 = v(X + ex * r, h, Z + ez * r, dx, 0, dz, 0, s, i, 3, tier), d = v(X - ex * r, h, Z - ez * r, dx, 0, dz, 0, s, i, 3, tier);
+        const cx = p.x[k] + sx * g * (W + 0.02),
+          cz = p.z[k] + sz * g * (W + 0.02),
+          r = 0.035;
+        for (const [dx, dz] of [
+          [1, 0],
+          [0, 1],
+          [-1, 0],
+          [0, -1],
+        ]) {
+          const ex = -dz,
+            ez = dx,
+            X = cx + dx * r,
+            Z = cz + dz * r;
+          const a = v(X - ex * r, 0, Z - ez * r, dx, 0, dz, 0, s, i, 3, tier),
+            b = v(X + ex * r, 0, Z + ez * r, dx, 0, dz, 0, s, i, 3, tier),
+            c2 = v(X + ex * r, h, Z + ez * r, dx, 0, dz, 0, s, i, 3, tier),
+            d = v(X - ex * r, h, Z - ez * r, dx, 0, dz, 0, s, i, 3, tier);
           idx.push(b, a, d, b, d, c2);
         }
       }
     }
   }
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-  g.setAttribute('aUv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('aInfo', new THREE.Float32BufferAttribute(info, 3));
-  g.setIndex(idx); if (pos.length) g.computeBoundingSphere(); return g;
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('aUv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('aInfo', new THREE.Float32BufferAttribute(info, 3));
+  g.setIndex(idx);
+  if (pos.length) g.computeBoundingSphere();
+  return g;
 }
 
 export function beltMaterial(state: BeltState): THREE.MeshStandardMaterial {
   return dress(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6, metalness: 0 }), {
-    key: 'belt', batch: true,
+    key: 'belt',
+    batch: true,
     uniforms: { uBelt: { value: state.tex }, uShow: beltShow },
-    vertexPars: 'attribute vec2 aUv; attribute vec3 aInfo; varying vec2 vBuv; varying vec3 vInfo; varying vec4 vBst; uniform sampler2D uBelt;',
+    vertexPars:
+      'attribute vec2 aUv; attribute vec3 aInfo; varying vec2 vBuv; varying vec3 vInfo; varying vec4 vBst; uniform sampler2D uBelt;',
     vertex: `vBuv = aUv; vInfo = aInfo; vBst = texelFetch(uBelt, ivec2(int(aInfo.x + .5), 0), 0);`,
     fragmentPars: 'varying vec2 vBuv; varying vec3 vInfo; varying vec4 vBst; uniform vec4 uShow;',
     color: `
