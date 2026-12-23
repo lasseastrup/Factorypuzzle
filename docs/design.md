@@ -78,6 +78,8 @@ sunflower packs its seeds. The last dial does not close. It blooms.
 None of this is faked: `solve()` runs on the plot flattened 14 copies deep. `test/solver.test.ts`
 asserts every convergent.
 
+![The last page, holding itself](img/box.jpg)
+
 ## 4. Story: the Manual
 
 The narrator is the instruction manual, reading itself aloud.
