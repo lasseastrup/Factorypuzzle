@@ -50,7 +50,7 @@
     },
     async voice(n) {
       const o = reel(n, []); o.birdAt = 1e9; await Promise.all(F.said.map((s) => o.load(s[1])));
-      let next = 0, stop = 0; for (let i = 0; i < n * HZ; i++) { const t = i / HZ, w = t < 48 ? 'meadow' : t < 66 ? 'highlands' : t < 72 ? 'sea' : t < 91 ? 'void' : 'meadow'; o.frame(1 / HZ, mood(t, w)); while (next < F.said.length && F.said[next][0] <= t + 1e-6) { const id = F.said[next++][1]; o.voice(id); if (id === 'self.card.3') stop = t + 1.35; } if (stop && t >= stop) { stop = 0; o.hush(); } }
+      let next = 0, stop = 0; for (let i = 0; i < n * HZ; i++) { const t = i / HZ, w = t < 48 ? 'meadow' : t < 66 ? 'highlands' : t < 72 ? 'sea' : t < 91 ? 'void' : 'meadow'; o.frame(1 / HZ, mood(t, w)); while (next < F.said.length && F.said[next][0] <= t + 1e-6) { const id = F.said[next++][1]; o.voice(id); if (F.lengths[id] < R.voices[id]) stop = t + F.lengths[id]; } if (stop && t >= stop) { stop = 0; o.hush(); } }
     },
   };
 })();

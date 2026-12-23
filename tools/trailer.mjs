@@ -4,6 +4,7 @@
      node tools/trailer.mjs stills            a contact sheet of the whole cut
      node tools/trailer.mjs frames [ids…]     every frame of every shot (hours, without a graphics card)
      node tools/trailer.mjs sound             the machines, the score and the narrator, each on a reel of their own
+     node tools/trailer.mjs mix               only the sound of it
      node tools/trailer.mjs cut               put it all together
 
    Needs Playwright and ffmpeg, and Python with numpy for the mix. Set FILM to say where the reels go, SIZE=1280x720 or
@@ -36,7 +37,7 @@ async function stage(n, { w = W, h = H, q = Q, mute = true } = {}) {
   await p.goto(`${url}?step&q=${q}&dpr=1&preserve${n ? '' : '&fresh'}${mute ? '&mute' : ''}`); await p.waitForFunction('window.__ratio && window.__ratio.ready');
   for (const f of ['rig.js', 'shots.js']) await p.addScriptTag({ content: readFileSync(join(HERE, 'trailer', f), 'utf8') }); return { b, p };
 }
-const list = await (async () => { const { b, p } = await stage(0, { w: 64, h: 36, q: 'low' }); const l = await p.evaluate(() => __film.shots.map(({ id, at, len, book, blur }) => ({ id, at, len, book, blur }))); await b.close(); return l; })();
+const { shots: list, said } = await (async () => { const { b, p } = await stage(0, { w: 64, h: 36, q: 'low' }); const l = await p.evaluate(() => ({ shots: __film.shots.map(({ id, at, len, book, blur }) => ({ id, at, len, book, blur })), said: __film.said.map(([at, id]) => ({ at, id, len: __film.lengths[id] })) })); await b.close(); return l; })();
 const LENGTH = Math.max(...list.map((s) => s.at + s.len)), wanted = only.length ? list.filter((s) => only.some((o) => s.id === o || s.id.startsWith(o + '-'))) : list;
 
 /** several at a time, longest first */
@@ -78,5 +79,5 @@ const run = (cmd, args) => new Promise((ok, no) => { const c = spawn(cmd, args, 
 if (what === 'stills') { const each = +(process.env.EACH || 3); await crew([...wanted].sort((a, b) => b.len - a.len), (s) => film(s, (n) => { const k = s.len > 8 ? each * 3 : s.len < 1 ? 1 : each; return Array.from({ length: k }, (_, i) => Math.round(((i + 0.5) / k) * (n - 1))); })); }
 else if (what === 'frames') await crew([...wanted].sort((a, b) => b.len * (b.blur ? 3 : 1) - a.len * (a.blur ? 3 : 1)), (s) => film(s));
 else if (what === 'sound') { if (!only.length || only.includes('band')) await band(); await crew(only.length ? wanted : list, machines); }
-else if (what === 'cut') { writeFileSync(join(FILM, 'list.json'), JSON.stringify(list)); execFileSync('python3', [join(HERE, 'trailer', 'mix.py'), FILM], { stdio: 'inherit' }); await run('python3', [join(HERE, 'trailer', 'join.py'), FILM, String(W), String(H)]); }
+else if (what === 'mix' || what === 'cut') { writeFileSync(join(FILM, 'list.json'), JSON.stringify({ shots: list, said })); execFileSync('python3', [join(HERE, 'trailer', 'mix.py'), FILM], { stdio: 'inherit' }); if (what === 'cut') await run('python3', [join(HERE, 'trailer', 'join.py'), FILM, String(W), String(H)]); }
 server.close(); void existsSync; void readdirSync;

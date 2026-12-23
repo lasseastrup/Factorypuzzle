@@ -12,7 +12,7 @@ def one(job):
     a = sum(LUT[np.asarray(Image.open(f).convert('RGB'))] for f in src) / len(src); Image.fromarray((np.clip(a, 0, 1) ** (1 / 2.2) * 255 + 0.5).astype(np.uint8)).resize((W, H), Image.LANCZOS).save(out, quality=97, subsampling=0)
 
 if __name__ == '__main__':
-    shots = json.load(open(os.path.join(FILM, 'list.json'))); shutil.rmtree(SEQ, ignore_errors=True); os.makedirs(SEQ); jobs = []; n = round(max(s['at'] + s['len'] for s in shots) * HZ)
+    shots = json.load(open(os.path.join(FILM, 'list.json')))['shots']; shutil.rmtree(SEQ, ignore_errors=True); os.makedirs(SEQ); jobs = []; n = round(max(s['at'] + s['len'] for s in shots) * HZ)
     for s in shots:
         d = os.path.join(FILM, 'frames', s['id']); have = {}
         for f in sorted(os.listdir(d)) if os.path.isdir(d) else []: have.setdefault(int(f[:4]), []).append(os.path.join(d, f))

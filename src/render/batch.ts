@@ -25,7 +25,8 @@ export interface PartDef { geo: THREE.BufferGeometry; mat: THREE.Material; shado
 
 export class Batch {
   group = new THREE.Group(); private pools = new Map<string, Pool>(); private parts: (key: string) => PartDef | null;
-  /** anything smaller than this many metres on screen is skipped */
+  /** less than one while drawing what is not there yet */
+  veil = 1;
   constructor(parts: (key: string) => PartDef | null) { this.parts = parts; }
   begin() { for (const p of this.pools.values()) p.n = 0; }
   /** r g b: multiplied into the colour. heat, rim highlight, flash, spare. */
@@ -40,7 +41,7 @@ export class Batch {
     const i = p.n++;
     m.toArray(p.mesh.instanceMatrix.array as any, i * 16);
     const c = p.col.array as Float32Array, f = p.fx.array as Float32Array, k = i * 4;
-    c[k] = r; c[k + 1] = g; c[k + 2] = b; c[k + 3] = a; f[k] = heat; f[k + 1] = rim; f[k + 2] = flash; f[k + 3] = aux;
+    c[k] = r; c[k + 1] = g; c[k + 2] = b; c[k + 3] = a * this.veil; f[k] = heat; f[k + 1] = rim; f[k + 2] = flash; f[k + 3] = aux;
   }
   end() {
     for (const p of this.pools.values()) {

@@ -27,7 +27,8 @@ The last puzzle in the game is to break it.
    same solved value. If two of them could disagree, one of them is a bug.
 3. **Everything is inside something.** Navigation, story, progression and the final twist are all the
    same gesture: zoom.
-4. **Never cut.** No loading screens, no fades to a menu. The camera goes there.
+4. **Never cut.** No loading screens and no menu that is somewhere else. The camera goes there. (One
+   exception: jumping to a distant page from the contents dips to black for a moment.)
 5. **The numbers are honest.** The ending is not scripted maths. It falls out of the solver.
 
 ## 2. The dial
@@ -109,8 +110,11 @@ colour and foxes, because they are not in the manual. It never mocks the player.
 
 ## 5. Structure
 
-One continuous zoom replaces the menu: **box → plot → world → the world outside it**. The plots of a
-movement stand in one landscape. Finished ones keep running.
+One continuous zoom replaces the menu: **box → page → world → the world outside it**. The pages of a
+movement lie in one landscape. Finished ones keep running.
+
+A level is called a *page* everywhere the player can see, because it is one: a printed sheet, with a
+title, a margin, a number, and the law along its foot.
 
 Worlds begin dormant: grey, still, quiet. When a level's shape closes, colour rolls out from its bell
 across the land — grass stands up, flowers open, lamps light. Finishing a movement means the whole place
@@ -167,17 +171,29 @@ the edges, and lit like a miniature on a bench. Warm light, long lens, shallow f
 
 ## 7. Sound
 
-- Sim time is locked to audio time. Strikes are predicted and scheduled ahead, so they are
-  sample-accurate rather than frame-accurate.
-- Everything lands on a 1/12 s grid. Every balanced rate has a period that is a whole number of twelfths,
-  so balance *is* being in time.
-- Machine → role: drill (low drum), furnace (breath and low bell), press (anvil), mill (plucked mid),
-  lathe (light, high, fast), assembler (chord). Pitch follows a four-chord, twelve-second progression.
-- Bells play the level's melody, one note per delivery.
-- Layers enter with health: pads always; bass once something runs clean; strings when everything does; the
-  full theme when the shape closes.
-- The Manual's voice begins band-limited, like an old recording, and gains bandwidth and closeness with
-  each movement.
+There is one piece of music. It is forty-eight seconds long, at two beats a second: sixteen chords of
+three seconds each, `D G Em A · Bm G D A · D G Em A · G A Bm A7`, all in the same seven notes.
+
+- **Each world is the same piece from a different home.** The notes do not change; which of them is
+  "home" does (D, E, G, B, and in the last world nowhere), so the Meadow is major, the Highlands Dorian,
+  the Sea Lydian and the Snow minor.
+- **Each world also has its own strand of the tune.** There are four, written against each other so that
+  they can be played at once. The player hears them one at a time, hours apart. They meet on the last page.
+- **A strand has a note for every half second, and a bell plays whichever one it lands on.** A slow bell
+  picks out the bones of the tune; a quick one fills it in. Any two bells, whatever their quotas, are
+  playing the same tune at different magnifications, so nothing the player builds can be out of key.
+- Strikes are announced by the simulation a moment before they happen and scheduled in audio time, so they
+  are exact to the sample and not to the frame.
+- Machine → player: drill (low drum), furnace (breath and a low bar), press (anvil), mill (plucked string,
+  or whatever the world plucks), lathe (small bright metal), crucible (bowed glass), tumbler (rain),
+  assembler (a chord), loom (a choir).
+- Players join as things go well: a pad always, bass once something runs clean, strings when everything
+  does, percussion and the tune when the shape is closing.
+- Every instrument is synthesised when the game starts, in a worker, and there are no samples: struck bars
+  and bells by their modes, strings by delay lines, voices by formants. So are the rooms they are heard in,
+  one for each world.
+- The Manual's voice begins as a worn recording, band-limited and crackling, and gains bandwidth and
+  closeness with each movement. By the end it is in the room.
 
 ## 8. Rules of the simulation (inherited, extended)
 
@@ -191,22 +207,25 @@ the edges, and lit like a miniature on a bench. Warm light, long lens, shallow f
 - Boxes are deep copies. A box has no behaviour: it is flattened before solving.
 - Exception, once: a box that *is* the plot is flattened recursively to a fixed depth, the innermost copy
   standing in as a plain fork.
+- The solver says what a design is worth. The transport, item by item, says what is happening now. They are
+  written separately, and the test suite checks that they agree.
 
 ## 9. Architecture
 
 ```
 src/
-  core/     maths, rng, save, events — no DOM
-  sim/      items & machines, solver, flatten, transport — no DOM, no three
-  model/    plot editing: placement, routing (A*), splicing, commands, undo — no DOM, no three
-  data/     levels, reference solutions, narration script, daily generator
-  render/   engine & post stack, materials, geometry kit, machines, belts, items, fx, worlds, portals
-  audio/    context, instruments, conductor, voice
-  ui/       HUD, tray, dials, inspector, title, codex, settings, photo
-  game/     the glue: camera focus stack, input, tutorial, story director, meta
+  sim/      items & machines, the solver, flattening, transport. No DOM, no three
+  model/    editing a page: placing, routing (A*), splicing, folding, undo, packing. No DOM, no three
+  data/     the pages and their solutions, hints, the page of the day
+  story/    the script
+  render/   engine & post stack, materials, geometry kit, machines, belts, items, land, worlds, stage
+  audio/    the score, the instruments, the orchestra
+  ui/       everything that is not in the world
+  game/     the glue: hands, desk, director, story, sheets, saves, the page of the day, visitors
   main.ts
 build.mjs   esbuild → one self-contained index.html (voice files sit beside it in assets/voice)
-test/       node --test, plus Playwright play-throughs
+test/       node --test
+tools/      a server, the recording studio (voice.mjs), the film crew (trailer.mjs)
 ```
 
 `sim/` and `model/` never import three.js or touch the DOM, so every rule in the game can be tested in
@@ -215,10 +234,21 @@ milliseconds. `index.html` is generated; edit `src/`.
 **Rendering a world inside a world.** Each world is its own scene with its own sun. A dome is a portal:
 the inner scene is rendered with the outer camera carried through the dome's transform, and the glass
 samples it in screen space. Because it is the same camera, swapping which world is "outside" while the
-dome fills the frame is invisible. That is the whole trick, in both directions.
+dome fills the frame is invisible. That is the whole trick, in both directions. It is also how the last
+world can be under a dome in the first: the chain is a ring.
 
 **Rendering a box.** Interiors are the same factory content under a scaled matrix, drawn from the same
 instance pools. The self-containing box is that, recursively.
 
 **Quality** adapts: resolution, AO, depth of field, shadow size, grass density and portal depth all step
 down when frame time demands it.
+
+## 10. After the book
+
+- **Today's page.** A new one every day, the same for everybody, made by a generator that will only publish
+  what its own solver has solved, with a name, a hint and three jewels. It lies in the Meadow.
+- **The Atelier.** An empty page on a floating slab, every machine, no quota, and any box the player has
+  folded.
+- **Links.** Any page can be sent to somebody as a link. The whole factory is in it. Nothing is uploaded,
+  and what arrives is checked before any of it is believed.
+- **The fox** is not in the manual.

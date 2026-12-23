@@ -4,7 +4,7 @@
 import { ITEMS, MACHINES, type ItemId } from '../sim/defs.ts';
 import type { TrayCard } from '../game/desk.ts';
 import type { Icons } from '../render/icons.ts';
-import { h, icon, jewel, set, svg, type Kid } from './dom.ts';
+import { framed, h, icon, jewel, set, svg, type Kid } from './dom.ts';
 
 export interface DialInfo { item: ItemId; want: number; free?: boolean }
 export interface TagInfo {
@@ -47,7 +47,7 @@ export class UI {
 
   /* ------------------------------------------------------------------------ a page */
 
-  page(folio: string, title: string, law?: string) { set(this.nm, h('span.up', null, folio), h('b', null, title), law ? h('i', null, law) : null); }
+  page(folio: string, title: string, law?: string) { this.nm.classList.toggle('long', title.length > 12); set(this.nm, h('span.up', null, folio), h('b', null, title), law ? h('i', null, law) : null); }
   setDials(list: DialInfo[]) {
     this.dials = []; set(this.dl, list.map((d) => {
       const n = Math.max(1, Math.round(d.want / 5)), R = 24.4, few = n <= 36; let g = '', poly = '';
@@ -77,7 +77,7 @@ export class UI {
     this.lift();
   }
   /** the words sit just above the tray, however tall it is */
-  lift() { this.el.style.setProperty('--foot', this.foot.offsetHeight + 'px'); }
+  lift() { const p = this.photoEl; this.el.style.setProperty('--foot', (p && !p.classList.contains('hide') ? p.offsetHeight : this.foot.offsetHeight) + 'px'); }
   forgetCards() { this.seen.clear(); this.cardKey = ''; }
   arm(key: string | null) { this.armed = key; for (const [k, e] of this.cardEls) { e.classList.toggle('on', k === key); e.setAttribute('aria-pressed', String(k === key)); } }
   point(key: string | null) { for (const [k, e] of this.cardEls) e.classList.toggle('point', k === key); }
@@ -153,7 +153,12 @@ export class UI {
   sw(v: boolean, label: string, f: (v: boolean) => void) { const b = h('button.sw' + (v ? '.on' : ''), { type: 'button', role: 'switch', 'aria-checked': v, 'aria-label': label, onclick: () => { v = !v; b.classList.toggle('on', v); b.setAttribute('aria-checked', String(v)); f(v); } }); return b; }
   range(v: number, label: string, f: (v: number) => void, min = 0, max = 1, step = 0.01) { return h('input', { type: 'range', min, max, step, value: v, 'aria-label': label, oninput: (e: Event) => f(+(e.target as HTMLInputElement).value) }); }
 
-  photo(body: Kid[] | null) { if (!body) { this.photoEl.classList.add('hide'); return; } set(this.photoEl, body); this.photoEl.classList.remove('hide'); }
+  /** a photograph, still wet */
+  print(url: string, title: string, file: string) {
+    this.closeSheet(); const save = h('a.go', { href: url, download: file }, icon('down', 19), 'Save it'), v = h('div.print', { role: 'dialog', 'aria-label': 'A picture', onclick: (e: Event) => { if (e.target === v) this.closeSheet(); } }, h('figure', null, h('img', { src: url, alt: title }), h('figcaption', null, h('i', null, title), h('span', null, 'Ratio'))), h('div.row', null, framed ? h('p', null, this.touch ? 'Press and hold it to keep it.' : 'Right-click it to keep it.') : save, h('button.go.ghost.x', { type: 'button', onclick: () => this.closeSheet() }, 'Another')));
+    this.el.append(v); this.sheetOpen = v; setTimeout(() => (v.querySelector('.go') as HTMLElement)?.focus({ preventScroll: true }), 50);
+  }
+  photo(body: Kid[] | null) { if (!body) { this.photoEl.classList.add('hide'); this.lift(); return; } set(this.photoEl, body); this.photoEl.classList.remove('hide'); this.lift(); }
   credits(lines: Kid[] | null, secs = 60) { if (!lines) { this.credEl.classList.add('hide'); this.credEl.replaceChildren(); return; } set(this.credEl, h('div', { style: `--t:${secs}s` }, lines)); this.credEl.classList.remove('hide'); }
   hidden(v: boolean) { this.el.classList.toggle('off', v); }
 }

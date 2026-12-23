@@ -164,6 +164,7 @@ ${o.fragmentPars || ''}`)
 float mt = metalness, rg = roughness; vec3 glowOut = vec3(0.); vec3 wnG = normalize(vWN);
 ${o.batch ? 'diffuseColor.rgb *= vCol4.rgb;' : ''}
 ${o.surf ? 'finish(diffuseColor.rgb, mt, rg, glowOut, vSurf, vObj, normalize(vObjN), vWorld, wnG);' : ''}
+${o.batch && o.surf ? 'if (vCol4.a < .9) { /* only a drawing of it */ float lu = dot(diffuseColor.rgb, vec3(.35, .55, .1)); diffuseColor.rgb = vec3(.02, .1, .2) + vec3(.05, .2, .3) * lu; glowOut = vec3(.03, .3, .62) * (.35 + 1.1 * lu); mt = 0.; rg = .5; if (fract(dot(vWorld, vec3(1.7, 2.3, 1.7)) - uTime * .35) < .2) glowOut *= 1.7; }' : ''}
 ${o.color || ''}`)
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor = clamp(rg, .045, 1.); ${o.rough || ''}`)
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = mt;')

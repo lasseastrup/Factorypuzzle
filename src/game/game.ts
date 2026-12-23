@@ -281,12 +281,13 @@ export class Game {
     if (n === 1) this.ui.toast(h, false, 6500); else if (n === 2) this.ui.toast('Where the machines go.'); else this.ui.toast('And how they join up.');
   }
   /** what is still to be done, from the reference solution, drawn in blue */
-  private blueprint(v: PlotView): Ghost[] {
-    const d = this.desk!, n = this.hint.get(d.level.id) || 0; if (n < 2) return []; const S = solved(d.level.id); let q: Plot | null = S.plot;
-    if (d.path.length) { const b = d.boxAt(d.path); if (d.sealed || !b?.design) return []; const s = S.plot.ents.find((e) => e.type === 'box' && e.def && !e.def.golden); q = s ? (s.def as Plot) : null; } if (!q) return [];
-    const p = d.view, out: Ghost[] = []; for (const e of q.ents) { if (e.fixed || e.type === 'junction' || MACHINES[e.type].kind === 'term') continue; if (p.ents.some((o) => o.type === e.type && Math.hypot(o.x - e.x, o.z - e.z) < 1.1)) continue; out.push({ type: e.type, x: e.x, z: e.z, rot: e.rot, item: e.recipe as ItemId, def: e.def as Plot, self: e.self, ok: true, blue: true, a: 0.8 }); }
-    if (n >= 3) { v.G.copy(this.desk!.path.length ? v.frameOf(d.path) : v.M); const t = this.clock; for (const l of q.links) { const N = Math.max(2, Math.round(l.path.len / 0.5)); for (let i = 0; i < N; i++) { const s = ((i + ((t * 1.2) % 1)) / N) * l.path.len; pointAt(l.path, Math.min(s, l.path.len), PT); v.mark(PT.x, 0.06, PT.z, Math.atan2(PT.tx, PT.tz), 0.12, 0.3, [0.3, 0.85, 1.5], 0.95); } } }
-    return out;
+  private drawing: { key: string; ghosts: Ghost[]; plan: Plot | null } = { key: '', ghosts: [], plan: null };
+  private blueprint() {
+    const d = this.desk!, n = this.hint.get(d.level.id) || 0, key = `${d.level.id},${n},${d.edits},${d.path.join('/')}`, B = this.drawing; if (B.key === key) return B; B.key = key; B.ghosts = []; B.plan = null; if (n < 2) return B;
+    const S = solved(d.level.id); let q: Plot | null = S.plot; if (d.path.length) { const b = d.boxAt(d.path); if (d.sealed || !b?.design) return B; const s = S.plot.ents.find((e) => e.type === 'box' && e.def && !e.def.golden); q = s ? (s.def as Plot) : null; } if (!q) return B;
+    /* who here is who there */ const p = d.view, who = new Map<string, string>(); for (const e of q.ents) { const o = p.ents.find((o) => o.type === e.type && Math.hypot(o.x - e.x, o.z - e.z) < 1.1); if (o) who.set(e.id, o.id); else if (!e.fixed && e.type !== 'junction' && MACHINES[e.type].kind !== 'term') B.ghosts.push({ type: e.type, x: e.x, z: e.z, rot: e.rot, item: e.recipe as ItemId, def: e.def as Plot, self: e.self, ok: true, blue: true, a: 0.8 }); }
+    if (n >= 3) { const left = q.links.filter((l) => !p.links.some((k) => k.from === who.get(l.from) && k.to === who.get(l.to))); if (left.length) B.plan = { ...q, links: left }; }
+    return B;
   }
 
   /* ------------------------------------------------------------------------ what a thing is up to */
@@ -329,7 +330,7 @@ export class Game {
     if (!mine) { v.draw(o); return; } const d = this.desk!; v.plot = d.view; o.path = d.path.length ? d.path.join('/') + '/' : ''; const quiet = this.cine || this.photo; if (quiet) o.quiet = this.photo;
     if (!quiet) {
       o.hover = this.hover; o.select = this.select; o.fresh = d.trial?.ok ? d.trial.fresh : null; o.skip = this.skip; const lit = new Map<string, number>(), focus = this.select || this.hover; if (focus) for (const l of d.plot.links) if (l.from === focus || l.to === focus) lit.set(l.id, this.select ? 0.5 : 0.25); o.lit = lit;
-      o.ghosts = [...this.ghosts, ...(this.hint.size ? this.blueprint(v) : [])]; v.G.copy(d.path.length ? v.frameOf(d.path) : v.M); this.director.draw(v); if (this.hands.wire) { const q = this.hands.wire; v.ringAt(q.x, 0.4, q.z, 0.42 + 0.05 * Math.sin(this.clock * 6), q.ok ? [1.2, 0.95, 0.5] : [1.8, 0.25, 0.15], 0.9); }
+      o.ghosts = this.ghosts; if (this.hint.size) { const B = this.blueprint(); if (B.ghosts.length) o.ghosts = [...this.ghosts, ...B.ghosts]; o.plan = B.plan; } v.G.copy(d.path.length ? v.frameOf(d.path) : v.M); this.director.draw(v); if (this.hands.wire) { const q = this.hands.wire; v.ringAt(q.x, 0.4, q.z, 0.42 + 0.05 * Math.sin(this.clock * 6), q.ok ? [1.2, 0.95, 0.5] : [1.8, 0.25, 0.15], 0.9); }
     }
     v.draw(o); v.plot = d.root;
   }

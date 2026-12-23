@@ -5,7 +5,7 @@ import { ITEMS, MACHINES, type ItemId, type MachineType } from '../sim/defs.ts';
 import { pack, toCode } from '../model/pack.ts';
 import type { Ent } from '../model/types.ts';
 import { ORDER } from '../render/worlds.ts';
-import { h, icon, jewel, type Kid } from '../ui/dom.ts';
+import { framed, h, icon, jewel, type Kid } from '../ui/dom.ts';
 import { fmt, wordmark } from '../ui/ui.ts';
 import { ATELIER, NUMERAL, START, type Game } from './game.ts';
 import { today } from './daily.ts';
@@ -18,7 +18,7 @@ export function menu(g: Game) {
   const S = g.S, n = Object.keys(S.done).length, j = Object.values(S.done).reduce((a, d) => a + d.jewels.filter(Boolean).length, 0);
   const go = (f: () => void) => () => { g.ui.closeSheet(); f(); };
   g.ui.sheet('Ratio', n ? `${n} of ${LEVELS.length} pages, ${j} of ${LEVELS.length * 3} jewels.` : 'A manual, in five movements.', [
-    h('div', { style: 'display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px' }, btn('Contents', () => contents(g), '.ghost', 'book'), btn('The machines', () => codex(g), '.ghost', 'gear'), g.S.done.escapement || S.settings.all ? btn('Today\'s page', go(() => today(g)), '.ghost', 'dice') : null, g.ended || S.settings.all ? btn('Atelier', go(() => g.director.travel('void', 1)), '.ghost', 'pen') : null, btn('Take a picture', go(() => g.director.photo(true)), '.ghost', 'camera'), g.desk ? btn('Share this page', () => void share(g), '.ghost', 'share') : null, g.desk && !g.desk.sealed ? btn('Start it over', () => { const d = g.desk!; g.ui.closeSheet(); d.clear(); g.sound.ui('remove'); g.ui.toast('Undo brings it back.'); }, '.ghost', 'wipe') : null),
+    h('div', { style: 'display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px' }, btn('Contents', () => contents(g), '.ghost', 'book'), btn('The machines', () => codex(g), '.ghost', 'gear'), g.S.done.escapement || S.settings.all ? btn('Today\'s page', go(() => today(g)), '.ghost', 'dice') : null, g.ended || S.settings.all ? btn('Atelier', go(() => g.director.travel('void', 1)), '.ghost', 'pen') : null, btn('Take a picture', go(() => g.director.photo(true)), '.ghost', 'camera'), g.desk && !framed ? btn('Share this page', () => void share(g), '.ghost', 'share') : null, g.desk && !g.desk.sealed ? btn('Start it over', () => { const d = g.desk!; g.ui.closeSheet(); d.clear(); g.sound.ui('remove'); g.ui.toast('Undo brings it back.'); }, '.ghost', 'wipe') : null),
     h('div', { style: 'height:16px' }), ...settingsRows(g), h('div', { style: 'height:14px' }), h('div.keys', null, keys(g.ui.touch).map(([k, t]) => [h('kbd', null, k), h('span', null, t)]))]);
 }
 const keys = (touch: boolean): [string, string][] => touch
@@ -67,7 +67,7 @@ export function photo(g: Game, on: boolean) {
   U.photo([L('Height', 0.6, (v) => { st.to.pitch = v; }, 0.08, 1.5), L('Around', 0, (v) => { st.to.yaw = v; }, -3.14, 3.14), L('Lens', 24, (v) => { const f = Math.tan((st.to.fov || 24) * Math.PI / 360) / Math.tan(v * Math.PI / 360); st.to.fov = v; st.to.dist *= f; }, 12, 55), L('Focus', 1.6, (v) => { st.to.aperture = v; }, 0, 4), L('Light', 1, (v) => { st.exposure = v; }, 0.5, 1.8), L('Tilt', 0, (v) => { st.to.roll = v; }, -0.5, 0.5), btn('Keep it', () => void snap(g), '', 'camera'), h('button.rb', { type: 'button', 'aria-label': 'Done', onclick: () => photo(g, false) }, icon('close'))]);
 }
 async function snap(g: Game) {
-  const u = await g.still(2560, 1440); g.sound.ui('shutter'); const a = document.createElement('a'); a.href = u; a.download = 'ratio.png'; a.click(); setTimeout(() => URL.revokeObjectURL(u), 20000); g.ui.toast('Kept.');
+  const u = await g.still(2560, 1440), what = g.desk ? g.desk.level.title : WORLDS.find((w) => w.id === g.worldId)!.name; g.sound.ui('shutter'); g.ui.print(u, what, `ratio-${what.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.png`); setTimeout(() => URL.revokeObjectURL(u), 600000);
 }
 
 /* ------------------------------------------------------------------------ passing pages on */

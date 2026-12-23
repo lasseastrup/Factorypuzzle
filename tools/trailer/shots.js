@@ -84,7 +84,8 @@
     [73.0, 'self.card.3', 'There is one law.'], [75.05, 'self.card.4', 'No box may contain itself.'], [79.3, 'self.close.5', '…You could go on like that forever.'],
     [92.0, 'bark.fox.1', ['There is a fox.', 1.7], ['The fox isn’t in the manual.', 3.8]],
   ];
-  F.lengths = R.voices;
+  /* one of them is interrupted */
+  F.lengths = { ...R.voices, 'self.card.3': 1.3 };
   /* and what is only written */
   F.cards = [[25.2, 28.1, 'Every machine is an instrument'], [54.15, 56.8, 'Every world is inside another'], [70, 71.95, 'And there is one law']];
 
