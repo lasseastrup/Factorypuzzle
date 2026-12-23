@@ -2,7 +2,8 @@
 import test, { describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { Hand, LEVELS, disk, game, log, sit, until, wait, win } from './rig.ts';
-import { openLevel, replay, solved } from '../src/model/level.ts';
+import { openBox, openLevel, replay, solved } from '../src/model/level.ts';
+import { spread } from '../src/ui/spread.ts';
 import { connect, move, place, remove, type Attempt } from '../src/model/edit.ts';
 import { pack, unpack } from '../src/model/pack.ts';
 import { footprint } from '../src/model/types.ts';
@@ -10,6 +11,7 @@ import { levelById } from '../src/data/levels.ts';
 import { CROSS } from '../src/render/stage.ts';
 
 const card = (type: string) => (c: any) => c.type === type && !c.design && !c.fold && !c.self, P = (g: any) => g.desk.root, of = (g: any, type: string) => P(g).ents.find((e: any) => e.type === type);
+const done = (a: Attempt) => { assert.ok(a.ok, a.why); return a.plot; };
 const belts = (g: any) => P(g).links.length, input = (type: string) => ({ matches: (s: string) => s.split(',').some((q) => q.trim() === 'input' || q.trim() === `[type=${type}]`), closest: () => null });
 const GLASS: [number, number][] = [[320, 568], [360, 640], [360, 740], [375, 667], [390, 664], [390, 844], [393, 659], [412, 732], [430, 932], [667, 375], [844, 390], [820, 1180], [1280, 720], [2560, 1080]];
 
@@ -102,6 +104,17 @@ describe('what it says about itself', () => {
   test('a machine says what it is waiting for, not what it is not', async () => {
     const g = await sit('escapement'); g.desk.fill(solved('escapement').plot); const s = P(g).links.find((l: any) => l.item === 'screw'); g.desk.tier(s.id, 1); await wait(g, 60); const bench = P(g).ents.find((e: any) => e.id === s.to), lathe = P(g).ents.find((e: any) => e.id === s.from); assert.match(g.entTag(bench).t.state, /more screws/); assert.match(g.entTag(lathe).t.state, /its belt can carry/); assert.doesNotMatch(g.entTag(bench).t.state, /taken away/);
   });
+  test('its figures do not stand on one another', async () => {
+    const free = spread([{ x: 50, y: 50, w: 40, h: 20 }], [{ w: 60, h: 20, at: [{ x: 50, y: 60 }, { x: 50, y: 90 }] }, { w: 60, h: 20, at: [{ x: 50, y: 90 }, { x: 50, y: 130 }, { x: 50, y: 170 }] }, { w: 60, h: 20, at: [] }]); assert.deepEqual(free, [1, 1, -1]);
+    for (const [id, w, h] of [['manifold', 1280, 800], ['organ', 1280, 800], ['lighthouse', 1280, 800], ['manifold', 390, 844], ['organ', 390, 844]] as const) {
+      const g = await sit(id, { w, h }); g.desk.fill(solved(id).plot); await wait(g, 0.3); let F: any[] = []; for (let i = 0; i < 40; i++) F = g.figures(P(g), 0.05); assert.ok(F.length > 12, `${id}: only ${F.length}`); const wide = (q: any) => (/small/.test(q.cls) ? 0.86 : 1) * (q.item ? 26 + q.text.length * 7 : 14 + q.text.length * 8), tall = (q: any) => (/small/.test(q.cls) ? 16 : 20);
+      for (const [i, a] of F.entries()) for (const b of F.slice(i + 1)) { const x = (wide(a) + wide(b)) / 2 - Math.abs(a.x - b.x), y = (tall(a) + tall(b)) / 2 - Math.abs(a.y - b.y); assert.ok(x < 3 || y < 3, `${id} at ${w}×${h}: ${a.text} at ${a.x.toFixed()},${a.y.toFixed()} and ${b.text} at ${b.x.toFixed()},${b.y.toFixed()}`); }
+    }
+  });
+  test('a box is called by its name, and a folded page by its title', () => {
+    const near = (p: any, x: number, z: number) => place(p, { type: 'furnace', x, z }).why; let p = done(place(openLevel(levelById('even-breath')), { type: 'box', x: 11, z: 6.5, design: 'Box 1', name: 'Box 1', def: openBox('Box 1') })); assert.equal(near(p, 11, 6.5), 'Too close to “Box 1”.');
+    p = solved('three-two-again').plot; const b = p.ents.find((e) => e.def?.golden)!; assert.equal(near({ ...p, slot: undefined }, b.x, b.z), 'Too close to “Two to One”.');
+  });
   test('a hint always shows something', async () => {
     const g = await sit('escapement'), S = solved('escapement').plot; for (const e of S.ents) if (!e.fixed && e.type !== 'junction') g.desk.do((p: any) => { p.ents.push({ ...e, id: 'mine' + e.id }); return { ok: true, plot: p, carry: [], ent: null }; }, 'place'); await wait(g, 0.2); g.nextHint(); assert.equal(g.hint.get('escapement'), 1); if (!g.blueprint().ghosts.length) { g.nextHint(); assert.equal(g.hint.get('escapement'), 3, 'the machines are there: on to the belts'); assert.ok(g.blueprint().plan); assert.match(log.at(-1)!, /120/); }
   });
@@ -115,7 +128,7 @@ describe('what the monkey found', () => {
     await h.drag([t.x + 0.3, t.z, t.x + 4, t.z + 2], false); assert.equal(g.hands.mode, 'belt'); for (let i = 0; i < 20 && g.desk.path.length; i++) { h.wheel(200); await wait(g, 0.1); }
     assert.equal(g.desk.path.length, 0, 'the wheel leads out of it'); assert.equal(g.hands.mode, 'none'); await wait(g, 0.5); h.up(h.px(8, 6)); await wait(g, 0.2); assert.equal(belts(g), had);
   });
-  const line = () => { const L = levelById('fork'); return done(connect(replay(openLevel(L), L.solution, 2).plot, { k: 'ent', id: 'd' }, { k: 'ent', id: 'f1' }, { tier: 1, stroke: [4, 6.5, 5.5, 6.5, 5.5, 3.5, 6.5, 3.5] })); }, done = (a: Attempt) => { assert.ok(a.ok, a.why); return a.plot; };
+  const line = () => { const L = levelById('fork'); return done(connect(replay(openLevel(L), L.solution, 2).plot, { k: 'ent', id: 'd' }, { k: 'ent', id: 'f1' }, { tier: 1, stroke: [4, 6.5, 5.5, 6.5, 5.5, 3.5, 6.5, 3.5] })); };
   test('a machine can be turned where it stands, with a fork as near to it as a fork may be', () => {
     let p = done(place(line(), { type: 'furnace', id: 'g', x: 7, z: 6.5 })); p = done(connect(p, { k: 'link', id: p.links[0].id, x: 5.5, z: 5.5 }, { k: 'ent', id: 'f1' }, { tier: 1 }));
     const j = p.ents.find((e) => e.type === 'junction')!, g = p.ents.find((e) => e.id === 'g')!; assert.equal(Math.abs(j.x - g.x) - footprint(g).w / 2, 0.5, 'half a metre from it'); for (let r = 0; r < 4; r++) { const a = move(p, 'g', g.x, g.z, r); assert.ok(a.ok, a.why); }
@@ -124,6 +137,18 @@ describe('what the monkey found', () => {
     let p = line(); const l = p.links[0].id; p = done(connect(p, { k: 'link', id: l, x: 5.5, z: 4.5 }, { k: 'link', id: l, x: 5, z: 6.5 }, { tier: 1, stroke: [5.5, 4.5, 3.5, 4.5, 3.5, 5, 5, 5, 5, 6.5] })); assert.equal(p.ents.filter((e) => e.type === 'junction').length, 2);
     p = done(remove(p, p.links.find((q) => q.to === 'f1')!.id)); const ring = p.links.find((q) => q.from === q.to); assert.ok(ring, 'with its way out gone, it goes round and round'); const q = unpack(pack(p))!; assert.equal(q.links.length, p.links.length); assert.deepEqual(pack(q), pack(p));
   });
+});
+
+describe('a scene that falls over', () => {
+  const quietly = async (f: () => Promise<void>) => { const was = console.error, said: unknown[] = []; console.error = (e: unknown) => { said.push(e); }; try { await f(); } finally { console.error = was; } assert.equal(said.length, 1, 'and it is written down somewhere'); };
+  test('gives the page back', () => quietly(async () => {
+    const g = await sit('fork'); g.director.run(async (q: any) => { g.director.hush(); g.stage.fade = 1; await q.wait(1); throw new Error('of all things'); }); await wait(g, 0.5); assert.ok(g.cine); await wait(g, 1);
+    assert.ok(!g.cine && !g.director.busy); assert.equal(g.stage.fade, 0); const h = new Hand(g); await h.put(card('furnace'), 8, 6); assert.ok(of(g, 'furnace'), 'and it can be worked on');
+  }));
+  test('even the last one, and the book still ends', () => quietly(async () => {
+    const g = await sit('self'); g.director.startFall = () => { throw new Error('of all times'); }; g.desk.fill(solved('self').plot); assert.ok(await until(g, () => g.ended, 200), 'it ends'); assert.ok(g.S.done.self); assert.equal(g.worldId, 'meadow'); assert.ok(await until(g, () => !g.cine && !g.director.busy, 200), 'and the reader is let go of');
+  }));
+  test('and the last one does not need to have been looked at first', async () => { const g = await sit('self'); g.desk.fill(solved('self').plot); g.home = null; assert.ok(await until(g, () => g.ended, 300)); });
 });
 
 describe('a browser that keeps nothing', () => {

@@ -39,7 +39,8 @@ const nid = (p: Plot, c: string): string => {
   for (;;) { const id = c + p.seq++; if (!p.ents.some((e) => e.id === id) && !p.links.some((l) => l.id === id)) return id; }
 };
 const low = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
-const THE = (e: Ent) => 'the ' + low(e.name || MACHINES[e.type].name);
+/** boxes have names of their own, and folded pages have titles */
+const THE = (e: Ent) => (e.type !== 'box' ? 'the ' + low(MACHINES[e.type].name) : e.self ? 'this page' : e.name ? `“${e.name}”` : 'the box');
 const itemName = (i: ItemId) => ITEM_WORDS[i];
 const ITEM_WORDS: Record<ItemId, string> = { ore: 'iron ore', ingot: 'iron ingots', plate: 'plates', rod: 'rods', screw: 'screws', escape: 'escapements',
   cuore: 'copper ore', cuingot: 'copper ingots', pipe: 'pipes', bellows: 'bellows', sand: 'sand', glass: 'glass', slag: 'slag', lens: 'lenses', light: 'light', memory: 'memory' };

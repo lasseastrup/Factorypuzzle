@@ -24,6 +24,7 @@ import { GLASS_R, PAGE_Y, World, childOf, parentOf, type Slot } from '../render/
 import { ORDER } from '../render/worlds.ts';
 import type { Sound } from '../audio/sound.ts';
 import type { UI, TagInfo } from '../ui/ui.ts';
+import { spread } from '../ui/spread.ts';
 import { fmt } from '../ui/ui.ts';
 import { Desk, shares, type TrayCard } from './desk.ts';
 import { Director } from './director.ts';
@@ -157,6 +158,8 @@ export class Game {
   /** how far the eye would be from the middle of the world */
   private high(s: Shot) { this.stage.pose(EYE, s); return EYE.position.length(); }
   frame(ease = 0.5) { const d = this.desk; if (!d || this.slot < 0) return; const p = d.plot, box = d.path.length > 0; this.look.yaw = this.look.pitch = 0; const fit = (fov: number) => this.fit(this.frameMatrix(), p.w, p.h, { fov, pad: box ? [0.4, 0.3, 0.3, 0.3] : [this.stage.cssW < this.stage.cssH ? 1.5 : 0.7, 0.6, d.level.tray.some((c) => c.self) ? 1.55 : this.stage.cssW < this.stage.cssH ? 1.3 : 0.9, 0.6] }); let f = 24; this.home = fit(f); while (this.high(this.home) > CROSS * 0.88 && f < 80) this.home = fit((f += 6)); this.stage.go({ ...this.home }, ease); }
+  /** where the eye is when it is only looking at the page */
+  rest(): Shot { if (!this.home) this.frame(); return this.home!; }
   /** above everything */
   above(id = this.worldId, ease = 0.9, least = 0) {
     const tall = this.stage.cssW < this.stage.cssH, w = this.stage.get(id), B = [-14, 14, -12, 12]; for (const s of w.slots) if (s.view && s.goal > 0) { B[0] = Math.min(B[0], s.x - s.w / 2 - 2); B[1] = Math.max(B[1], s.x + s.w / 2 + 2); B[2] = Math.min(B[2], s.z - s.h / 2 - 3); B[3] = Math.max(B[3], s.z + s.h / 2 + 2); }
@@ -293,7 +296,7 @@ export class Game {
 
   nextHint() {
     const d = this.desk; if (!d) return; const id = d.level.id, h = HINTS[id] || (this.extra?.level === d.level ? this.extra.hint : ''); if (!h) { this.ui.toast('This page has no answer. That is the point of it.'); return; }
-    let n = Math.min(3, (this.hint.get(id) || 0) + 1); this.hint.set(id, n); /* everything may be standing already, or there may be nothing that has to */ if (n === 2 && !d.sealed && !this.blueprint().ghosts.length) this.hint.set(id, (n = 3)); this.sound.ui('hint'); this.cards(); this.buttons();
+    this.pick(null); let n = Math.min(3, (this.hint.get(id) || 0) + 1); this.hint.set(id, n); /* everything may be standing already, or there may be nothing that has to */ if (n === 2 && !d.sealed && !this.blueprint().ghosts.length) this.hint.set(id, (n = 3)); this.sound.ui('hint'); this.cards(); this.buttons();
     const B = this.blueprint(), wide = B.plan && d.level.tiers.length > 1 ? B.plan.links.filter((l) => (l.tier || 1) > 1).map((l) => String(l.cap)) : [];
     if (n === 1) this.ui.toast(h, false, 6500); else if (d.sealed) this.ui.toast('It is drawn on the page. This is only for looking at.'); else if (n === 2) this.ui.toast('Where the machines go.'); else if (!B.plan) this.ui.toast(B.ghosts.length ? 'Where the machines go.' : d.verdict().ok ? 'It is all there. It only needs time.' : 'It is all there, and something besides. That may be what is in the way.', false, 4200); else this.ui.toast(`${B.ghosts.length ? 'Where the machines go, and how' : 'How'} they join up.${wide.length ? ` Where it says ${[...new Set(wide)].sort().join(' or ')}, it has to be the wider belt.` : ''}`, false, wide.length ? 5200 : 2600);
   }
@@ -413,9 +416,26 @@ export class Game {
     beltShow.value.x += ((this.rates && d ? 1 : 0) - beltShow.value.x) * Math.min(1, dt * 8);
     if (d && this.view) { this.sockets();
       if (this.select && !this.hands.busy && !this.armed) { const q = this.tagOf(this.select); if (q) { const s = this.toScreen(q.x, q.y, q.z), e = d.ent(this.select), f = e && footprint(e), c = f && [-1, 1].flatMap((i) => [-1, 1].map((k) => this.toScreen(q.x + (i * f.w) / 2, 0, q.z + (k * f.h) / 2))); ui.tag(q.t, s.x, s.y, c ? [Math.min(...c.map((p) => p.x)), Math.max(...c.map((p) => p.x)), Math.max(...c.map((p) => p.y))] : undefined); } else ui.tag(null); } else ui.tag(null);
-      if (this.rates) { const out: any[] = []; for (const l of d.plot.links) { if (l.path.len < 1.4 || !l.item) continue; pointAt(l.path, l.path.len * 0.5, PT); const s = this.toScreen(PT.x, 0.7, PT.z); out.push({ x: s.x, y: s.y, item: l.item, text: `${fmt(l.flow || 0)}/${l.cap}`, cls: (l.flow || 0) >= (l.cap || 0) - 0.05 || rtOfLink(l).backed ? 'full' : '' }); } for (const e of d.plot.ents) if (MACHINES[e.type].kind === 'machine') { const s = this.toScreen(e.x, 0.4, e.z + footprint(e).h / 2 + 0.15); out.push({ x: s.x, y: s.y, text: `${Math.round((e.f || 0) * 100)}%`, cls: 'mac' }); } ui.setRates(out); } else ui.setRates([]);
+      ui.setRates(this.rates ? this.figures(d.plot, dt) : []);
     } else { ui.setRates([]); ui.ports([]); if (!ui.titleOpen) this.labelled.forEach((i, k) => { const s = this.world.slots[i], n = this.stage.cssW < 620, up = n ? 0 : 1.9, p = this.stage.project(new THREE.Vector3(s.x - (this.turned && up ? s.w / 2 + up : 0), 0.5, s.z - (this.turned || !up ? 0 : s.h / 2 + up))); ui.labelAt(k, p.x, p.y, p.z < 1 && p.x > -80 && p.x < this.stage.cssW + 80 && p.y > 40 && p.y < this.stage.cssH - 10 && this.stage.at.dist < 190 && this.stage.at.dist > 14); }); }
   }
+  /** How much is on every belt, and how busy every machine is. The labels of belts slide along them out of each other's way:
+      where to is only thought about when something has changed, or been come nearer to. From far off, or on a small glass, only
+      what matters most is said, and smaller. */
+  private figures(p: Plot, dt: number) {
+    const T = this.stage.at, m = [-1, 1].map((q) => this.toScreen(p.w / 2 + q, 0, p.h / 2)), small = Math.hypot(m[0].x - m[1].x, m[0].y - m[1].y) < 46, k = (this.S.settings.scale || 1) * (small ? 0.86 : 1), S = this.seats;
+    const L = p.links.filter((l) => l.path.len >= (small ? 1.9 : 1.4) && l.item), text = (l: Link) => (small ? fmt(l.flow || 0) : `${fmt(l.flow || 0)}/${l.cap}`), at = (l: Link, u: number) => { pointAt(l.path, l.path.len * u, PT); return this.toScreen(PT.x, 0.7, PT.z); }, cls = small ? ' small' : '';
+    const busy = p.ents.filter((e) => MACHINES[e.type].kind === 'machine' && !(small && (e.f || 0) > 0.995)).map((e) => { const s = this.toScreen(e.x, 0.4, e.z + footprint(e).h / 2 + 0.15); return { x: s.x, y: s.y, text: `${Math.round((e.f || 0) * 100)}%`, cls: 'mac' + cls }; });
+    const key = [small, L.map((l) => l.id + text(l).length + l.path.len.toFixed(1)).join(), Math.round(Math.log(T.dist) * 9), Math.round(T.pitch * 9), Math.round(T.yaw * 9), this.stage.cssW].join('|');
+    if (key !== S.key) {
+      S.key = key; const h = 21 * k, spots = L.map((l) => [0, -h - 1, h + 1].flatMap((up) => [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8, 0.12, 0.88].filter((u) => u === 0.5 || Math.min(u, 1 - u) * l.path.len >= 0.55).map((u) => ({ u, up }))));
+      const got = spread(busy.map((b) => ({ x: b.x, y: b.y, w: (20 + b.text.length * 8) * k, h: 20 * k })), L.map((l, i) => ({ w: (small ? 19 : 26) + (6 + text(l).length * 7.4) * k, h, at: spots[i].map(({ u, up }) => { const s = at(l, u); return { x: s.x, y: s.y + up, c: up ? 200 : 0 }; }) })));
+      const was = S.at; S.at = new Map(L.map((l, i) => { const to = spots[i][got[i]], old = was.get(l.id); return [l.id, { to, u: old?.u ?? to.u, up: old?.up ?? to.up }]; }));
+    }
+    const e = Math.min(1, dt * 7);
+    return [...L.map((l) => { const q = S.at.get(l.id)!; q.u += (q.to.u - q.u) * e; q.up += (q.to.up - q.up) * e; const s = at(l, q.u); return { x: s.x, y: s.y + q.up, item: l.item, text: text(l), cls: ((l.flow || 0) >= (l.cap || 0) - 0.05 || rtOfLink(l).backed ? 'full' : '') + cls }; }), ...busy];
+  }
+  private seats: { key: string; at: Map<string, { to: { u: number; up: number }; u: number; up: number }> } = { key: '', at: new Map() };
   /** which side of a folded page is which */
   private sockets() {
     const d = this.desk!, out: { x: number; y: number; text: string }[] = [], show = (e: Ent, def: Plot) => { const S = shares(def); if (S.length > 1) for (const q of boxPorts(e, d.plot)) { const a = (q.side * Math.PI) / 2, s = this.toScreen(q.x + Math.sin(a) * 0.55, 0.75, q.z - Math.cos(a) * 0.55); out.push({ x: s.x, y: s.y, text: q.way === 'in' ? 'in' : S[q.index] }); } };
