@@ -277,8 +277,10 @@ highlands it is stone, at sea it is water and foam, in the snow it is snow, and 
 Wherever its lines run along the screen, the eye finds them: clouds get square shoulders, snow lies in rows. So
 the clouds, the ground, the water and the ice read that picture askew, in two different directions.
 
-**Quality** adapts: resolution, AO, depth of field, shadow size, grass density and portal depth all step
-down when frame time demands it.
+**Quality** adapts. How much AO, depth of field, shadow, grass and portal there is gets settled before the
+first page, by timing a few real pictures. After that only the resolution moves, and only if it helps: a
+phone that is saving its battery shows thirty pictures a second whatever they cost, so `game/pace.ts` looks
+at the cost and not at the pace, and puts the sharpness back wherever giving it up bought nothing.
 
 **Nothing expensive happens while a hand is moving.** Everything a world can ever be drawn with gets its
 shader when the world is built, and shaders are never thrown away (three.js would, together with the last

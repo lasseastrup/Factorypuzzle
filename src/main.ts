@@ -7,6 +7,7 @@ import { Icons } from './render/icons.ts';
 import { ORDER } from './render/worlds.ts';
 import { Silence, type Sound } from './audio/sound.ts';
 import { Game } from './game/game.ts';
+import { Pace } from './game/pace.ts';
 import { Store, drawn, reopen } from './game/save.ts';
 import * as sheets from './game/sheets.ts';
 import { link, words } from './game/sheets.ts';
@@ -131,8 +132,8 @@ function guess() {
   if (small) return (navigator.hardwareConcurrency || 4) >= 6 ? 'medium' : 'low';
   return px > 9e6 ? 'medium' : 'high';
 }
-/** and then a look at how it actually went */
-function measure(g: Game, store: Store) {
+/** what a picture costs, in milliseconds, at whatever pace the browser asks for them */
+function cost(g: Game, times: number) {
   const gl = g.engine.gl.getContext(),
     px = new Uint8Array(4),
     one = () => {
@@ -141,8 +142,14 @@ function measure(g: Game, store: Store) {
       gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
       return performance.now() - t;
     };
-  one();
-  const t = Math.min(one(), one(), one()),
+  one(); /* and anything that was still in the queue */
+  let t = Infinity;
+  while (times--) t = Math.min(t, one());
+  return t;
+}
+/** and then a look at how it actually went */
+function measure(g: Game, store: Store) {
+  const t = cost(g, 3),
     name = g.engine.q.name;
   const tier = ['low', 'medium', 'high', 'ultra'],
     i = tier.indexOf(name);
@@ -154,11 +161,14 @@ function measure(g: Game, store: Store) {
   else store.flush();
 }
 function run(g: Game) {
-  let last = performance.now(),
-    slow = 0,
-    base = g.engine.q.scale,
-    scale = base;
-  const avg: number[] = [];
+  let last = performance.now();
+  const pace = new Pace(g.engine.q.scale, {
+    cost: () => cost(g, 2),
+    sharp: (k) => {
+      g.engine.q.scale = k;
+      g.engine.size(g.stage.cssW, g.stage.cssH);
+    },
+  });
   /* a phone may take the graphics away from a page nobody is looking at. Everything waits until they come back, and if they do not, the book is opened again */
   let away = 0;
   const view = g.engine.gl.domElement;
@@ -185,27 +195,7 @@ function run(g: Game) {
     last = now;
     g.tick(dt);
     g.render();
-    /* if it cannot keep up, draw a little less sharply */
-    avg.push(dt);
-    if (avg.length > 90) {
-      avg.sort((a, b) => a - b);
-      const m = avg[45];
-      avg.length = 0;
-      if (m > 1 / 42 && scale > base * 0.56) {
-        slow++;
-        if (slow > 1) {
-          scale = Math.max(base * 0.55, scale * 0.85);
-          g.engine.q.scale = scale;
-          g.engine.size(g.stage.cssW, g.stage.cssH);
-          slow = 0;
-        }
-      } else {
-        slow = 0;
-        if (m < 1 / 57 && scale < base) {
-          /* leave it: going back and forth is worse */
-        }
-      }
-    }
+    pace.frame(dt, g.world.id);
   };
   requestAnimationFrame(frame);
   addEventListener('visibilitychange', () => {
