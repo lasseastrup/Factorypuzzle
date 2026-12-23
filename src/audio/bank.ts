@@ -991,10 +991,6 @@ const HIT: Record<string, { at: number[]; f: (m: number) => Tone }> = {
   frame: { at: [38], f: () => drum('frame') },
   boom: { at: [38], f: () => drum('boom') },
 };
-export const NOISES =
-  'shaker brush tick tock wood knock thump click latch ratchet paper leaf whoosh pop rumble swell shine glassting crackle breath rain shutter yip'.split(
-    ' ',
-  );
 export const AIRS = 'wind moor brook surf still'.split(' ');
 /** every sample there is, as "name:n" */
 export function list(name: string): string[] {

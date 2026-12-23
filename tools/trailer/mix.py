@@ -21,7 +21,7 @@ def split(x):
 
 def level(x, a, b): return 10 * np.log10((x[int(a * SR):int(b * SR)] ** 2).mean() + 1e-12)
 
-LOUD = {'ore': 1.0, 'drill': 1.5, 'furnace': 1.5, 'line': 1.5, 'rolling': 1.6, 'strike': 1.9, 'dial': 1.9, 'wave': 1.1, 'three-two': 1.0, 'back': 0.8, 'organ': 0.9, 'title': 0.35, 'fox': 1.6, 'law': 0.5, 'fall': 0.6}
+LOUD = {'rise': 2.0, 'ore': 1.0, 'drill': 1.5, 'furnace': 1.5, 'line': 1.5, 'rolling': 1.6, 'strike': 1.9, 'dial': 1.9, 'wave': 1.1, 'three-two': 1.0, 'back': 0.8, 'organ': 0.9, 'title': 0.35, 'fox': 1.6, 'law': 0.5, 'fall': 0.6}
 mach, music, voice, air = (np.zeros((N, 2)) for _ in range(4))
 for s in shots: lay(mach, reel('machines-' + s['id']), s['at'], LOUD.get(s['id'], 1.4 if s['id'].startswith('bell-') else 0.8))
 lay(music, reel('music'), 0); lay(voice, reel('voice'), 0); lay(air, reel('air'), 0)

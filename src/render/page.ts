@@ -97,7 +97,6 @@ export const STYLES: Record<string, PageStyle> = {
   },
 };
 export const MARGIN = { x: 1.5, top: 2.0, foot: 1.7 };
-export const LAW = 'No box may contain itself.';
 
 export interface PagePrint {
   title?: string;

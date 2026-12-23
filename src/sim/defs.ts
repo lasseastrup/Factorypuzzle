@@ -199,7 +199,6 @@ export const BELTS: BeltTier[] = [
   { id: 2, name: 'Mk2', cap: 120, speed: 2.25, color: 0x5fa3c7 },
   { id: 3, name: 'Mk3', cap: 240, speed: 3.0, color: 0xd9a552 },
 ];
-export const tierOf = (id: number): BeltTier => BELTS.find((b) => b.id === id) || BELTS[0];
 
 /** One turn of a dial. Also one musical phrase. */
 export const TURN = 12;

@@ -22,22 +22,52 @@
   F.shots = [
     /* ------------------------------------------------------------ I. Between them, nothing */
     {
-      id: 'ore',
+      id: 'rise',
       at: 0,
-      len: 4.5,
+      len: 3,
+      book: 0,
+      prep: async (at) => {
+        await F.first();
+        /* it is there, but under the ground, and nobody has called for it yet */
+        g.lay(g.world, 0, R.LEVELS[0], false);
+        g.world.slots[0].goal = 0;
+        g.take(0, false);
+        F.still();
+        await F.until(C(at), 2);
+      },
+      acts: [
+        [
+          0.15,
+          () => {
+            g.world.slots[0].goal = 1;
+            g.sound.scene('rise');
+          },
+        ],
+      ],
+      frame: (t) => {
+        S.fade = 1 - smooth(0.05, 0.8, t);
+        F.go(
+          { on: [0, 7.4, 3.8], dist: 35, pitch: 0.33, yaw: 0.52, aperture: 0.85, y: 0.6 },
+          { on: [0, 7.4, 4.5], dist: 31, pitch: 0.4, yaw: 0.42 },
+          t / 3,
+        );
+      },
+    },
+    {
+      id: 'ore',
+      at: 3,
+      len: 1.5,
       book: 0,
       prep: async (at) => {
         await F.first();
         await F.until(C(at), 2);
       },
-      frame: (t) => {
-        S.fade = 1 - smooth(1.5, 3.4, t);
+      frame: (t) =>
         F.go(
-          { on: [0, 3.1, 4.5], dist: 11, pitch: 0.2, yaw: 0.62, aperture: 1.2 },
-          { dist: 8.6, pitch: 0.23, yaw: 0.44 },
-          t / 4.5,
-        );
-      },
+          { on: [0, 3.1, 4.5], dist: 9.8, pitch: 0.21, yaw: 0.54, aperture: 1.2 },
+          { dist: 8.9, pitch: 0.23, yaw: 0.45 },
+          t / 1.5,
+        ),
     },
     {
       id: 'quota',
