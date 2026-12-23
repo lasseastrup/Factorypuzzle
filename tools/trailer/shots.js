@@ -44,7 +44,7 @@
     /* ------------------------------------------------------------ III. Step back */
     { id: 'back', at: 37.5, len: 16.5, book: 12, blur: [7, 14.5], prep: async (at) => { await F.open('meadow', 5); S.get('meadow').lifeAll = 1; S.get('highlands').lifeAll = 1; S.mayLeave = () => true; S.onCross = (a, b) => { g.worldId = b; g.ui.world(b); S.main.apply(); g.sound.scene('cross', 1); }; await F.until(C(at), 40); },
       frame(t) { const X = 10.5, D0 = 13, far = LN(166 / D0), p = F.on(5, 14.3, 5.6, 'meadow'), H = S.get('highlands'), D = H.def.dome, y = H.glass.position.y;
-        if (S.main.id === 'meadow') { const u = t / X, k = smooth(0.42, 0.93, u), d = D0 * E(far * (0.07 * u + 0.93 * inn(u, 4.4))); if (g.desk && u > 0.72) { g.drop(); g.cine = true; } F.cam({ x: mix(p.x, 0, k), z: mix(p.z, 0, k), y: mix(1, 0, k), dist: d, pitch: mix(0.34, 0.8, smooth(0.3, 0.88, u)), yaw: mix(0.86 - 0.012 * t, 0, smooth(0.35, 1, u)), aperture: mix(1, 0.25, smooth(0.4, 0.8, u)) }); }
+        if (S.main.id === 'meadow') { /* it leaves the page no faster than the page gets small */ const u = t / X, l = 0.07 * u + 0.93 * inn(u, 4.4), d = D0 * E(far * l), k = smooth(0, 1, (d - 14) / 118); if (g.desk && u > 0.72) { g.drop(); g.cine = true; } F.cam({ x: mix(p.x, 0, k), z: mix(p.z, 0, k), y: mix(1, 0, k), dist: d, pitch: mix(0.34, 0.8, smooth(0.08, 0.72, l)), yaw: mix(0.86 - 0.012 * t, 0, smooth(0.1, 1, l)), aperture: mix(1, 0.25, smooth(0.1, 0.6, l)) }); }
         else { const v = clamp((t - X) / 6), k = smooth(0.12, 0.9, v), d = 166 * (5.4 / 150) * E(LN(84 / (166 * 5.4 / 150)) * out(v, 2.25)); F.cam({ x: mix(D.x, 0, k), y: mix(y, 5, k), z: mix(D.z, 4, k), dist: d, pitch: mix(0.8, 0.2, smooth(0.1, 0.96, v)), yaw: mix(0, -0.45, smooth(0.2, 1, v)), aperture: mix(0.25, 0.5, v) }); } } },
 
     /* ------------------------------------------------------------ IV. All of it, leaning on all of the rest of it */
@@ -57,8 +57,8 @@
     { id: 'fifths', at: 66, len: 1.5, book: 18, prep: page('sea', 3), frame: (t) => F.go({ on: [3, 8.4, 6.7], dist: 18.5, pitch: 0.56, yaw: 0.42, aperture: 0.8, y: 0.5 }, { on: [3, 9.4, 6.4], yaw: 0.58, dist: 17 }, t / 1.5) },
     { id: 'loom', at: 67.5, len: 1.5, book: 22, prep: page('snow', 3), frame: (t) => F.go({ on: [3, 14, 4.1], dist: 11.6, pitch: 0.27, yaw: -0.66, aperture: 1.05, y: 1.3 }, { dist: 10.6, yaw: -0.5 }, t / 1.5) },
     { id: 'lights', at: 69, len: 1, book: 22, prep: page('snow', 2), frame: (t) => F.go({ on: [2, 6, 9], dist: 14.5, pitch: 0.32, yaw: 0.86, aperture: 1, y: 0.9 }, { on: [2, 6.6, 8.8], dist: 13.8, yaw: 0.8 }, t) },
-    /* the same bell, four times */
-    ...[['meadow', 4, 17, 6.5, 6], ['highlands', 2, 17, 7, 12], ['sea', 1, 15, 4, 18], ['snow', 3, 22, 8, 22]].map(([w, s, x, z, book], i) => ({ id: 'bell-' + w, at: 70 + i * 0.5, len: 0.5, book, prep: page(w, s), frame: (t) => F.go({ on: [s, x, z], dist: 7.2 - i * 0.35, pitch: 0.3, yaw: 0.8 - i * 0.03, aperture: 1.2, y: 0.95 }, { dist: 6.95 - i * 0.35, yaw: 0.77 - i * 0.03 }, t / 0.5) })),
+    /* the same bell, four times, on four beats: these are the ones that strike just then */
+    ...[['meadow', 4, 17, 6.5, 6], ['highlands', 5, 26, 10.5, 12], ['sea', 1, 15, 4, 18], ['snow', 0, 6.5, 11, 22]].map(([w, s, x, z, book], i) => ({ id: 'bell-' + w, at: 70 + i * 0.5, len: 0.5, book, prep: page(w, s), frame: (t) => F.go({ on: [s, x, z], dist: 7.2 - i * 0.35, pitch: 0.3, yaw: 0.8 - i * 0.03, aperture: 1.2, y: 0.95 }, { dist: 6.95 - i * 0.35, yaw: 0.77 - i * 0.03 }, t / 0.5) })),
 
     /* ------------------------------------------------------------ V. One law */
     { id: 'law', at: 72, len: 6, book: 23, prep: page('void', 0), frame: (t) => { S.fade = 1 - smooth(1.1, 2.3, t) * (1 - smooth(5.35, 5.95, t)); F.go({ on: [0, 7.6, 14.1], dist: 7.2, pitch: 0.5, yaw: 0.2, aperture: 1.1, y: 0.1 }, { on: [0, 11.9, 14.1], dist: 6.6, yaw: 0.08 }, smooth(0.5, 6.4, t)); } },
@@ -87,16 +87,19 @@
   /* one of them is interrupted */
   F.lengths = { ...R.voices, 'self.card.3': 1.3 };
   /* and what is only written */
-  F.cards = [[25.2, 28.1, 'Every machine is an instrument'], [54.15, 56.8, 'Every world is inside another'], [70, 71.95, 'And there is one law']];
+  F.cards = [[25.2, 28.1, 'Every machine is an instrument'], [54.15, 56.8, 'Every world is inside another'], [63.95, 65.95, 'Five worlds, one piece of music']];
 
   F.write = (T) => {
-    let now = null; for (const [at, id, ...w] of F.said) { const d = F.lengths[id] || 2; let from = at; for (const q of w) { const text = typeof q === 'string' ? q : q[0], to = typeof q === 'string' ? at + d + 0.25 : at + q[1]; if (T >= from && T < to) now = [text, Math.min(smooth(from, from + 0.18, T), 1 - smooth(to - 0.2, to, T))]; from = to; } }
-    F.put('sub', 'sub', now ? now[0] : '', now ? now[1] : 0); let k = null; for (const [a, b, s] of F.cards) if (T >= a && T < b) k = [s, Math.min(smooth(a, a + 0.45, T), 1 - smooth(b - 0.4, b, T))]; F.put('card', 'says', k ? k[0] : '', k ? k[1] : 0);
+    /* the picture darkens a little behind words, and does not flicker between two of them */
+    let now = null, dark = 0; const under = (a, b, k = 1) => { dark = Math.max(dark, k * smooth(a - 0.45, a + 0.2, T) * (1 - smooth(b - 0.2, b + 0.8, T))); };
+    for (const [at, id, ...w] of F.said) { const d = F.lengths[id] || 2; let from = at; for (const q of w) { const text = typeof q === 'string' ? q : q[0], to = typeof q === 'string' ? at + d + 0.25 : at + q[1]; under(from, to); if (T >= from && T < to) now = [text, Math.min(smooth(from, from + 0.18, T), 1 - smooth(to - 0.2, to, T))]; from = to; } }
+    let k = null; for (const [a, b, s] of F.cards) { under(a, b, 0.7); if (T >= a && T < b) k = [s, Math.min(smooth(a, a + 0.45, T), 1 - smooth(b - 0.4, b, T))]; }
+    F.put('shade', 'shade', '', dark); F.put('sub', 'sub', now ? now[0] : '', now ? now[1] : 0); F.put('card', 'says', k ? k[0] : '', k ? k[1] : 0);
     F.put('end', 'end', 'A manual, in five movements', T > 84 && T < 91.5 ? smooth(86.6, 87.8, T) * (1 - smooth(90.6, 91.3, T)) : 0); F.put('where', 'where', 'Play it in your browser', T > 84 && T < 91.5 ? smooth(87.9, 88.9, T) * (1 - smooth(90.6, 91.3, T)) : 0);
   };
 
   /* ------------------------------------------------------------------------ running a shot */
-  F.start = async (id) => { const s = (F.now = F.shots.find((q) => q.id === id)); await s.prep(s.at); F.still(); if (s.hud) { g.cine = false; g.dress(); } F.hud(!!s.hud); F.n = 0; F.done = 0; return Math.round(s.len * F.HZ); };
+  F.start = async (id) => { const s = (F.now = F.shots.find((q) => q.id === id)); await s.prep(s.at); F.still(); if (s.hud) { g.cine = false; g.dress(); } F.hud(!!s.hud); if (s.hud) F.settle(); F.n = 0; F.done = 0; return Math.round(s.len * F.HZ); };
   /** one frame of film, of which there may be several exposures */
   F.expose = async (n, of = 1, k = 0, draw = true) => { const s = F.now, t = n / F.HZ + k / (F.HZ * of); if (n || k) await F.tick(1 / (F.HZ * of)); (s.acts || []).forEach((a, i) => { if (i >= F.done && t >= a[0] - 1e-6) { F.done = i + 1; a[1](); } }); s.frame(t); S.shake *= 1; F.write(s.at + t); F.clockwork(s.at + t); if (draw) g.render(); };
 })();

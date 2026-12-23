@@ -13,6 +13,7 @@
   css.textContent = `.film-on #ui > *, .film-on .load { display: none !important } .film-title #ui > .title { display: flex !important } #ui.off { opacity: 1 !important }
     .film { position: fixed; inset: 0; pointer-events: none; z-index: 99; color: #fff8ea; font-family: var(--serif); }
     .film > * { position: absolute; left: 0; right: 0; text-align: center; }
+    .film .shade { bottom: 0; height: 21vh; z-index: -1; background: linear-gradient(to top, rgba(10,8,22,.6), rgba(10,8,22,.34) 42%, rgba(10,8,22,.1) 74%, rgba(10,8,22,0)); }
     .film .sub { bottom: 6.4vh; font-size: 3.7vh; line-height: 1.3; font-style: italic; text-shadow: 0 0 .3vh rgba(6,5,16,.8), 0 0 1.8vh rgba(6,5,16,.85), 0 0 4vh rgba(6,5,16,.6); }
     .film .says { bottom: 8.6vh; font: 400 2.9vh/1.5 var(--sans); letter-spacing: .4em; text-indent: .4em; text-transform: uppercase; text-shadow: 0 0 .4vh rgba(6,5,16,.7), 0 0 2vh rgba(6,5,16,.8), 0 0 5vh rgba(6,5,16,.6); }
     .film .end { top: 65.5vh; font: italic 400 3.5vh/1.3 var(--serif); text-shadow: 0 0 2vh rgba(6,5,16,.7); }
@@ -25,6 +26,9 @@
   F.hud = (on) => document.documentElement.classList.toggle('film-on', !on);
   /* whatever the style sheet animates is on film time as well */
   let born = new WeakMap(); F.clockwork = (t) => { for (const a of document.getAnimations()) { if (!born.has(a)) { born.set(a, t); a.pause(); } const at = (t - born.get(a)) * 1000, end = a.effect?.getComputedTiming().endTime ?? 0; if (Number.isFinite(end) && at >= end && a instanceof CSSTransition) a.finish(); else a.currentTime = at; } };
+
+  /** skip whatever is only just fading in */
+  F.settle = () => { for (let k = 0; k < 3; k++) { void document.body.offsetWidth; for (const a of document.getAnimations()) if (Number.isFinite(a.effect?.getComputedTiming().endTime ?? 0)) a.finish(); } };
 
   /* ------------------------------------------------------------------------ time */
 

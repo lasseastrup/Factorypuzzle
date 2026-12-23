@@ -103,7 +103,7 @@ export class Game {
     this.dress(); if (fly) this.frame(ease); /* in that order: how much room there is depends on the dials */
   }
   /** let go of whatever is in hand */
-  drop() { this.unarm(); this.pick(null); this.hover = null; this.ghosts = []; this.skip = null; this.desk = null; this.slot = -1; this.home = null; this.hands.cancel(); this.ui.won(null); this.ui.point(null); this.ui.hand(null); this.wind(false); }
+  drop() { this.unarm(); this.pick(null); this.hover = null; this.ghosts = []; this.skip = null; this.desk = null; this.slot = -1; this.home = null; this.hands.cancel(); this.ui.won(null); this.ui.toast(null); this.ui.point(null); this.ui.hand(null); this.wind(false); }
 
   /** the words and dials for the page in hand */
   dress() {

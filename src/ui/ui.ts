@@ -124,7 +124,7 @@ export class UI {
   /* ------------------------------------------------------------------------ finished */
 
   won(w: WonInfo | null) {
-    if (!w) { this.wonEl.classList.add('hide'); return; }
+    if (!w) { this.wonEl.classList.add('hide'); return; } this.toast(null);
     set(this.wonEl, h('div', null, h('h3', null, w.title), h('p', null, w.line)), h('div.js3', null, w.rows.map((r, i) => { const j = jewel(r.on, 34); (j as any).style.animationDelay = `${0.35 + i * 0.18}s`; return h('div', null, j, h('b', null, r.got, h('em', null, ' / ' + r.par)), h('small', null, r.label)); })), h('div', { style: 'display:flex;gap:8px' }, h('button.go.ghost', { type: 'button', onclick: () => this.on('stay') }, w.again || 'Stay'), w.next ? h('button.go', { type: 'button', onclick: () => this.on('next') }, w.next, icon('next', 20)) : null));
     this.wonEl.classList.remove('hide');
   }
