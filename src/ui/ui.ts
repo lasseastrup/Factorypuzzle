@@ -43,6 +43,8 @@ export class UI {
   }
   btns(o: { undo?: boolean; redo?: boolean; rates?: boolean; wind?: boolean; hint?: boolean; home?: boolean }) { if (o.undo != null) this.btn.undo.disabled = !o.undo; if (o.redo != null) this.btn.redo.disabled = !o.redo; if (o.rates != null) this.btn.rates.classList.toggle('on', o.rates); if (o.wind != null) this.btn.wind.classList.toggle('on', o.wind); if (o.hint != null) this.btn.hint.classList.toggle('on', o.hint); if (o.home != null) this.btn.home.disabled = !o.home; }
 
+  nudge(k: string, on: boolean) { this.btn[k].classList.toggle('nudge', on); }
+
   /* ------------------------------------------------------------------------ a page */
 
   page(folio: string, title: string, law?: string) { set(this.nm, h('span.up', null, folio), h('b', null, title), law ? h('i', null, law) : null); }
@@ -56,7 +58,7 @@ export class UI {
     })); this.fitDials();
   }
   /** if there is no room for the bells between the name and the buttons, they go underneath */
-  fitDials() { const w = this.dials.reduce((a, d) => a + (d.free ? 246 : 176), 0), n = innerWidth, side = Math.max(this.nm.offsetWidth + 80, n < 620 ? 0 : 300); this.dl.classList.toggle('low', n >= 620 && w / 2 > n / 2 - side - 10); }
+  fitDials() { this.lift(); const w = this.dials.reduce((a, d) => a + (d.free ? 246 : 176), 0), n = innerWidth, side = Math.max(this.nm.offsetWidth + 80, n < 620 ? 0 : 300); this.dl.classList.toggle('low', n >= 620 && w / 2 > n / 2 - side - 10); }
   dial(i: number, got: number, want: number, lit: number, ok: boolean) {
     const d = this.dials[i]; if (!d) return; const k = d.free ? got.toFixed(4) : f1(got), t = `${k}|${ok}`;
     if (d.got.dataset.k !== t) { d.got.dataset.k = t; set(d.got, k, h('span', null, ' / ' + (d.free ? want.toFixed(4) : f1(want)))); d.box.classList.toggle('ok', ok); }
@@ -72,13 +74,16 @@ export class UI {
     }));
     this.belts.style.display = tiers.length > 1 ? '' : 'none';
     set(this.belts, tiers.map((t) => h(`button.t${t}` + (t === tier ? '.on' : ''), { type: 'button', role: 'radio', 'aria-checked': t === tier, 'aria-label': `Belt grade ${t}: up to ${[60, 120, 240][t - 1]} a minute`, onclick: () => this.on('tier', t) }, h('i'), String([60, 120, 240][t - 1]))));
+    this.lift();
   }
+  /** the words sit just above the tray, however tall it is */
+  lift() { this.el.style.setProperty('--foot', this.foot.offsetHeight + 'px'); }
   forgetCards() { this.seen.clear(); this.cardKey = ''; }
   arm(key: string | null) { this.armed = key; for (const [k, e] of this.cardEls) { e.classList.toggle('on', k === key); e.setAttribute('aria-pressed', String(k === key)); } }
   point(key: string | null) { for (const [k, e] of this.cardEls) e.classList.toggle('point', k === key); }
   cardAt(key: string) { return this.cardEls.get(key)?.getBoundingClientRect() || null; }
   /** how much of the window the page may use */
-  insets() { const f = this.foot.getBoundingClientRect(), n = innerWidth < 620; return { top: n ? 122 : innerHeight < 520 ? 62 : this.dl.classList.contains('low') ? 142 : 84, bottom: Math.max(innerHeight < 520 ? 96 : 134, f.height + 26), side: n ? 8 : 26 }; }
+  insets() { const f = this.foot.getBoundingClientRect(), n = innerWidth < 620; return { top: n ? 72 + Math.max(50, this.dl.offsetHeight) : innerHeight < 520 ? 62 : this.dl.classList.contains('low') ? 142 : 84, bottom: Math.max(innerHeight < 520 ? 96 : 134, f.height + 26), side: n ? 8 : 26 }; }
 
   /* ------------------------------------------------------------------------ small talk */
 

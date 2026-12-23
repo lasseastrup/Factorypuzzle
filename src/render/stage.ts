@@ -88,7 +88,7 @@ export class Stage {
         const inn = this.get(D.world); this.portal = inn; const scale = d < 16 ? 1 : e.q.portal, W = Math.max(8, Math.round(e.w * scale)), H = Math.max(8, Math.round(e.h * scale));
         if (!this.rt || this.rt.width !== W || this.rt.height !== H) { this.rt?.depthTexture?.dispose(); this.rt?.dispose(); this.rt = e.sceneTarget(W, H, e.q.msaa ? 4 : 0); }
         const m = w.inward(), ic = this.inner, k = 1 / GLASS_K; ic.position.copy(this.cam.position).applyMatrix4(m); ic.quaternion.copy(this.cam.quaternion); ic.fov = this.cam.fov; ic.aspect = this.cam.aspect; ic.near = Math.max(1, this.cam.near * k); ic.far = this.cam.far * k; ic.updateProjectionMatrix(); ic.updateMatrixWorld();
-        const inF = focus.clone().applyMatrix4(m), id = ic.position.length(); if (inF.length() > DOME * 0.7) inF.set(0, 0, 0); if (inn.glassU) inn.glassU.uOn.value = 0;
+        const inF = focus.clone().applyMatrix4(m), id = ic.position.length(); if (inF.length() > DOME * 0.7) inF.set(0, 0, 0); if (inn.glassU) { inn.glassU.uOn.value = 0; inn.glassU.tIn.value = null; /* it may still be holding what we are about to draw on */ }
         inn.update(ic, inF, id, H, (i, s, ppu) => s.view!.draw({ ppu, fx: null, quiet: true }));
         e.gl.info.reset(); e.gl.setRenderTarget(this.rt); e.gl.setClearColor(0x000000, 1); e.gl.clear(true, true, false); e.gl.render(inn.scene, ic); w.glassU.tIn.value = this.rt.texture; w.glassU.uOn.value = 1; w.glassU.uRes.value.set(e.w, e.h);
       } else w.glassU.uOn.value = 0;

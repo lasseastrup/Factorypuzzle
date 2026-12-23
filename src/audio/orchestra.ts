@@ -7,7 +7,7 @@
    It will play into a live output, or into an offline one for making films, where time is whatever it is
    told. Nothing asks the context what time it is except now(). */
 
-import { MACHINES, type ItemId, type MachineType } from '../sim/defs.ts';
+import type { MachineType } from '../sim/defs.ts';
 import type { SimEvent } from '../sim/transport.ts';
 import type { PlotView } from '../render/factory.ts';
 import type { Settings } from '../game/save.ts';
@@ -134,6 +134,7 @@ export class Orchestra implements Sound {
       case 'crucible': this.hit('glass', tone(c.core, 74, (q.j + q.n) % 3), when - 0.12, 0.7 * k, { pan: p, as: 'vglass', atk: 0.35, len: 1.1, rel: 1.4 }); break;
       case 'tumbler': this.hit('rain', 0, when, 0.9 * k, { pan: p }); break;
       case 'bench': for (let a = 0; a < 5; a++) this.hit('harp', tone(c.core, 57, a), when + a * 0.042, 0.62 * k * (1 - a * 0.06), { pan: p + (a - 2) * 0.08, as: 'pluck' }); this.hit('wood', 0, when, 0.7 * k, { pan: p }); this.hit('bar', tone([c.bass], 45), when, 0.6 * k, { pan: p }); break;
+      case 'loom': for (let a = 0; a < 4; a++) this.hit('choir', tone(c.core, 57, a), when - 0.2 + a * 0.05, 0.55 * k, { pan: p + (a - 1.5) * 0.12, as: 'vchoir', atk: 0.3, len: 1.1, rel: 1.7 }); for (let a = 0; a < 3; a++) this.hit('celesta', tone(c.core, 81, (a + q.n) % 4), when + a * 0.0625, 0.26 * k, { pan: p + a * 0.1 }); this.hit('low', tone([c.bass], 33), when, 0.5 * k, { pan: p * 0.4 }); break;
       case 'source': this.hit('choir', tone(c.core, 62, (q.j + q.n) % 3), when - 0.08, 0.3 * k, { pan: p, as: 'vchoir', atk: 0.16, len: 0.3, rel: 0.9 }); break;
     }
   }
@@ -260,4 +261,3 @@ export class Orchestra implements Sound {
   speak(b: AudioBuffer, when: number) { const s = this.ctx.createBufferSource(), g = this.ctx.createGain(); s.buffer = b; g.gain.value = 1; s.connect(g); g.connect(this.vin); s.start(when); this.mouth = { stop: () => { const t = this.now(); g.gain.setTargetAtTime(0, t, 0.03); try { s.stop(t + 0.2); } catch { /* already */ } } }; }
   hush() { this.talk = null; this.talkTill = -1; this.mouth?.stop(); this.mouth = null; }
 }
-void MACHINES; void ((0 as any) as ItemId);

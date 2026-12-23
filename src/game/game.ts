@@ -18,7 +18,7 @@ import type { Icons } from '../render/icons.ts';
 import { DOME, clamp, smooth } from '../render/land.ts';
 import { FX } from '../render/fx.ts';
 import { MARGIN, type PagePrint } from '../render/page.ts';
-import { Stage, type Shot } from '../render/stage.ts';
+import { CROSS, Stage, type Shot } from '../render/stage.ts';
 import { PAGE_Y, World, childOf, parentOf, type Slot } from '../render/world.ts';
 import { ORDER } from '../render/worlds.ts';
 import type { Sound } from '../audio/sound.ts';
@@ -33,7 +33,7 @@ import { HINTS } from '../data/hints.ts';
 
 export const START = [0, 6, 12, 18, 22, 23];
 export const NUMERAL = ['I', 'II', 'III', 'IV', 'V'], ORDINAL = ['First', 'Second', 'Third', 'Fourth', 'Fifth'];
-const PITCH = 0.98, WIDE = 0.74, TAU = Math.PI * 2;
+const PITCH = 0.98, WIDE = 0.74, TAU = Math.PI * 2, EYE = new THREE.PerspectiveCamera();
 /** a page that is not one of the twenty-three */
 export interface Extra { level: Level; kind: 'daily' | 'visit'; day: string; hint?: string; plot?: Plot }
 
@@ -136,7 +136,7 @@ export class Game {
     const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).applyMatrix4(M), pts = [V(-pad[3], 0, -pad[0]), V(w + pad[1], 0, -pad[0]), V(w + pad[1], 0, h + pad[2]), V(-pad[3], 0, h + pad[2]), V(0, tall, 0), V(w, tall, 0), V(0, tall, h), V(w, tall, h)];
     const x0 = -1 + (2 * ins.side) / W, x1 = -x0, y1 = 1 - (2 * ins.top) / H, y0 = -1 + (2 * ins.bottom) / H, fov = o.fov ?? 24, cam = new THREE.PerspectiveCamera(fov, W / H, 1, 1e5), c = V(w / 2, 0, h / 2);
     const tryYaw = (yaw: number) => {
-      const at: Shot = { x: c.x, y: c.y, z: c.z, dist: 1, pitch: o.pitch ?? PITCH, yaw: base + yaw, fov, roll: 0, aperture: 0.5 }; let lo = 2 * s, hi = (o.far ?? 140) * s;
+      const at: Shot = { x: c.x, y: c.y, z: c.z, dist: 1, pitch: o.pitch ?? PITCH, yaw: base + yaw, fov, roll: 0, aperture: 0.5 }; let lo = 2 * s, hi = (o.far ?? 230) * s;
       const settle = (d: number) => { at.dist = d; at.x = c.x; at.y = c.y; at.z = c.z; let ok = false; for (let i = 0; i < 5; i++) {
         this.stage.pose(cam, at); let a = 1e9, b = -1e9, p = 1e9, q = -1e9; for (const v of pts) { const n = v.clone().project(cam); a = Math.min(a, n.x); b = Math.max(b, n.x); p = Math.min(p, n.y); q = Math.max(q, n.y); }
         ok = b - a <= x1 - x0 && q - p <= y1 - y0; const g = (nx: number, ny: number) => { const r = new THREE.Raycaster(); r.setFromCamera(new THREE.Vector2(clamp(nx, -0.98, 0.98), clamp(ny, -0.98, 0.98)), cam); const t = (c.y - r.ray.origin.y) / r.ray.direction.y; return r.ray.at(Number.isFinite(t) && t > 0 ? t : d, new THREE.Vector3()); };
@@ -147,12 +147,16 @@ export class Game {
   }
   /** the plot in hand, as it will be once it has finished rising */
   frameMatrix(path = this.desk?.path || []): THREE.Matrix4 { const w = this.world, s = w.slots[this.slot], v = s.view!; if (!path.length) return new THREE.Matrix4().makeTranslation(s.x - s.w / 2, PAGE_Y, s.z - s.h / 2); return v.frameOf(path); }
-  frame(ease = 0.5) { const d = this.desk; if (!d || this.slot < 0) return; const p = d.plot, box = d.path.length > 0; this.look.yaw = this.look.pitch = 0; this.home = this.fit(this.frameMatrix(), p.w, p.h, { pad: box ? [0.4, 0.3, 0.3, 0.3] : [this.stage.cssW < this.stage.cssH ? 1.5 : 0.7, 0.6, this.stage.cssW < this.stage.cssH ? 1.3 : 0.9, 0.6] }); this.stage.go({ ...this.home }, ease); }
+  /** how far the eye would be from the middle of the world */
+  private high(s: Shot) { this.stage.pose(EYE, s); return EYE.position.length(); }
+  frame(ease = 0.5) { const d = this.desk; if (!d || this.slot < 0) return; const p = d.plot, box = d.path.length > 0; this.look.yaw = this.look.pitch = 0; const fit = (fov: number) => this.fit(this.frameMatrix(), p.w, p.h, { fov, pad: box ? [0.4, 0.3, 0.3, 0.3] : [this.stage.cssW < this.stage.cssH ? 1.5 : 0.7, 0.6, this.stage.cssW < this.stage.cssH ? 1.3 : 0.9, 0.6] }); let f = 24; this.home = fit(f); while (this.high(this.home) > CROSS * 0.88 && f < 80) this.home = fit((f += 6)); this.stage.go({ ...this.home }, ease); }
   /** above everything */
   above(id = this.worldId, ease = 0.9, least = 0) {
     const tall = this.stage.cssW < this.stage.cssH, w = this.stage.get(id), B = [-14, 14, -12, 12]; for (const s of w.slots) if (s.view && s.goal > 0) { B[0] = Math.min(B[0], s.x - s.w / 2 - 2); B[1] = Math.max(B[1], s.x + s.w / 2 + 2); B[2] = Math.min(B[2], s.z - s.h / 2 - 3); B[3] = Math.max(B[3], s.z + s.h / 2 + 2); }
-    const v = id === 'void', at = this.fit(new THREE.Matrix4().makeTranslation(B[0], 0, B[2]), B[1] - B[0], B[3] - B[2], { pitch: WIDE, yaw: tall && !v ? Math.PI / 2 : 0, fov: tall ? 46 : v ? 26 : 30, far: 230, tall: 0, pad: [0, 0, 0, 0], ins: { top: tall ? 150 : 168, bottom: 24, side: 24 } });
-    this.stage.go({ ...at, dist: Math.max(at.dist, least, v ? 50 : 104), aperture: 0.25 }, ease);
+    /* on a narrow screen the lens gets wider rather than the camera higher, or it would go out through the glass */
+    const v = id === 'void', fit = (fov: number) => this.fit(new THREE.Matrix4().makeTranslation(B[0], 0, B[2]), B[1] - B[0], B[3] - B[2], { pitch: WIDE, yaw: tall && !v ? Math.PI / 2 : 0, fov, far: 230, tall: 0, pad: [0, 0, 0, 0], ins: { top: tall ? 150 : 168, bottom: 24, side: tall ? 12 : 24 } });
+    let f = tall ? 46 : v ? 26 : 30, at = fit(f); at.dist = Math.max(at.dist, least, v ? 50 : 104); while (!v && this.high(at) > CROSS * 0.92 && f < 84) at = fit((f += 5));
+    while (!v && this.high(at) > CROSS * 0.92) at.dist *= 0.98; this.stage.go({ ...at, aperture: 0.25 }, ease);
   }
 
   /** back out by one: from inside a box to the page, from the page to the world, from the world to the one it stands in */
@@ -349,8 +353,11 @@ export class Game {
     const bells = d.root.ents.filter((e) => e.type === 'bell'), ver = d.verdict(); let c = 1, all = bells.length > 0; bells.forEach((e, i) => { const free = !!e.free, n = free ? Math.floor(e.rate! / 5) : marksPerTurn(e.rate!), lit = free ? rtOfEnt(e).marks.filter((m) => m.t <= v.sim.t && m.t > v.sim.t - 12).length : v.litOf(e), got = (e.avail && e.avail[e.item!]) || 0, ok = got >= e.rate! - 0.01 && (free ? !!d.root.ents.find((q) => q.self) : true); c = Math.min(c, clamp(lit / n)); if (!ok || lit < n) all = false; this.ui.dial(i, got, e.rate!, free ? 0 : Math.min(lit, n), ok); });
     this.closing += (c - this.closing) * Math.min(1, dt * 3); const M = d.root.ents.filter((e) => MACHINES[e.type].kind === 'machine' || MACHINES[e.type].kind === 'drill'), run = M.length ? M.reduce((a, e) => a + clamp(e.f ?? (rtOfEnt(e).duty || 0)), 0) / M.length : 0; this.health += (run - this.health) * Math.min(1, dt * 0.8);
     if (all && ver.ok) { if (this.shutAt < 0) this.shutAt = this.clock; } else this.shutAt = -1; this.glory += ((this.shutAt >= 0 ? 1 : 0) - this.glory) * Math.min(1, dt * 1.2);
+    /* right, but still filling up: say so, and point at the clock */
+    this.waits = ver.ok && this.shutAt < 0 && !this.seen && !d.path.length ? this.waits + dt : 0; const slow = this.waits > 16 && this.speedTo === 1; this.ui.nudge('wind', slow); if (slow && this.store.once('told.wind')) this.ui.toast('That is right. It only needs time to fill. You can wind the clock on.', false, 6500);
     if (this.shutAt >= 0 && !this.seen && !this.hands.busy && (!d.path.length || this.S.done[d.level.id])) { this.seen = true; this.director.closed(d.level); }
   }
+  private waits = 0;
   /** write down how it went, and say what is new about it */
   record(l: Level, into: Record<string, Done> = this.S.done): { d: Done; fresh: boolean[]; first: boolean; score: Score } {
     const s = this.desk!.score(), p = par(l.id), j: [boolean, boolean, boolean] = [s.machines <= p.machines, s.belt <= p.belt + 0.05, s.ore <= p.ore + 0.05], was = into[l.id];
