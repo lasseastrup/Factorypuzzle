@@ -55,8 +55,8 @@
     { id: 'pour', at: 61.5, len: 1.5, book: 18, prep: page('sea', 0), frame: (t) => F.go({ on: [0, 8, 6], dist: 10.4, pitch: 0.3, yaw: -0.74, aperture: 1.1, y: 1.1 }, { dist: 9.6, yaw: -0.6 }, t / 1.5) },
     { id: 'sea', at: 63, len: 3, book: 18, prep: async (at) => { await F.open('sea', -1); S.get('sea').lifeAll = 1; await F.until(C(at), 40); }, frame: (t) => F.go({ x: 2, y: 6, z: 4, dist: 92, pitch: 0.15, yaw: -0.46, aperture: 0.6 }, { dist: 84, yaw: -0.36, y: 5 }, t / 3) },
     { id: 'fifths', at: 66, len: 1.5, book: 18, prep: page('sea', 3), frame: (t) => F.go({ on: [3, 8.4, 6.7], dist: 18.5, pitch: 0.56, yaw: 0.42, aperture: 0.8, y: 0.5 }, { on: [3, 9.4, 6.4], yaw: 0.58, dist: 17 }, t / 1.5) },
-    { id: 'loom', at: 67.5, len: 1.5, book: 22, prep: page('snow', 3), frame: (t) => F.go({ on: [3, 14, 4.1], dist: 11.6, pitch: 0.27, yaw: -0.66, aperture: 1.05, y: 1.3 }, { dist: 10.6, yaw: -0.5 }, t / 1.5) },
-    { id: 'lights', at: 69, len: 1, book: 22, prep: page('snow', 2), frame: (t) => F.go({ on: [2, 6, 9], dist: 14.5, pitch: 0.32, yaw: 0.86, aperture: 1, y: 0.9 }, { on: [2, 6.6, 8.8], dist: 13.8, yaw: 0.8 }, t) },
+    { id: 'loom', at: 67.5, len: 1, book: 22, prep: page('snow', 3), frame: (t) => F.go({ on: [3, 14, 4.1], dist: 11.6, pitch: 0.27, yaw: -0.66, aperture: 1.05, y: 1.3 }, { dist: 10.8, yaw: -0.52 }, t) },
+    { id: 'snow', at: 68.5, len: 1.5, book: 22, prep: async (at) => { await F.open('snow', -1); S.get('snow').lifeAll = 1; await F.until(C(at), 40); }, frame: (t) => F.go({ x: 0, y: 5, z: 4, dist: 90, pitch: 0.2, yaw: -0.48, aperture: 0.6 }, { dist: 82, yaw: -0.41 }, t / 1.5) },
     /* the same bell, four times, on four beats: these are the ones that strike just then */
     ...[['meadow', 4, 17, 6.5, 6], ['highlands', 5, 26, 10.5, 12], ['sea', 1, 15, 4, 18], ['snow', 0, 6.5, 11, 22]].map(([w, s, x, z, book], i) => ({ id: 'bell-' + w, at: 70 + i * 0.5, len: 0.5, book, prep: page(w, s), frame: (t) => F.go({ on: [s, x, z], dist: 7.2 - i * 0.35, pitch: 0.3, yaw: 0.8 - i * 0.03, aperture: 1.2, y: 0.95 }, { dist: 6.95 - i * 0.35, yaw: 0.77 - i * 0.03 }, t / 0.5) })),
 

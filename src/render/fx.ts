@@ -15,16 +15,16 @@ export class Particles {
     const at = (k: number) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(N * k), k); a.setUsage(THREE.DynamicDrawUsage); return a; };
     g.setAttribute('iPos', this.a0 = at(4)); g.setAttribute('iCol', this.a1 = at(4)); g.setAttribute('iMisc', this.a2 = at(4)); g.instanceCount = 0;
     const m = new THREE.ShaderMaterial({ uniforms: { ...U }, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation,
-      vertexShader: `${GLSL_COMMON} attribute vec4 iPos, iCol, iMisc; varying vec2 q; varying vec4 c; varying vec4 m; varying vec3 vw; void main(){ q = position.xy; c = iCol; m = iMisc; vec4 v = viewMatrix * vec4(iPos.xyz, 1.); float s = iPos.w, a = iMisc.x; vec2 o = position.xy;
+      vertexShader: `${GLSL_COMMON} attribute vec4 iPos, iCol, iMisc; varying vec2 q; varying vec4 c; varying vec4 m; varying vec3 vw; varying float up; void main(){ q = position.xy; c = iCol; m = iMisc; float s = iPos.w, a = iMisc.x; bool soft = iMisc.y < .5 || iMisc.y > 4.5; vec4 v = viewMatrix * vec4(iPos.xyz + vec3(0., soft ? s * .3 : 0., 0.), 1.); vec2 o = position.xy;
         if (iMisc.y > .5 && iMisc.y < 1.5) { vec2 d = vec2(cos(a), sin(a)); o = d * o.x * iMisc.z + vec2(-d.y, d.x) * o.y * .22; } else { if (iMisc.y > 2.5 && iMisc.y < 3.5) o.x *= .35 + .65 * abs(cos(a * 2.3)); o = mat2(cos(a), sin(a), -sin(a), cos(a)) * o; }
-        v.xy += o * s; vw = iPos.xyz; gl_Position = projectionMatrix * v; }`,
-      fragmentShader: `${GLSL_COMMON} varying vec2 q; varying vec4 c; varying vec4 m; varying vec3 vw; void main(){ float r = length(q), a; vec3 k = c.rgb;
-        if (m.y < .5) { vec4 n = texture2D(uNoise, q * .22 + m.w); a = smoothstep(1., .1, r + (n.r - .5) * .9) * c.a; float l = .62 + .5 * dot(normalize(vec3(q, .6)), normalize(vec3(-.5, .7, .4))); k *= l; gl_FragColor = vec4(airlight(k, vw) * a, a); }
+        v.xy += o * s; vw = iPos.xyz; up = soft ? (vw.y + s * .3 + (o.x * viewMatrix[1][0] + o.y * viewMatrix[1][1]) * s) / (s * .55) : 1.; gl_Position = projectionMatrix * v; }`,
+      fragmentShader: `${GLSL_COMMON} varying vec2 q; varying vec4 c; varying vec4 m; varying vec3 vw; varying float up; void main(){ float r = length(q), a, low = smoothstep(.02, 1., up); vec3 k = c.rgb;
+        if (m.y < .5) { vec4 n = texture2D(uNoise, q * .22 + m.w); a = smoothstep(1., .1, r + (n.r - .5) * .9) * c.a * low; float l = .62 + .5 * dot(normalize(vec3(q, .6)), normalize(vec3(-.5, .7, .4))); k *= l; gl_FragColor = vec4(airlight(k, vw) * a, a); }
         else if (m.y < 1.5) { a = smoothstep(1., 0., abs(q.y)) * smoothstep(1., .2, abs(q.x)) * c.a; gl_FragColor = vec4(k * a, a * .12); }
         else if (m.y < 2.5) { a = (exp(-r * r * 9.) + .5 * max(0., 1. - abs(q.x) * 14.) * (1. - r) * step(r, 1.) + .5 * max(0., 1. - abs(q.y) * 14.) * (1. - r) * step(r, 1.)) * c.a; gl_FragColor = vec4(k * a, 0.); }
         else if (m.y < 3.5) { a = step(length(q * vec2(1.2, 1.)), .95) * c.a; if (a < .1) discard; k *= .7 + .4 * q.y; gl_FragColor = vec4(airlight(k, vw) * a, a); }
         else if (m.y < 4.5) { a = exp(-pow((r - .82) / .09, 2.)) * c.a; gl_FragColor = vec4(k * a, 0.); }
-        else { a = smoothstep(1., 0., r) * c.a; gl_FragColor = vec4(airlight(k, vw) * a, a); } }` });
+        else { a = smoothstep(1., 0., r) * c.a * low; gl_FragColor = vec4(airlight(k, vw) * a, a); } }` });
     this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 20;
   }
   add(kind: number, x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, life: number, r: number, g: number, b: number, a: number, o: { grow?: number; gravity?: number; drag?: number } = {}) {
