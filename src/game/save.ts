@@ -9,9 +9,13 @@ const KEY = 'ratio.v2';
 const fresh = (): SaveData => ({ v: 2, done: {}, plots: {}, won: {}, designs: {}, flags: {}, settings: { quality: 'auto', music: 0.8, sound: 0.8, voice: 1, subs: 'on', calm: false, scale: 1, all: false, rates: false }, last: null, daily: {} });
 
 /* Some browsers keep nothing: private windows, strict settings, a frame in somebody else's page. How finely to draw is
-   then remembered by the tab, which does not forget when the page is loaded again. */
-export const drawn = (): string | null => { try { return history.state?.drawn || null; } catch { return null; } };
-export function reopen(store: Store, how: string | null) { const kept = store.flush(); try { history.replaceState({ ...history.state, drawn: how }, ''); } catch { /* nor that */ } /* and if there is nowhere at all to put it, opening the book again would find it out again, for ever */ if (kept || how === null || drawn() === how) location.reload(); }
+   then written in the address, which is the one thing that is always still there when the page is loaded again. */
+export const drawn = (): string | null => /^#draw-(\w+)$/.exec(location.hash)?.[1] || null;
+export function reopen(store: Store, how: string | null, asked = false) {
+  const kept = store.flush(), note = kept || !how ? '' : 'draw-' + how;
+  /* it has been opened again once already, and nobody remembers why: that could go on for ever */ if (!kept && !asked && (performance.getEntriesByType('navigation')[0] as any)?.type === 'reload') return;
+  if (location.hash.slice(1) !== note) location.hash = note; location.reload();
+}
 
 export class Store {
   data: SaveData = fresh(); private dirty = 0; readonly off: boolean;
@@ -26,6 +30,8 @@ export class Store {
   touch() { if (!this.dirty && !this.off) this.dirty = window.setTimeout(() => this.flush(), 700); }
   /** whether it could be written down */
   flush(): boolean { if (this.off) return false; clearTimeout(this.dirty); this.dirty = 0; try { localStorage.setItem(KEY, JSON.stringify(this.data)); return true; } catch { /* full, or forbidden */ return false; } }
+  /** will anything be here the next time? */
+  get keeps(): boolean { try { localStorage.setItem(KEY + '?', '1'); localStorage.removeItem(KEY + '?'); return true; } catch { return false; } }
   wipe() { const s = this.data.settings; this.data = fresh(); this.data.settings = { ...s, all: false }; this.flush(); }
   flag(k: string): boolean { return !!this.data.flags[k]; }
   /** true the first time only */

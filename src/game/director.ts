@@ -69,7 +69,7 @@ export class Director {
     if (fresh) { /* the way it should be */ LEVELS.slice(0, 6).forEach((l, i) => { w.open(i, solved(l.id).plot, g.printOf(l), true); }); w.lifeAll = 1; }
     const n = innerWidth < innerHeight, at: Record<string, any> = { meadow: { x: 0, y: 8, z: 16, dist: 70, pitch: 0.17, yaw: 0.5 }, highlands: { x: 0, y: 8, z: 10, dist: 74, pitch: 0.17, yaw: -0.5 }, sea: { x: 0, y: 6, z: 8, dist: 72, pitch: 0.2, yaw: -0.4 }, snow: { x: -6, y: 7, z: 0, dist: 78, pitch: 0.17, yaw: 0.9 }, void: { x: 0, y: 1, z: 0, dist: 52, pitch: 0.4, yaw: 0.6 } };
     const s = at[wid]; this.tdist = s.dist * (n ? 1.35 : 1); g.stage.ease = 1.2; g.stage.cut({ ...s, dist: this.tdist, roll: 0, fov: 24, aperture: 0.75 }); for (let i = 0; i < 45 * 12; i++) { const h = 1 / 12; for (const q of g.stage.worlds.values()) q.simulate(h, -1, () => {}); g.clock += h; } w.fx.clear?.();
-    g.ui.title({ sub: g.ended ? 'It remembers you.' : 'A manual, in five movements', begin: fresh ? 'Begin' : 'Continue', quick: !fresh, more: fresh ? [] : [{ k: 'contents', label: 'Contents' }, ...(S.done.escapement ? [{ k: 'daily', label: 'Today\'s page' }] : [])] });
+    g.ui.title({ sub: g.ended ? 'It remembers you.' : 'A manual, in five movements', begin: fresh ? 'Begin' : 'Continue', quick: !fresh, note: g.store.off || g.store.keeps ? '' : 'This browser keeps nothing: when you close it, the book will have lost your place.', more: fresh ? [] : [{ k: 'contents', label: 'Contents' }, ...(S.done.escapement ? [{ k: 'daily', label: 'Today\'s page' }] : [])] });
     g.dress();
   }
   begin() {

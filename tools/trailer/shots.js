@@ -67,7 +67,7 @@
 
     /* ------------------------------------------------------------ and home */
     { id: 'title', at: 84, len: 7.5, book: 23, prep: async (at) => { await F.open('meadow', -1); S.get('meadow').lifeAll = 1; await F.until(C(at), 40); }, acts: [[0.35, () => { document.documentElement.classList.add('film-title'); R.sheets.word(g, true); }]],
-      frame: (t) => { S.white = 1 - smooth(0, 1.5, t); S.fade = smooth(6.6, 7.4, t); F.go({ x: 0, y: 8, z: 16, dist: 72, pitch: 0.17, yaw: 0.5, aperture: 0.75 }, { dist: 68, yaw: 0.585 }, t / 7.5); } },
+      frame: (t) => { S.white = 1 - smooth(0, 1.5, t); S.fade = smooth(6.6, 7.4, t); /* the dark behind the word comes up with the picture, and not before it */ document.documentElement.style.setProperty('--patch', smooth(0.7, 1.35, t).toFixed(3)); F.go({ x: 0, y: 8, z: 16, dist: 72, pitch: 0.17, yaw: 0.5, aperture: 0.75 }, { dist: 68, yaw: 0.585 }, t / 7.5); } },
     { id: 'fox', at: 91.5, len: 4.5, book: 6, prep: async (at) => { await F.open('meadow', -1); S.get('meadow').lifeAll = 1; await F.until(C(at), 30); /* it only walks when it is being looked at */ const f = g.world.fox, q = F.on(0, 7.5, 11.6); f.x = q.x - 3.3; f.z = q.z + 0.2; f.a = Math.PI / 2; f.sit = 0; f.wait = 0; f.sp = 1.9; f.i = 0; f.pts = [[q.x - 9, q.z], [q.x + 0.4, q.z], [q.x + 30, q.z]]; F.fox = [q.x, q.z]; },
       frame: (t) => { const f = g.world.fox, [x, z] = F.fox; if (f.x > x - 0.1) { f.wait = 9; let d = 0.35 - f.a; f.a += Math.atan2(Math.sin(d), Math.cos(d)) * 0.12; } S.fade = Math.max(1 - smooth(0, 0.35, t), smooth(4.1, 4.4, t)); F.cam({ x: x - 0.1, z, y: 0.62, dist: 6.9 - 0.16 * t, pitch: 0.27, yaw: 0.1, aperture: 1.2 }); } },
   ];

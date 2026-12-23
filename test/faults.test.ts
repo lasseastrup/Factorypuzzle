@@ -100,12 +100,12 @@ void disk;
 
 describe('a browser that keeps nothing', () => {
   /* what the start of the game does, each time it is opened, on a machine that is too slow for the first guess */
-  const opened = async (keeps: boolean, tab: boolean) => {
-    const { Store, drawn, reopen } = await import('../src/game/save.ts'), w: any = globalThis, was = { h: w.history, l: w.location, s: w.localStorage }; let again = false, state: any = null, times = 0; disk.clear();
-    w.history = { get state() { return state; }, replaceState(s: any) { if (!tab) throw new Error('no'); state = s; } }; w.location = { ...was.l, reload() { again = true; } }; if (!keeps) w.localStorage = { getItem() { throw new Error('no'); }, setItem() { throw new Error('no'); } };
-    try { let how = ''; do { again = false; times++; const s = new Store(), first = s.data.flags.auto || drawn(); how = first || 'high'; if (!first) { s.data.flags.auto = 'low'; reopen(s, 'low'); } } while (again && times < 9); return { times, how }; } finally { w.history = was.h; w.location = was.l; w.localStorage = was.s; disk.clear(); }
+  const opened = async (keeps: boolean, address: boolean) => {
+    const { Store, drawn, reopen } = await import('../src/game/save.ts'), w: any = globalThis, was = { l: w.location, s: w.localStorage, p: performance.getEntriesByType }; let again = false, times = 0; disk.clear();
+    const at = { ...was.l, hash: '', reload() { again = true; } }; w.location = at; (performance as any).getEntriesByType = () => [{ type: times > 1 ? 'reload' : 'navigate' }]; if (!keeps) w.localStorage = { getItem() { throw new Error('no'); }, setItem() { throw new Error('no'); } };
+    try { let how = ''; do { again = false; times++; if (at.hash && at.hash[0] !== '#') at.hash = '#' + at.hash; if (!address) at.hash = ''; const s = new Store(), first = s.data.flags.auto || drawn(); how = first || 'high'; if (!first) { s.data.flags.auto = 'low'; reopen(s, 'low'); } } while (again && times < 9); return { times, how, hash: at.hash }; } finally { w.location = was.l; w.localStorage = was.s; performance.getEntriesByType = was.p; disk.clear(); }
   };
   test('is not opened again for ever', async () => {
-    assert.deepEqual(await opened(true, true), { times: 2, how: 'low' }); assert.deepEqual(await opened(false, true), { times: 2, how: 'low' }, 'the tab remembers'); assert.deepEqual(await opened(false, false), { times: 1, how: 'high' }, 'nobody remembers, so it had better not ask');
+    assert.deepEqual(await opened(true, true), { times: 2, how: 'low', hash: '' }); assert.deepEqual(await opened(false, true), { times: 2, how: 'low', hash: '#draw-low' }, 'it is in the address'); assert.deepEqual(await opened(false, false), { times: 2, how: 'high', hash: '' }, 'and where not even that is kept, once is enough');
   });
 });

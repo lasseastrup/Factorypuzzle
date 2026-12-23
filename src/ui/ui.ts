@@ -165,10 +165,10 @@ export class UI {
   /* ------------------------------------------------------------------------ the cover */
 
   /** The word, set out with a compass and a straightedge. */
-  title(o: { sub: string; begin: string; more?: { k: string; label: string }[]; quick?: boolean } | null) {
+  title(o: { sub: string; begin: string; note?: string; more?: { k: string; label: string }[]; quick?: boolean } | null) {
     if (!o) { this.titleEl.classList.add('hide'); return; }
     this.titleEl.classList.toggle('quick', !!o.quick);
-    set(this.titleEl, wordmark(), h('p', null, o.sub), h('div.bs', null, h('button.go', { type: 'button', onclick: () => this.on('begin') }, o.begin), (o.more || []).map((m) => h('button.go.ghost', { type: 'button', onclick: () => this.on(m.k) }, m.label)))); this.titleEl.classList.remove('hide');
+    set(this.titleEl, wordmark(), h('p', null, o.sub), h('div.bs', null, h('button.go', { type: 'button', onclick: () => this.on('begin') }, o.begin), (o.more || []).map((m) => h('button.go.ghost', { type: 'button', onclick: () => this.on(m.k) }, m.label))), o.note ? h('small.forgetful', null, o.note) : null); this.titleEl.classList.remove('hide');
   }
   get titleOpen() { return !this.titleEl.classList.contains('hide'); }
 

@@ -10,7 +10,7 @@
   /* ------------------------------------------------------------------------ the glass */
 
   const css = document.createElement('style');
-  css.textContent = `.film-on #ui > *, .film-on .load { display: none !important } .film-title #ui > .title { display: flex !important } #ui.off { opacity: 1 !important }
+  css.textContent = `.film-on #ui > *, .film-on .load { display: none !important } .film-title #ui > .title { display: flex !important; animation: none !important; background: radial-gradient(ellipse at 50% 42%, rgb(0 0 0 / calc(.4 * var(--patch, 1))) 0, #0000 62%) !important } #ui.off { opacity: 1 !important }
     .film { position: fixed; inset: 0; pointer-events: none; z-index: 99; color: #fff8ea; font-family: var(--serif); }
     .film > * { position: absolute; left: 0; right: 0; text-align: center; }
     .film .shade { bottom: 0; height: 21vh; z-index: -1; background: linear-gradient(to top, rgba(10,8,22,.6), rgba(10,8,22,.34) 42%, rgba(10,8,22,.1) 74%, rgba(10,8,22,0)); }

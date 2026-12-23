@@ -7,6 +7,8 @@
      node tools/trailer.mjs mix               only the sound of it
      node tools/trailer.mjs cut               put it all together
 
+   FRAMES=11-41 films only those frames of a shot again, and keeps the rest of it.
+
    Needs Playwright and ffmpeg, and Python with numpy for the mix. Set FILM to say where the reels go, SIZE=1280x720 or
    Q=medium for something quicker, JOBS for how many shots to film at once. */
 import { createRequire } from 'node:module';
@@ -47,10 +49,10 @@ async function crew(jobs, f, n = JOBS) { const q = [...jobs]; await Promise.all(
 
 const EXPOSE = 4;
 async function film(s, pick = null) {
-  const dir = join(FILM, small ? 'stills' : 'frames', s.id), t0 = Date.now(); if (!small) { rmSync(dir, { recursive: true, force: true }); } mkdirSync(dir, { recursive: true });
+  const dir = join(FILM, small ? 'stills' : 'frames', s.id), t0 = Date.now(), some = small ? null : process.env.FRAMES?.split('-').map(Number); if (!small && !some) { rmSync(dir, { recursive: true, force: true }); } mkdirSync(dir, { recursive: true });
   const { b, p } = await stage(s.book), n = await p.evaluate((id) => __film.start(id), s.id); const at = pick ? pick(n) : null;
   for (let i = 0; i < n; i++) {
-    const t = i / HZ, of = !small && s.blur && t >= s.blur[0] && t < s.blur[1] ? EXPOSE : 1, draw = !at || at.includes(i);
+    const t = i / HZ, of = !small && s.blur && t >= s.blur[0] && t < s.blur[1] ? EXPOSE : 1, draw = (!at || at.includes(i)) && (!some || (i >= some[0] && i <= some[1]));
     for (let k = 0; k < of; k++) { await p.evaluate(([i, of, k, d]) => __film.expose(i, of, k, d), [i, of, k, draw]); if (draw) await p.screenshot({ type: 'jpeg', quality: small ? 88 : 96, path: join(dir, `${String(i).padStart(4, '0')}${of > 1 ? '-' + k : ''}.jpg`) }); }
   }
   await b.close(); console.log(`${s.id.padEnd(14)} ${n} frames, ${Math.round((Date.now() - t0) / 1000)} s`);
