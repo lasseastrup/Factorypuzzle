@@ -186,6 +186,7 @@ export class Kit {
       g.push(Array.from({ length: seg + 1 }, (_, k) => { const a = (k / seg) * Math.PI * 2, x = Math.cos(a), y = Math.sin(a); const nx = N.x * x + B.x * y, ny = N.y * x + B.y * y, nz = N.z * x + B.z * y; return this.v(p.x + nx * r, p.y + ny * r, p.z + nz * r, nx, ny, nz, false); }));
     }
     for (let i = 0; i < n; i++) for (let k = 0; k < seg; k++) this.quad(g[i][k], g[i][k + 1], g[i + 1][k + 1], g[i + 1][k]);
+    for (const e of [0, n]) { const p = cv.getPointAt(e / n), T = fr.tangents[e], d = e ? 1 : -1, c = this.v(p.x, p.y, p.z, T.x * d, T.y * d, T.z * d, false); for (let k = 0; k < seg; k++) this.idx.push(c, g[e][e ? k : k + 1], g[e][e ? k + 1 : k]); }
     return this;
   }
 
@@ -211,8 +212,11 @@ export class Kit {
       const j = (i + 1) % n, A = out[i], B = out[j], ex = B[0] - A[0], ez = B[1] - A[1], l = Math.hypot(ex, ez) || 1, fx = -ez / l, fz = ex / l;
       const a = this.v(A[0], bevel, A[1], fx, 0, fz, false), b = this.v(B[0], bevel, B[1], fx, 0, fz, false), c = this.v(B[0], h - bevel, B[1], fx, 0, fz, false), d = this.v(A[0], h - bevel, A[1], fx, 0, fz, false);
       this.quad(a, b, c, d);
+      if (bevel <= 0) continue;
       const e = this.v(A[0], h - bevel, A[1], fx, 0, fz, true), f = this.v(B[0], h - bevel, B[1], fx, 0, fz, true), g = this.v(inn[j][0], h, inn[j][1], 0, 1, 0, true), q = this.v(inn[i][0], h, inn[i][1], 0, 1, 0, true);
       this.quad(e, f, g, q);
+      const r = this.v(inn[i][0], 0, inn[i][1], 0, -1, 0, true), t = this.v(inn[j][0], 0, inn[j][1], 0, -1, 0, true), u = this.v(B[0], bevel, B[1], fx, 0, fz, true), w = this.v(A[0], bevel, A[1], fx, 0, fz, true);
+      this.quad(r, t, u, w);
     }
     if (hole > 0) {
       const m = 20;

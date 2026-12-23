@@ -2,7 +2,7 @@
 
 **A manual, in five movements.** A factory puzzle about throughput that turns out to be about something else.
 
-![The meadow, running](docs/img/meadow.jpg)
+![The meadow](docs/img/title.jpg)
 
 You are given a page, some ore, and a bell that wants to be struck a certain number of times a minute.
 You put machines on the page and draw belts between them. If the numbers divide, the strokes on the
@@ -28,8 +28,8 @@ bell's dial land in the same places on every turn, a shape closes, and the page 
 
 | | |
 |---|---|
-| ![The highlands](docs/img/highlands.jpg) | ![The sea](docs/img/sea.jpg) |
-| ![The snow](docs/img/snow.jpg) | ![Inside a box](docs/img/box.jpg) |
+| ![The meadow, running](docs/img/meadow.jpg) | ![The highlands](docs/img/highlands.jpg) |
+| ![The sea](docs/img/sea.jpg) | ![The snow](docs/img/snow.jpg) |
 
 ## How to play
 
