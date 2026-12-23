@@ -327,17 +327,23 @@ export class Orchestra implements Sound {
       this.ready = true;
       return;
     }
-    const c = this.ctx as AudioContext;
-    if (c.state !== 'running' && !document.hidden)
-      void c.resume().then(() => {
-        this.ready = true;
-      });
+    const c = this.ctx as AudioContext,
+      wake = () => {
+        if (c.state === 'running' || document.hidden) return;
+        /* the answer may be "not yet" */
+        c.resume()
+          .then(() => (this.ready = true))
+          .catch(() => {});
+      };
+    wake();
     if (!this.late) {
       this.late = true;
       document.addEventListener('visibilitychange', () => {
         if (document.hidden) void c.suspend();
-        else void c.resume();
+        else wake();
       });
+      /* a phone call takes the sound away, and only a finger that is being lifted may ask for it back. One that is put down may not */
+      for (const k of ['pointerup', 'touchend', 'keydown']) addEventListener(k, wake, true);
     }
   }
   levels(m: number, s: number, v: number) {
