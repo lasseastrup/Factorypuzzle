@@ -72,7 +72,9 @@ export function nearest(p: Path, x: number, z: number): { d: number; s: number }
   return { d: Math.sqrt(best), s: (at / (p.n - 1)) * p.len };
 }
 
-const ramp = (d: number) => (d < 0.4 ? 1 : d > 1.3 ? 0 : 0.5 + 0.5 * Math.cos(((d - 0.4) / 0.9) * Math.PI));
+const ramp = (d: number) => (d < 0.4 ? 1 : d > 1.4 ? 0 : 0.5 + 0.5 * Math.cos(((d - 0.4) / 1.0) * Math.PI));
+/** between two bridges close together a belt does not come all the way down again: how much of the height it keeps */
+const keep = (gap: number) => { const t = Math.min(1, Math.max(0, (5 - gap) / 2.2)); return t * t * (3 - 2 * t); };
 
 /** Where two belts cross, one of them climbs. The newer one, unless that would leave it climbing into
     the side of a machine. */
@@ -80,7 +82,7 @@ export function relevel(links: { way: number[]; seq: number; path: Path }[]) {
   const L = [...links].sort((a, b) => a.seq - b.seq), was = L.map((l) => l.path);
   for (const l of L) l.path = { ...l.path, y: new Float32Array(l.path.n).fill(BELT_Y) };
   const cells = L.map((l) => straightCells(l.way));
-  const humps: { s: number; h: number }[][] = L.map(() => []);
+  const humps: { s: number; h: number }[][] = L.map(() => []), over: number[][] = L.map(() => []);
   const crossings: { i: number; j: number; x: number; z: number }[] = [];
   for (let j = 1; j < L.length; j++) for (let i = 0; i < j; i++) {
     for (const [key, axis] of cells[j]) {
@@ -89,11 +91,12 @@ export function relevel(links: { way: number[]; seq: number; path: Path }[]) {
     }
   }
   const shape = (k: number) => {
-    const p = L[k].path, hs = humps[k];
+    const p = L[k].path, hs = humps[k].sort((a, b) => a.s - b.s);
     for (let q = 0; q < p.n; q++) {
       const s = (q / (p.n - 1)) * p.len;
       let y = 0;
       for (const h of hs) y = Math.max(y, h.h * ramp(Math.abs(s - h.s)));
+      for (let i = 1; i < hs.length; i++) { const a = hs[i - 1], b = hs[i]; if (s > a.s && s < b.s && !over[k].some((o) => o > a.s && o < b.s)) y = Math.max(y, Math.min(a.h, b.h) * keep(b.s - a.s)); }
       const e = Math.min(s, p.len - s), g = e < 0.7 ? Math.max(0, e / 0.7) : 1;
       p.y[q] = BELT_Y + y * g * g * (3 - 2 * g);
     }
@@ -103,6 +106,7 @@ export function relevel(links: { way: number[]; seq: number; path: Path }[]) {
     const ri = Math.min(si, L[c.i].path.len - si), rj = Math.min(sj, L[c.j].path.len - sj);
     const up = rj < 0.95 && ri > rj ? c.i : c.j, under = up === c.i ? c.j : c.i;
     const s = up === c.i ? si : sj, su = up === c.i ? sj : si;
+    over[under].push(su); if (humps[under].length > 1) shape(under); // it stays low, to be passed over
     const pu = L[under].path, base = pu.y[Math.round((su / pu.len) * (pu.n - 1))] - BELT_Y;
     humps[up].push({ s, h: base + RISE });
     shape(up);

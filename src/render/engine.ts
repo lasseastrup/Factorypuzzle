@@ -123,6 +123,8 @@ export class Engine {
       for (int i = 0; i < N; i++) { float f = sqrt((float(i) + .5) / float(N)); a = float(i) * 2.399963 + j; vec4 q = texture(t, v + vec2(cos(a), sin(a)) * uPx * f * R);
         float qc = abs(q.a); if (q.a > c.a) qc = min(qc, cc * 1.6 + .02); float k = smoothstep(f - .18, f + .06, qc); k *= 1. + dot(q.rgb, vec3(.12)); s += q.rgb * k; w += k; mx = max(mx, qc * step(q.a, 0.) * k * .8); }
       o = vec4(s / w, clamp(max(cc, mx), 0., 1.)); }`, { t: null, uPx: new THREE.Vector2(), uMax: 9 });
+    /* every pixel turned its circle of samples by its own angle; its neighbours know the rest */
+    m.calm = pass(`uniform sampler2D t; uniform vec2 uPx; void main(){ vec4 s = vec4(0.); float w = 0.; for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec4 q = texture(t, v + vec2(i, j) * uPx); float k = (i == 0 ? 2. : 1.4) * (j == 0 ? 2. : 1.4) * (.04 + q.a); s += vec4(q.rgb, q.a) * k; w += k; } o = s / w; }`, { t: null, uPx: new THREE.Vector2() });
     /* bloom */
     m.pre = pass(`uniform sampler2D t; uniform vec2 uPx; uniform float uK; vec3 g(vec2 u){ vec3 c = texture(t, u).rgb; float b = max(c.r, max(c.g, c.b)); float s = clamp(b - uK * .5, 0., uK); s = s * s / (2. * uK + 1e-4); return c * max(s, b - uK) / max(b, 1e-4) / (1. + b * .06); }
       void main(){ vec3 c = vec3(0.); for (int i = 0; i < 4; i++) c += g(v + (vec2(i & 1, i >> 1) - .5) * 1.5 * uPx); o = vec4(c * .25, 1.); }`, { t: null, uPx: new THREE.Vector2(), uK: 1 });
@@ -182,7 +184,7 @@ export class Engine {
     const dof = q.dof > 0 && V.aperture > 0.01;
     if (dof) {
       this.run('half', this.half, { t: this.lit.texture, tD: d, uCam: cam, uF: new THREE.Vector2(V.focus, V.aperture), uPx: px });
-      this.run('dof', this.dof, { t: this.half.texture, uPx: hp, uMax: h / 108 });
+      this.run('dof', this.dof, { t: this.half.texture, uPx: hp, uMax: h / 108 }); this.run('calm', this.half, { t: this.dof.texture, uPx: hp });
     }
     this.run('pre', this.down[0], { t: this.lit.texture, uPx: px, uK: L.knee });
     for (let i = 1; i < this.down.length; i++) { const s = this.down[i - 1]; this.run('down', this.down[i], { t: s.texture, uPx: new THREE.Vector2(1 / s.width, 1 / s.height) }); }
@@ -190,7 +192,7 @@ export class Engine {
     let last = this.down[n];
     for (let i = n - 1; i >= 0; i--) { this.run('up', this.up[i], { t: this.down[i].texture, tB: last.texture, uPx: new THREE.Vector2(1 / last.width, 1 / last.height), uW: 0.92 }); last = this.up[i]; }
     const sc = V.shaftCol || new THREE.Color(1, 0.9, 0.7);
-    this.run('final', q.fxaa ? this.ldr : to, { t: this.lit.texture, tH: this.dof.texture, tB: last.texture, tS: this.sh.texture, uK: new THREE.Vector4(L.bloom / (n + 1) * 1.6, shafts > 0.01 ? shafts : 0, L.exposure, L.grain), uSl: L.slope, uOf: L.offset, uPw: L.power, uSh: L.shadowTint, uHi: L.lightTint, uSc: new THREE.Vector3(sc.r, sc.g, sc.b), uV: new THREE.Vector4(L.vignette, 0, 0, 0), uFade: new THREE.Vector2(V.fade || 0, V.white || 0), uSat: L.sat, uAsp: w / h, uT: this.time, uDof: dof ? 1 : 0 });
+    this.run('final', q.fxaa ? this.ldr : to, { t: this.lit.texture, tH: this.half.texture, tB: last.texture, tS: this.sh.texture, uK: new THREE.Vector4(L.bloom / (n + 1) * 1.6, shafts > 0.01 ? shafts : 0, L.exposure, L.grain), uSl: L.slope, uOf: L.offset, uPw: L.power, uSh: L.shadowTint, uHi: L.lightTint, uSc: new THREE.Vector3(sc.r, sc.g, sc.b), uV: new THREE.Vector4(L.vignette, 0, 0, 0), uFade: new THREE.Vector2(V.fade || 0, V.white || 0), uSat: L.sat, uAsp: w / h, uT: this.time, uDof: dof ? 1 : 0 });
     if (q.fxaa) this.run('fxaa', to, { t: this.ldr.texture, uPx: px });
     gl.setRenderTarget(null);
   }
