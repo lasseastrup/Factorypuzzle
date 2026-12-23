@@ -138,7 +138,19 @@ export class Hands {
       },
       true,
     );
-    for (const k of ['gesturestart', 'gesturechange']) on(document, k, (e) => e.preventDefault());
+    /* two fingers on a trackpad are a wheel to everyone but Safari, which has events of its own for them. A phone
+       sends those as well, on top of the touches, and the touches have been dealt with */
+    let spread = 1;
+    on(document, 'gesturestart', (e) => {
+      e.preventDefault();
+      spread = 1;
+    });
+    on(document, 'gesturechange', (e) => {
+      e.preventDefault();
+      if (this.p.size || e.target !== c || !(e.scale > 0)) return;
+      g.zoom(spread / e.scale, e.clientX, e.clientY);
+      spread = e.scale;
+    });
   }
   get busy() {
     return this.mode === 'belt' || this.mode === 'move' || this.mode === 'carry' || !!this.fan;

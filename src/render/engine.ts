@@ -391,6 +391,24 @@ export class Engine {
     this.gl.render(this.sc, this.cam);
   }
 
+  /** Making a shader takes longer than drawing a hundred pictures with it, and three.js throws one away together with
+      the last thing that used it. A belt that is being drawn is a new thing at every step of the way. So they are kept. */
+  private kept = new WeakSet<object>();
+  private keep() {
+    for (const p of (this.gl.info.programs || []) as any[])
+      if (!this.kept.has(p)) {
+        this.kept.add(p);
+        p.usedTimes++;
+      }
+  }
+  /** have all the shaders of a scene made, while nobody is waiting for them */
+  prepare(scene: THREE.Scene, c: THREE.Camera) {
+    this.gl.setRenderTarget(this.main); /* they depend on what is drawn on */
+    this.gl.compile(scene, c);
+    this.gl.setRenderTarget(null);
+    this.keep();
+  }
+
   render(V: View, to: THREE.WebGLRenderTarget | null = null) {
     const { gl, q } = this,
       c = V.camera,
@@ -477,5 +495,6 @@ export class Engine {
     });
     if (q.fxaa) this.run('fxaa', to, { t: this.ldr.texture, uPx: px });
     gl.setRenderTarget(null);
+    this.keep();
   }
 }

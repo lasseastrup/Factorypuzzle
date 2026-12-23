@@ -132,6 +132,7 @@ function ground(engine: any, id: string, sizes: { w: number; h: number }[]) {
     turn: 0,
     shown: null,
     drawn: 0,
+    prepare() {}, /* there are no shaders here */
   });
   def.spots.forEach(([x, z]: number[], i: number) =>
     w.slots.push({
@@ -370,6 +371,12 @@ export class Hand {
   }
   wheel(d: number, [x, y]: XY = [640, 400]) {
     canvas.fire('wheel', { deltaY: d, deltaMode: 0, clientX: x, clientY: y });
+  }
+  /** two fingers on a trackpad, as Safari tells it: how far apart they are, against how they began */
+  pinch(scales: number[], [x, y]: XY = [640, 400]) {
+    const say = (k: string, scale: number) => doc.fire(k, { scale, clientX: x, clientY: y, target: canvas });
+    say('gesturestart', 1);
+    for (const s of scales) say('gesturechange', s);
   }
   key(k: string, o = {}) {
     win.fire('keydown', { key: k, target: canvas, ...o });

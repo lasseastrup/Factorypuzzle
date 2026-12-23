@@ -198,9 +198,21 @@ export function printPage(p: Plot, o: PagePrint, maxPx = 2560): THREE.CanvasText
     g.save();
     g.translate(x, y);
     g.scale(1 / 40, 1 / 40);
-    (g as any).letterSpacing = `${space * 40}px`;
     g.font = `${style} ${size * 40}px ${font}, serif`;
-    g.fillText(t, 0, 0);
+    if (!space || 'letterSpacing' in (g as object)) {
+      (g as any).letterSpacing = `${space * 40}px`;
+      g.fillText(t, 0, 0);
+    } else {
+      /* Safari cannot space letters on a canvas: one at a time, then */
+      const w = [...t].map((q) => g.measureText(q).width + space * 40),
+        all = w.reduce((a, b) => a + b, 0);
+      let at = align === 'center' ? -all / 2 : align === 'right' ? -all : 0;
+      g.textAlign = 'left';
+      [...t].forEach((q, i) => {
+        g.fillText(q, at, 0);
+        at += w[i];
+      });
+    }
     g.restore();
   };
 
@@ -485,7 +497,9 @@ export class Page {
     this.group.add(this.body, this.top);
   }
   dispose() {
+    const c = this.mask.image as HTMLCanvasElement | null;
     this.mask.dispose();
+    if (c) c.width = c.height = 0; /* a canvas nobody wants any more keeps its memory for as long as the browser likes */
     this.top.geometry.dispose();
     (this.top.material as THREE.Material).dispose();
     this.body.geometry.dispose();

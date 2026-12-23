@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { ITEMS, MACHINES, TURN, recipeOf, type ItemId } from '../sim/defs.ts';
 import { flatten, solvePlot, type Solved } from '../sim/flatten.ts';
 import { Transport, rtOfEnt, rtOfLink, type EntRT, type SimEvent } from '../sim/transport.ts';
-import { pointAt, type Path, type Pt } from '../model/path.ts';
+import { buildPath, pointAt, type Path, type Pt } from '../model/path.ts';
 import { boxPorts, footprint, type Ent, type Link, type Plot } from '../model/types.ts';
 import { Batch, local, type PartDef } from './batch.ts';
 import { BeltState, beltGeometry, beltMaterial, grade } from './belts.ts';
@@ -174,17 +174,28 @@ export class Shop {
     }
     return k;
   }
+  /** put one of everything that has a shader of its own on the shelf, before anybody asks for it */
+  prime() {
+    const st = new BeltState(),
+      belt = beltGeometry([{ path: buildPath([0, 0, 1, 0]), tier: 1, i: 0 }]);
+    this.batch.begin();
+    for (const k of ['bead', 'g.quad', 'box.page', 'box.glass', this.adopt({ geo: belt, mat: beltMaterial(st) })])
+      this.batch.draw(k, new THREE.Matrix4());
+    this.batch.begin();
+    this.batch.end();
+  }
   adopt(d: PartDef): string {
     const k = 'own' + this.n++;
     this.own.set(k, d);
     return k;
   }
-  release(k: string) {
+  /** what a part of your own is made of may still be wanted for the next one */
+  release(k: string, all = true) {
     this.batch.drop(k);
     const d = this.own.get(k);
     if (d) {
       d.geo.dispose();
-      d.mat.dispose();
+      if (all) d.mat.dispose();
       this.own.delete(k);
     }
   }
@@ -238,6 +249,7 @@ const viewOf = (rt: EntRT): EV => {
 };
 interface Belts {
   key: string;
+  mat: THREE.Material;
   paths: Path[];
   tiers: number[];
   state: BeltState;
@@ -502,7 +514,7 @@ export class PlotView {
     /* throw away belts nobody drew */
     for (const [k, b] of this.belts)
       if (b.seen < this.frame - 2) {
-        this.shop.release(b.key);
+        this.forget(b);
         this.belts.delete(k);
       }
   }
@@ -546,23 +558,30 @@ export class PlotView {
     }
   }
 
+  private forget(b: Belts) {
+    this.shop.release(b.key);
+    b.state.tex.dispose();
+  }
   private beltsOf(p: Plot, path: string): Belts | null {
     if (!p.links.length) return null;
     let b = this.belts.get(path);
     const same =
       b && b.paths.length === p.links.length && p.links.every((l, i) => b!.paths[i] === l.path && b!.tiers[i] === (l.tier || 1));
     if (!same) {
-      if (b) this.shop.release(b.key);
-      const st = new BeltState(),
-        g = beltGeometry(p.links.map((l, i) => ({ path: l.path, tier: l.tier || 1, i })));
-      const key = this.shop.adopt({ geo: g, mat: beltMaterial(st) });
+      /* the shape is new; what it is made of stays, and so does how far each belt had got */
+      const old = b,
+        state = old?.state || new BeltState(),
+        mat = old?.mat || beltMaterial(state),
+        geo = beltGeometry(p.links.map((l, i) => ({ path: l.path, tier: l.tier || 1, i })));
+      if (old) this.shop.release(old.key, false);
       b = {
-        key,
+        key: this.shop.adopt({ geo, mat }),
+        mat,
         paths: p.links.map((l) => l.path),
         tiers: p.links.map((l) => l.tier || 1),
-        state: st,
+        state,
         seen: this.frame,
-        scroll: new Float32Array(p.links.length),
+        scroll: Float32Array.from(p.links, (l, i) => old?.scroll[path === '?' ? i : old.paths.indexOf(l.path)] || 0),
       };
       this.belts.set(path, b);
     }
@@ -1086,7 +1105,7 @@ export class PlotView {
     return n;
   }
   dispose() {
-    for (const b of this.belts.values()) this.shop.release(b.key);
+    for (const b of this.belts.values()) this.forget(b);
     this.belts.clear();
     if (this.furniture) {
       this.furniture.geometry.dispose();

@@ -46,6 +46,8 @@ export class World {
   sun: THREE.DirectionalLight;
   /** light from all of the sky */
   bake: () => void;
+  /** the sky, as everything in the world is lit by it */
+  private light: THREE.WebGLRenderTarget | null = null;
   grass: Grass | null = null;
   t = 0;
   life = Array.from({ length: LIVES }, () => new THREE.Vector4(0, 0, -100, 9));
@@ -131,7 +133,9 @@ export class World {
       const es = new THREE.Scene();
       es.add(new THREE.Mesh(S.geometry, S.material));
       const pm = new THREE.PMREMGenerator(engine.gl);
-      this.scene.environment = pm.fromScene(es, 0.015, 1, 500).texture;
+      this.light?.dispose();
+      this.light = pm.fromScene(es, 0.015, 1, 500);
+      this.scene.environment = this.light.texture;
       pm.dispose();
     };
     this.bake();
@@ -630,14 +634,21 @@ export class World {
     this.shop.batch.end();
     this.fx.step(dt, cam);
   }
+  /** everything it will ever be drawn with, made while nobody is waiting for it */
+  prepare(c: THREE.Camera) {
+    this.shop.prime();
+    this.engine.prepare(this.scene, c);
+  }
   dispose() {
     this.slots.forEach((_, i) => this.close(i));
     this.scene.traverse((o: any) => {
       if (o.geometry) o.geometry.dispose();
-      if (o.material && o.material !== sharedSurf() && !o.isInstancedMesh) o.material.dispose?.();
+      if (o.isInstancedMesh) o.dispose();
+      else if (o.material && o.material !== sharedSurf()) o.material.dispose?.();
     });
-    this.scene.environment?.dispose();
+    this.light?.dispose();
     this.map.tex.dispose();
+    this.sun.dispose(); /* and its shadow map, which is as big as everything else here together */
   }
 }
 export const childOf = (id: string) => WORLD_DEFS[id].dome?.world || null;

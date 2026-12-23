@@ -461,6 +461,23 @@ describe('the tray', () => {
     win.fire('keydown', { key: 'Escape', target: input('text') });
     assert.equal(g.ui.sheetOpen, null, 'and Esc puts it away');
   });
+  test('two fingers on a trackpad zoom in Safari as well', async () => {
+    const g = await sit('three-two'),
+      h = new Hand(g),
+      far = () => g.stage.to.dist,
+      was = far();
+    h.pinch([1.05, 1.1, 1.25]);
+    assert.ok(Math.abs(far() / was - 1 / 1.25) < 0.01, 'as far as they spread, not three times over');
+    h.pinch([0.9, 0.8]);
+    assert.ok(Math.abs(far() / was - 1) < 0.01, 'and back');
+    /* a phone sends the same on top of its touches */
+    const t = new Hand(g, true);
+    t.down([400, 400]);
+    const now = far();
+    t.pinch([1.5]);
+    assert.equal(far(), now);
+    t.up([400, 400]);
+  });
   test('a slider keeps its arrows and nothing else', async () => {
     const g = await sit('three-two'),
       t = input('range');

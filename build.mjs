@@ -65,7 +65,8 @@ const o = {
   write: false,
   outdir: 'x',
   format: 'iife',
-  target: 'es2022',
+  /* the oldest of each that has everything the page needs; what they spell differently, esbuild spells for them */
+  target: ['es2022', 'chrome111', 'safari16.4', 'firefox115'],
   minify: !dev,
   legalComments: 'none',
   charset: 'utf8',

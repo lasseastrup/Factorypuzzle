@@ -65,11 +65,14 @@ export class Icons {
       es = new THREE.Scene();
     es.add(st);
     S.environmentIntensity = 1.15;
+    let light: THREE.WebGLRenderTarget | null = null;
     this.bake = () => {
       const pm = new THREE.PMREMGenerator(e.gl),
         keep = U.uSunDir.value.clone();
       U.uSunDir.value.set(-0.5, 0.7, 0.5).normalize();
-      S.environment = pm.fromScene(es, 0.02, 1, 500).texture;
+      light?.dispose();
+      light = pm.fromScene(es, 0.02, 1, 500);
+      S.environment = light.texture;
       U.uSunDir.value.copy(keep);
       pm.dispose();
     };

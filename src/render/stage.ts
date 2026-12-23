@@ -76,7 +76,10 @@ export class Stage {
 
   get(id: string) {
     let w = this.worlds.get(id);
-    if (!w) this.worlds.set(id, (w = this.factory(id)));
+    if (!w) {
+      this.worlds.set(id, (w = this.factory(id)));
+      w.prepare(this.cam);
+    }
     return w;
   }
   enter(id: string) {
@@ -320,11 +323,5 @@ export class Stage {
       q = b * b - o.lengthSq() + GLASS_R * GLASS_R,
       k = smooth(30, 11, o.length()) * smooth(8, 5.4, on.distanceTo(w.glass.position));
     return q > 0 && -b > Math.sqrt(q) ? dist + (Math.max(0.02, -b - Math.sqrt(q)) - dist) * k : dist;
-  }
-  /** build what will be needed, before it is */
-  warm(id: string) {
-    const w = this.get(id);
-    w.update(this.inner, new THREE.Vector3(), 160, 100, (_i, s) => s.view!.draw({ ppu: 2 }));
-    this.engine.gl.compile(w.scene, this.cam);
   }
 }
