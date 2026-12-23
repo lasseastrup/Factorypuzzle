@@ -135,21 +135,21 @@ export class Stage {
   }
   /** the same, for where the camera is going rather than where it is; on the ground, or null if that is the sky */
   ground(px: number, py: number, y: number, s: Shot | null = null) {
-    let c = this.cam;
-    if (s) {
-      const k = this.shake;
-      this.shake = 0;
-      this.pose((c = this.spare), s);
-      this.shake = k;
-    }
-    const r = this.ray(px, py, c);
+    const r = this.ray(px, py, s ? this.there(s) : this.cam);
     if (r.direction.y > -0.02) return null;
     const t = (y - r.origin.y) / r.direction.y;
     return t > 0 ? r.at(t, new THREE.Vector3()) : null;
   }
   private spare = new THREE.PerspectiveCamera(24, 1, 1, 9000);
-  project(p: THREE.Vector3) {
-    const v = p.clone().project(this.cam);
+  private there(s: Shot) {
+    const k = this.shake;
+    this.shake = 0;
+    this.pose(this.spare, s);
+    this.shake = k;
+    return this.spare;
+  }
+  project(p: THREE.Vector3, s: Shot | null = null) {
+    const v = p.clone().project(s ? this.there(s) : this.cam);
     return { x: (v.x * 0.5 + 0.5) * this.cssW, y: (0.5 - v.y * 0.5) * this.cssH, z: v.z };
   }
 

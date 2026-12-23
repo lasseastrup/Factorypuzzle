@@ -1,9 +1,10 @@
 /* Things that went wrong once, when somebody else had the book in their hands. */
 import test, { describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { Hand, LEVELS, disk, game, log, sit, until, wait, win } from './rig.ts';
+import { Hand, LEVELS, canvas, disk, game, log, sit, until, wait, win } from './rig.ts';
 import { openBox, openLevel, replay, solved } from '../src/model/level.ts';
 import { spread } from '../src/ui/spread.ts';
+import { aside, over, type Edges } from '../src/ui/aside.ts';
 import { connect, move, place, remove, type Attempt } from '../src/model/edit.ts';
 import { pack, unpack } from '../src/model/pack.ts';
 import { footprint } from '../src/model/types.ts';
@@ -401,6 +402,145 @@ describe('belts', () => {
     assert.equal(hit.link, l.id);
     const top = g.toScreen(a.x, 0.9, a.z);
     assert.equal(g.hands.at(top.x, top.y).ent, a.id, 'but a bell is still a bell');
+  });
+});
+
+describe('a phone held sideways', () => {
+  /** width and height in Safari, what the phone keeps for itself at the sides and below, and how large the writing is */
+  const SIDEWAYS: [number, number, number, number, number][] = [
+    [667, 325, 0, 0, 1],
+    [844, 300, 47, 21, 1],
+    [844, 340, 47, 21, 1],
+    [844, 340, 47, 21, 1.4],
+    [852, 343, 59, 21, 1.15],
+    [932, 380, 59, 21, 1],
+  ];
+  const buttons = (w: number, side: number): Edges => [w - side - 288, 14, w - side - 16, 54];
+  /** what a finger does to a card, and to the page */
+  const finger = (id: number, [x, y]: number[]) => ({ pointerId: id, pointerType: 'touch', button: 0, clientX: x, clientY: y });
+
+  for (const [w, h, side, sill, k] of SIDEWAYS)
+    test(`has room beside every page for what explains a machine, at ${w}×${h}${k > 1 ? ' with large writing' : ''}`, () => {
+      const g = game({ done: LEVELS.map((l) => l.id), w, h });
+      g.S.flags.ended = 1;
+      g.ui.insets = () => ({ top: 62, bottom: 96 + sill, side: 26 });
+      for (const id of ['meadow', 'highlands', 'sea', 'snow', 'void']) {
+        g.worldId = id;
+        g.stage.enter(id);
+        g.above(id, 0.01);
+        g.levelsOf(id).forEach((l: any, i: number) => {
+          g.take(i, true, 0.01);
+          const page = g.leaf(),
+            tray: Edges = [side + 8, h - sill - 78, w * 0.62, h - sill],
+            room = aside(h, buttons(w, side), page, [tray], h - sill, k)!;
+          assert.ok(room, l.id);
+          assert.equal(over(room, page), 0, `${l.id}: it stands on the page`);
+          assert.equal(over(room, tray), 0, `${l.id}: it stands on the tray`);
+          assert.equal(over(room, buttons(w, side)), 0, `${l.id}: it stands on the buttons`);
+          assert.ok(room[2] - room[0] >= 132 * k, `${l.id}: only ${(room[2] - room[0]).toFixed(0)} wide`);
+          assert.ok(room[3] - room[1] >= 130, `${l.id}: only ${(room[3] - room[1]).toFixed(0)} high`);
+          g.drop();
+        });
+      }
+    });
+  test('and nothing else needs it', () => {
+    const page: Edges = [40, 90, 1000, 600];
+    for (const h of [520, 664, 746, 1180]) assert.equal(aside(h, buttons(1180, 0), page, [], h), null);
+  });
+  test('it is no wider than it has to be, and stops above what it would stand on', () => {
+    const bar = buttons(844, 47),
+      wide = aside(340, bar, [300, 70, 420, 220], [], 319)!,
+      near = aside(340, bar, [0, 0, 844, 340], [], 319)!,
+      none = aside(340, bar, null, [], 319)!;
+    assert.deepEqual(wide, [781 - 240, 62, 781, 319]);
+    assert.deepEqual(near, [781 - 168, 62, 781, 319], 'a page that is everywhere leaves it as much as it needs');
+    assert.deepEqual(none, [781 - 168, 62, 781, 319]);
+    const belts: Edges = [644, 257, 718, 309],
+      tray: Edges = [100, 230, 560, 309];
+    assert.equal(
+      aside(340, bar, [279, 73, 565, 222], [tray, belts], 319)![3],
+      257 - 8,
+      'the belts reach in under it, and the tray does not',
+    );
+  });
+  test('knows where the page will be before the eye has got there', async () => {
+    const g = await sit('organ', { w: 844, h: 340 });
+    g.zoom(0.6, 500, 150);
+    const page = g.leaf(),
+      { w, h } = g.desk.plot,
+      now = g.toScreen(w, 0.3, 0).x;
+    g.stage.cut({ ...g.stage.to });
+    await wait(g, 0.1);
+    const c = [g.toScreen(0, 0.3, 0), g.toScreen(w, 0.3, 0), g.toScreen(w, 0.3, h), g.toScreen(0, 0.3, h)];
+    assert.ok(
+      Math.abs(page[0] - Math.min(...c.map((q) => q.x))) < 1.5 && Math.abs(page[2] - Math.max(...c.map((q) => q.x))) < 1.5,
+    );
+    assert.ok(
+      Math.abs(page[1] - Math.min(...c.map((q) => q.y))) < 1.5 && Math.abs(page[3] - Math.max(...c.map((q) => q.y))) < 1.5,
+    );
+    assert.ok(Math.abs(now - c[1].x) > 20, 'and it was not there yet');
+  });
+  test('says no more about a machine once the page is touched', async () => {
+    const g = await sit('one-line', { w: 844, h: 340 }),
+      h = new Hand(g, true),
+      c = g.ui.cards_.find(card('furnace'));
+    let said: any = 0;
+    g.ui.arm = (k: string | null) => (said = k);
+    g.ui.info = (q: any) => (said = q);
+    const at = [300, 290];
+    g.ask('card', c, finger(1, at));
+    win.fire('pointerup', finger(1, at));
+    assert.equal(said, c.key);
+    h.down(h.px(10, 9));
+    assert.equal(said, null, 'the finger is on the page, and wants to see it');
+    assert.ok(g.armed, 'with the machine still in hand');
+    h.up(h.px(10, 9));
+    await wait(g, 0.1);
+    assert.ok(of(g, 'furnace'));
+    /* and nothing at all while one is pulled out of the tray */
+    said = 0;
+    g.ask('card', g.ui.cards_.find(card('furnace')), finger(2, at));
+    for (let i = 1; i <= 4; i++) win.fire('pointermove', finger(2, [at[0], at[1] - i * 20]));
+    assert.ok(g.armed);
+    assert.equal(said, null);
+  });
+  test('comes nearer with two fingers, and what was chosen is still in hand', async () => {
+    const g = await sit('one-line', { w: 844, h: 340 }),
+      h = new Hand(g, true),
+      at = [300, 290],
+      nearer = async (first = true) => {
+        const [x, y] = h.px(12, 7);
+        if (first) canvas.fire('pointerdown', finger(8, [x - 30, y]));
+        await wait(g, 0.05);
+        canvas.fire('pointerdown', finger(9, [x + 30, y]));
+        for (let i = 1; i <= 6; i++) {
+          win.fire('pointermove', finger(8, [x - 30 - i * 6, y]));
+          win.fire('pointermove', finger(9, [x + 30 + i * 6, y]));
+          await wait(g, 1 / 30);
+        }
+        win.fire('pointerup', finger(8, [x - 66, y]));
+        win.fire('pointerup', finger(9, [x + 66, y]));
+        await wait(g, 0.5);
+      };
+    g.ask('card', g.ui.cards_.find(card('furnace')), finger(1, at));
+    win.fire('pointerup', finger(1, at));
+    const far = g.stage.to.dist,
+      n = P(g).ents.length;
+    await nearer();
+    assert.ok(g.stage.to.dist < far * 0.8, `${far} to ${g.stage.to.dist}`);
+    assert.equal(g.armed?.type, 'furnace');
+    assert.equal(P(g).ents.length, n, 'and it has not been put down by it');
+    h.down(h.px(12, 7));
+    h.up(h.px(12, 7));
+    await wait(g, 0.1);
+    assert.ok(of(g, 'furnace'), log.at(-1));
+    /* but what was being pulled out of the tray goes back to it */
+    g.ask('card', g.ui.cards_.find(card('furnace')), finger(8, at));
+    for (let i = 1; i <= 4; i++) win.fire('pointermove', finger(8, [at[0], at[1] - i * 20]));
+    assert.ok(g.armed);
+    await nearer(false);
+    assert.equal(g.armed, null);
+    assert.equal(P(g).ents.filter((e: any) => e.type === 'furnace').length, 1);
   });
 });
 

@@ -301,6 +301,8 @@ export class Hands {
       g.director.tapped();
       return;
     }
+    /* it has been read, and now it would only be in the way */
+    g.ui.info(null);
     const q: Ptr = {
       id: e.pointerId,
       x: e.clientX,
@@ -404,6 +406,7 @@ export class Hands {
       this.mode = 'carry';
       this.pulled = true;
       if (g.armed?.key !== this.card!.key) g.arm(this.card);
+      g.ui.info(null);
     }
     if (this.mode === 'press' && far > (q.touch ? 10 : 5)) this.begin(q);
     if (this.mode === 'pan') g.pan(lx, ly, q.x, q.y);
@@ -513,7 +516,8 @@ export class Hands {
     const g = this.g;
     if (this.busy || this.mode === 'lift') {
       g.desk?.forget();
-      if (this.mode === 'carry') g.unarm();
+      /* a second finger, to come nearer: what was chosen in the tray stays chosen, and only what was pulled out of it goes back */
+      if (this.mode === 'carry' && this.pulled) g.unarm();
     }
     this.closeFan();
     this.wire = null;

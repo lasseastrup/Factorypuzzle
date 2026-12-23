@@ -633,7 +633,75 @@ input:focus-visible,
   font-size: calc(12px * var(--k));
   margin-left: 3px;
 }
-.tray:has(.card:hover) .rib {
+/* the pictures a little smaller than they are in a book, so that most of it goes on one line */
+.info.brief .rc,
+.info.side .rc {
+  gap: 0 3px;
+  font-size: calc(13px * var(--k));
+  line-height: 1.75;
+}
+.info.brief .rc img,
+.info.side .rc img {
+  width: 21px;
+  height: 21px;
+}
+.info.brief .rc span,
+.info.side .rc span {
+  margin-right: 3px;
+}
+.info.brief .rc .am,
+.info.side .rc .am {
+  margin-right: 0;
+}
+.info.brief .rc svg,
+.info.side .rc svg {
+  width: 13px;
+}
+.info.brief .rc em,
+.info.side .rc em {
+  margin: 0;
+  font-size: calc(11.5px * var(--k));
+}
+/* only what it is called, and what it makes of what: in one line, if it will go */
+.info.brief p,
+.info.brief .rc:not(:last-of-type) em {
+  display: none;
+}
+.info.brief:not(.side) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 9px;
+  padding: 7px 12px 6px;
+  max-width: min(calc(440px * var(--k)), 95vw);
+}
+.info.brief:not(.side) h4 {
+  margin: 0;
+  font-size: calc(18px * var(--k));
+}
+/* beside the page, on a phone held sideways. With a mouse there can be a card of a machine there already, which waits */
+#ui:has(> .info.side:not(.hide)) > .tag.side {
+  opacity: 0;
+}
+.info.side {
+  transform: none;
+  max-width: none;
+  padding: 9px 12px 8px;
+}
+.info.side h4 {
+  font-size: calc(18px * var(--k));
+  flex-wrap: wrap;
+  gap: 1px 7px;
+}
+.info.side h4 i {
+  font-size: calc(14.5px * var(--k));
+}
+.info.side p {
+  font-size: calc(14px * var(--k));
+  line-height: 1.18;
+}
+.tray:has(.card:hover) .rib,
+.foot.dim .rib {
   opacity: 0.25;
 }
 .sch {
@@ -931,8 +999,119 @@ input:focus-visible,
 .tag.below {
   transform: translate(-50%, 0);
 }
-.tag.below:after {
+.tag.below:after,
+.tag.side:after {
   display: none;
+}
+/* on a phone held sideways it is as small as it can be, and stands beside the page */
+.tag.side {
+  transform: none;
+}
+.tag.low {
+  min-width: 0;
+  max-width: none;
+  padding: 9px 11px 6px;
+}
+.tag.low h4 {
+  font-size: calc(18px * var(--k));
+}
+.tag.low h4 .pc {
+  font-size: calc(12.5px * var(--k));
+}
+.tag.low .st {
+  font-size: calc(14px * var(--k));
+  line-height: 1.15;
+  margin: 2px 0 5px;
+}
+.tag.low .io {
+  grid-template-columns: 22px 1fr auto;
+  gap: 2px 6px;
+  font-size: calc(12px * var(--k));
+  margin-bottom: 5px;
+}
+.tag.low .io img {
+  width: 22px;
+  height: 22px;
+}
+.tag.low .tip2 {
+  font-size: calc(13px * var(--k));
+  line-height: 1.15;
+  margin: -1px 0 5px;
+}
+.tag.low .acts {
+  flex-wrap: wrap;
+  gap: 2px;
+  padding-top: 4px;
+}
+.tag.low .acts button {
+  flex: 1 0 30%;
+  min-width: 42px;
+  height: calc(40px * var(--c));
+}
+.tag.low .belts button {
+  height: calc(44px * var(--c));
+  gap: 3px;
+}
+/* names may be cut short: there is a picture of it as well */
+.tag.low .io .ln > div {
+  min-width: 0;
+}
+.tag.low .io .ln > div > span {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* and if there is less room than that, only the pictures and the figures, and what can be done by its sign alone */
+.tag.tight {
+  padding: 7px 10px 4px;
+}
+.tag.tight h4 {
+  font-size: calc(17px * var(--k));
+}
+.tag.tight .st {
+  font-size: calc(13.5px * var(--k));
+  line-height: 1.1;
+  margin: 2px 0 4px;
+}
+.tag.tight .tip2,
+.tag.tight .io .ln > div {
+  display: none;
+}
+.tag.tight .io {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px 9px;
+  margin-bottom: 4px;
+}
+.tag.tight .io .ln {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  word-spacing: -0.08em;
+}
+.tag.tight .io img {
+  width: 20px;
+  height: 20px;
+}
+.tag.tight .io .short > span,
+.tag.tight .io .short em {
+  color: var(--red);
+}
+.tag.tight .acts {
+  padding-top: 2px;
+}
+.tag.tight .acts button {
+  height: calc(36px * var(--c));
+  font-size: 0;
+}
+.tag.tight .acts:has(button:only-child) {
+  position: absolute;
+  top: 0;
+  right: 4px;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 .tag h4 {
   margin: 0;
@@ -961,6 +1140,9 @@ input:focus-visible,
   gap: 4px 8px;
   font-size: calc(13.5px * var(--k));
   margin-bottom: 8px;
+}
+.io .ln {
+  display: contents;
 }
 .io img {
   width: 26px;
@@ -1678,6 +1860,14 @@ input[type='range']::-moz-range-thumb {
 .rc span {
   margin-right: 5px;
 }
+.am {
+  display: inline-flex;
+  align-items: center;
+}
+.rc .am {
+  gap: 3px;
+  margin: 0;
+}
 .rc svg {
   width: 15px;
   color: var(--gold);
@@ -2130,6 +2320,9 @@ input[type='range']::-moz-range-thumb {
   }
   .card {
     height: calc(78px * var(--c));
+  }
+  .card.on {
+    transform: translateY(-5px) scale(1.04);
   }
   .card img {
     width: calc(52px * var(--c));

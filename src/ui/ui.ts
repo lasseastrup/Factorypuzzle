@@ -6,6 +6,7 @@ import type { TrayCard } from '../game/desk.ts';
 import { footprint, type Plot } from '../model/types.ts';
 import type { Icons } from '../render/icons.ts';
 import { framed, h, icon, jewel, set, svg, type Kid } from './dom.ts';
+import { aside, over, type Edges } from './aside.ts';
 
 export interface DialInfo {
   item: ItemId;
@@ -82,6 +83,8 @@ export class UI {
   el: HTMLElement;
   icons: Icons;
   on: Handler = () => {};
+  /** where the page lies behind the glass, if there is one. The game knows */
+  leaf: () => Edges | null = () => null;
   private left: HTMLElement;
   private right: HTMLElement;
   private nm: HTMLElement;
@@ -107,6 +110,7 @@ export class UI {
   private rib = 0;
   private infoEl = h('div.info.num.hide');
   private infoKey = '';
+  private infoOf = '';
   private infoT = 0;
   private list: TrayCard[] = [];
   private dials: { box: HTMLElement; got: HTMLElement; ticks: SVGLineElement[]; lit: number; free: boolean }[] = [];
@@ -117,6 +121,8 @@ export class UI {
   private toastT = 0;
   private armed: string | null = null;
   private tagKey = '';
+  private seat = '';
+  private room: Edges | null = null;
   private cardKey = '';
   sheetOpen: HTMLElement | null = null;
   touch = matchMedia('(hover: none)').matches;
@@ -335,7 +341,10 @@ export class UI {
             onfocus: (ev: Event) => {
               if ((ev.target as HTMLElement).matches(':focus-visible')) this.info(c);
             },
-            onblur: () => this.info(null),
+            /* only its own words go with it, and those of what is held in the hand stay */
+            onblur: () => {
+              if (this.infoOf === c.key && !(this.touch && this.armed === c.key)) this.info(null);
+            },
             onpointerdown: (ev: PointerEvent) => {
               if (ev.button === 0) this.on('card', c, ev);
             },
@@ -398,10 +407,15 @@ export class UI {
     this.lift();
   }
   private amounts(r: Partial<Record<ItemId, number>>) {
-    return Object.keys(r).map((i) => [
-      h('img', { src: this.icons.item(i as ItemId), alt: ITEMS[i as ItemId].name }),
-      h('span', null, String(r[i as ItemId])),
-    ]);
+    /* a number stays with its picture, wherever the line is broken */
+    return Object.keys(r).map((i) =>
+      h(
+        'span.am',
+        null,
+        h('img', { src: this.icons.item(i as ItemId), alt: ITEMS[i as ItemId].name }),
+        h('span', null, String(r[i as ItemId])),
+      ),
+    );
   }
   /** over the card of something that has not been used yet: what it does, in as little as possible */
   private ribbon(c: TrayCard): HTMLElement | null {
@@ -410,13 +424,36 @@ export class UI {
     if (c.share?.length) return h('span.rib', null, c.share.map((s) => s.replace(/(\.\d\d)\d+\u2026?$/, '$1')).join(' + '));
     return r ? h('span.rib', null, this.amounts(r.in), icon('next'), this.amounts(r.out)) : null;
   }
-  /** what a machine takes and gives, over its card */
+  /** the room beside the page, if this is a phone held sideways */
+  private strip(): Edges | null {
+    const T = this.tray.getBoundingClientRect(),
+      B = this.belts.getBoundingClientRect(),
+      R = this.right,
+      F = this.foot;
+    return aside(
+      innerHeight,
+      [R.offsetLeft, R.offsetTop, R.offsetLeft + R.offsetWidth, R.offsetTop + R.offsetHeight],
+      this.leaf(),
+      F.classList.contains('hide')
+        ? []
+        : ([
+            [T.left + 6, T.top + 58, T.right - 6, T.bottom - 4],
+            [B.left, B.top, B.right, B.bottom],
+          ].filter((q) => q[2] > q[0]) as Edges[]),
+      F.offsetTop + F.offsetHeight,
+      this.k,
+    );
+  }
+  /** What a machine takes and gives: beside the page if there is room there, or else over its card. Nobody can take a finger
+      off a card the way a mouse leaves one, so on a phone it goes when the page is touched, and by itself when it has been
+      read, if it is in the way. */
   info(c: TrayCard | null, wait = 0) {
     clearTimeout(this.infoT);
     if (!c) {
       this.infoEl.classList.add('hide');
+      this.foot.classList.remove('dim');
       this.el.style.setProperty('--info', '0px');
-      this.infoKey = '';
+      this.infoKey = this.infoOf = '';
       return;
     }
     if (wait) {
@@ -426,6 +463,7 @@ export class UI {
     const at = this.cardEls.get(c.key)?.getBoundingClientRect();
     if (!at) return;
     const k = c.key + (c.left ?? '');
+    this.infoOf = c.key;
     if (this.infoKey !== k) {
       this.infoKey = k;
       const rows =
@@ -451,12 +489,37 @@ export class UI {
           : null,
       );
     }
-    this.infoEl.classList.remove('hide');
-    const w = this.infoEl.offsetWidth / 2 + 8,
-      x = at.left + at.width / 2;
-    this.infoEl.style.left = Math.max(w, Math.min(innerWidth - w, x)) + 'px';
-    this.infoEl.style.bottom = innerHeight - at.top + 14 + 'px';
-    this.el.style.setProperty('--info', this.infoEl.offsetHeight + (c.key === this.armed ? 24 : 12) + 'px');
+    const E = this.infoEl,
+      S = E.style,
+      s = this.strip();
+    E.classList.remove('hide');
+    E.classList.toggle('side', !!s);
+    this.foot.classList.toggle('dim', !!s);
+    if (s) {
+      Object.assign(S, { left: '', right: innerWidth - s[2] + 'px', top: s[1] + 'px', bottom: '', width: s[2] - s[0] + 'px' });
+      E.classList.remove('brief');
+      E.classList.toggle('brief', E.offsetHeight > s[3] - s[1]);
+      this.el.style.setProperty('--info', '0px');
+    } else {
+      /* over the page it says as little as it can: what has been used before needs no more introduction */
+      E.classList.toggle('brief', this.touch && !c.unmet && !!c.does?.length);
+      Object.assign(S, { right: '', top: '', width: '', bottom: innerHeight - at.top + 14 + 'px' });
+      const w = E.offsetWidth / 2 + 8;
+      S.left = Math.max(w, Math.min(innerWidth - w, at.left + at.width / 2)) + 'px';
+      this.el.style.setProperty('--info', E.offsetHeight + (c.key === this.armed ? 24 : 12) + 'px');
+    }
+    if (this.touch) {
+      const p = this.leaf(),
+        q = E.getBoundingClientRect();
+      if (p && over(p, [q.left, q.top, q.right, q.bottom]) > 0)
+        this.infoT = window.setTimeout(() => this.info(null), 1900 + E.textContent!.length * 38);
+    }
+  }
+  /** the glass has another shape now, and whatever is open has to find its place again */
+  turned() {
+    this.seat = '';
+    const c = this.infoOf && this.list.find((q) => q.key === this.infoOf);
+    if (c) this.info(c);
   }
   /** the words sit just above the tray, however tall it is */
   lift() {
@@ -497,12 +560,14 @@ export class UI {
   /** `at` is the ground the thing stands on, left, right and front, so that its card does not have to stand there too */
   tag(t: TagInfo | null, x = 0, y = 0, at?: [number, number, number]) {
     if (!t) {
+      if (this.tagKey && !this.infoOf) this.foot.classList.remove('dim');
       this.tagEl.classList.add('hide');
-      this.tagKey = '';
+      this.tagKey = this.seat = '';
       return;
     }
     const key = JSON.stringify(t);
-    if (key !== this.tagKey) {
+    let other = key !== this.tagKey;
+    if (other) {
       this.tagKey = key;
       set(
         this.tagEl,
@@ -526,26 +591,30 @@ export class UI {
           ? h(
               'div.io',
               null,
-              t.io.map((r) => [
-                h('img', { src: this.icons.item(r.item), alt: '' }),
+              t.io.map((r) =>
                 h(
-                  'div',
+                  'div.ln' + (r.low ? '.short' : ''),
                   null,
-                  h('span', null, ITEMS[r.item].name),
+                  h('img', { src: this.icons.item(r.item), alt: ITEMS[r.item].name }),
                   h(
-                    'div.bar',
+                    'div',
                     null,
-                    h('i' + (r.low ? '.lo' : ''), { style: `width:${Math.min(100, (r.got / Math.max(1e-6, r.want)) * 100)}%` }),
+                    h('span', null, ITEMS[r.item].name),
+                    h(
+                      'div.bar',
+                      null,
+                      h('i' + (r.low ? '.lo' : ''), { style: `width:${Math.min(100, (r.got / Math.max(1e-6, r.want)) * 100)}%` }),
+                    ),
+                  ),
+                  h(
+                    'span' + (r.stuck ? '.stuck' : ''),
+                    null,
+                    h('em', null, r.out ? '→ ' : ''),
+                    f1(r.got),
+                    h('em', null, ' / ' + f1(r.want)),
                   ),
                 ),
-                h(
-                  'span' + (r.stuck ? '.stuck' : ''),
-                  null,
-                  h('em', null, r.out ? '→ ' : ''),
-                  f1(r.got),
-                  h('em', null, ' / ' + f1(r.want)),
-                ),
-              ]),
+              ),
             )
           : null,
         t.tip ? h('div.tip2', null, t.tip) : null,
@@ -580,6 +649,29 @@ export class UI {
       );
     }
     this.tagEl.classList.remove('hide');
+    /* on a phone held sideways it has a place of its own beside the page, unless what it is about is standing there. The
+       place is measured when it opens, and again when the glass is turned, but not while the page is being moved about */
+    const C = this.tagEl.classList;
+    if (this.seat !== t.id) {
+      other = true;
+      this.seat = t.id;
+      this.room = this.strip();
+      this.foot.classList.toggle('dim', !!this.room);
+      C.toggle('low', !!this.room);
+      C.remove('tight');
+      this.tagEl.style.width = this.room ? this.room[2] - this.room[0] + 'px' : '';
+    }
+    const S = this.room,
+      [a, b] = at || [x - 24, x + 24],
+      side = !!S && (b < S[0] || a > S[2]);
+    if (S && other && this.tagEl.offsetHeight > S[3] - S[1]) C.add('tight');
+    C.toggle('side', side);
+    this.tagEl.style.right = side ? innerWidth - S![2] + 'px' : '';
+    if (side) {
+      this.tagEl.style.left = '';
+      this.tagEl.style.top = S![1] + 'px';
+      return;
+    }
     const w = this.tagEl.offsetWidth,
       hh = this.tagEl.offsetHeight,
       D = this.dl.getBoundingClientRect(),

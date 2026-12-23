@@ -161,6 +161,9 @@ by the test suite, at par, with every machine at exactly 100%. Hints are drawn f
 - A folded page has the shares it divides into written at its ports: `in`, `2/3`, `1/3`.
 - The narrator says what a new machine is for, once, on the page that brings it. The law is underlined with
   light when it is spoken of.
+- What explains a machine is never in the way of the page it is for. A phone held sideways has very little height, so
+  there it stands beside the page, under the buttons; anywhere else it stands over its card, and on glass it goes
+  when the page is touched, or by itself when it has been read.
 - How much a belt carries can be seen from across the page: a better belt is a wider belt, its rails are blue
   or brass, and it has two or three chevrons where the plain one has one.
 - When the only thing wrong with a page is a belt that is too narrow, that belt begins to glow after a while,

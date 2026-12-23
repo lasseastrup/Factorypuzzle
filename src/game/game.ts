@@ -25,6 +25,7 @@ import { ORDER } from '../render/worlds.ts';
 import type { Sound } from '../audio/sound.ts';
 import type { UI, TagInfo } from '../ui/ui.ts';
 import { spread } from '../ui/spread.ts';
+import type { Edges } from '../ui/aside.ts';
 import { fmt } from '../ui/ui.ts';
 import { Desk, shares, type TrayCard } from './desk.ts';
 import { Director } from './director.ts';
@@ -112,6 +113,7 @@ export class Game {
     this.stage.mayEnter = (id) => this.mayEnter(id);
     this.stage.onCross = (from, to) => this.crossed(from, to);
     this.ui.on = (k, v, e) => this.ask(k, v, e);
+    this.ui.leaf = () => this.leaf();
     this.rates = this.store.data.settings.rates;
     this.ui.btns({ rates: this.rates });
   }
@@ -1430,6 +1432,19 @@ export class Game {
       M = this.desk!.path.length ? v.frameOf(this.desk!.path) : v.M;
     return this.stage.project(new THREE.Vector3(x, y, z).applyMatrix4(M));
   }
+  /** the page, as it will lie behind the glass once the eye has come to rest */
+  private leaf(): Edges | null {
+    const p = this.view && this.desk?.plot;
+    if (!p) return null;
+    const M = this.frameMatrix(),
+      at = (x: number, z: number) => this.stage.project(new THREE.Vector3(x, 0.3, z).applyMatrix4(M), this.stage.to),
+      c = [at(0, 0), at(p.w, 0), at(p.w, p.h), at(0, p.h)],
+      X = c.map((q) => q.x),
+      Y = c.map((q) => q.y);
+    /* so near that some of it is behind us: it is everywhere, then */
+    if (c.some((q) => q.z > 1)) return [0, 0, this.stage.cssW, this.stage.cssH];
+    return [Math.min(...X), Math.min(...Y), Math.max(...X), Math.max(...Y)];
+  }
 
   /* ------------------------------------------------------------------------ frames */
 
@@ -1916,6 +1931,7 @@ export class Game {
     this.stage.resize(w, h);
     this.ui.fitDials();
     if (this.desk && !this.cine) this.frame(0.2);
+    this.ui.turned();
   }
 }
 const PT: Pt = { x: 0, y: 0, z: 0, tx: 0, tz: 1, slope: 0 };
