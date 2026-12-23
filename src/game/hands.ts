@@ -138,7 +138,7 @@ export class Hands {
     const p = d.plot, f = this.from!; let to = this.handle(h); if (to.k === 'ent' && f.k === 'ent' && to.id === f.id) to = { k: 'point', x: h.x, z: h.z }; if (to.k === 'link' && f.k === 'link' && to.id === f.id && Math.hypot(to.x - f.x, to.z - f.z) < 1.2) to = { k: 'point', x: h.x, z: h.z };
     const pt: Handle = { k: 'point', x: clamp(h.x, 0.5, p.w - 0.5), z: clamp(h.z, 0.5, p.h - 0.5) }; let a: Attempt; this.why = ''; if (to.k === 'point') to = pt;
     const s = [...this.stroke, h.x, h.z]; a = d.consider(() => d.connect(f, to, g.tier, s)); this.loose = to.k === 'point';
-    if (!a.ok) { this.why = a.why || ''; if (!this.loose) d.consider(() => d.connect(f, pt, g.tier, s)); this.plan = null; } else this.plan = this.loose ? null : a;
+    if (!a.ok) { this.why = this.loose && Math.hypot(h.x - this.stroke[0], h.z - this.stroke[1]) < 3.4 ? '' /* it has hardly set out */ : a.why || ''; if (!this.loose) d.consider(() => d.connect(f, pt, g.tier, s)); this.plan = null; } else this.plan = this.loose ? null : a;
     this.wire = { x: h.x, z: h.z, ok: !this.why }; const flow = this.plan?.link?.flow || 0, item = this.plan?.link?.item; g.ui.note(this.why || (this.plan ? (flow > 0.05 ? `${fmt(flow)} ${ITEMS[item as ItemId]?.plural || ''} a minute` : null) : null), q.x, q.y - (q.touch ? 58 : 26), !!this.why); g.canvas.style.cursor = 'crosshair';
   }
   private endBelt(q: Ptr) {
@@ -157,7 +157,7 @@ export class Hands {
   private endMove(q: Ptr) {
     const g = this.g, d = g.desk!, e = d.ent(this.moving!), a = this.plan; g.ui.note(null); this.ghostKey = ''; this.moving = null; this.plan = null; const r = g.rot; g.rot = 0; g.ghosts = []; g.skip = null; if (!e) { d.forget(); return; }
     if (document.elementFromPoint(q.x, q.y)?.closest('.foot')) { d.forget(); if (d.remove(e.id).ok) g.sound.ui('remove'); return; }
-    if (a && (a.ent!.x !== e.x || a.ent!.z !== e.z || r)) { d.commit(a, 'move'); g.sound.ui('place', g.panOf(a.ent!)); } else { d.forget(); if (!a) g.no(this.why); }
+    if (a && (a.ent!.x !== e.x || a.ent!.z !== e.z || r)) { if (d.commit(a, 'move')) g.thud(a.ent!); g.sound.ui('place', g.panOf(a.ent!)); } else { d.forget(); if (!a) g.no(this.why); }
   }
   /** the machine in hand, where it would go */
   /** if it will not quite go there, then the nearest place that it will */

@@ -249,7 +249,8 @@ export class Game {
 
   /** put something down, and if it was asked for by a belt, join it up in the same breath */
   putDown(a: Attempt | null, why = 'place'): boolean { const d = this.desk!; if (!a || !a.ok) return false; const e = a.ent, ok = d.commit(a, why); if (ok && e) { d.learn(e); this.cards(true); this.sound.ui(e.type === 'box' ? 'box' : 'place', this.panOf(e)); this.thud(e); } return ok; }
-  private thud(e: Ent) { const v = this.view; if (!v) return; const M = v.frameOf(this.desk!.path), k = new THREE.Vector3().setFromMatrixColumn(M, 0).length(), f = footprint(e); for (let i = 0; i < 16; i++) { const a = (i / 16) * TAU, p = new THREE.Vector3(e.x + (Math.cos(a) * f.w) / 2, 0.05, e.z + (Math.sin(a) * f.h) / 2).applyMatrix4(M); this.world.fx.add(FX.dust, p.x, p.y, p.z, Math.cos(a) * 1.1 * k, 0.35 * k, Math.sin(a) * 1.1 * k, 0.2 * k, 0.8, 0.62, 0.57, 0.5, 0.34, { grow: 2, drag: 2.4 }); } if (this.stage.shake < 0.25 && !this.S.settings.calm) this.stage.shake = 0.25; }
+  /** it lands: dust, and a little shake */
+  thud(e: Ent) { const v = this.view; if (!v) return; v.drop(e); const M = v.frameOf(this.desk!.path), k = new THREE.Vector3().setFromMatrixColumn(M, 0).length(), f = footprint(e); for (let i = 0; i < 16; i++) { const a = (i / 16) * TAU, p = new THREE.Vector3(e.x + (Math.cos(a) * f.w) / 2, 0.05, e.z + (Math.sin(a) * f.h) / 2).applyMatrix4(M); this.world.fx.add(FX.dust, p.x, p.y, p.z, Math.cos(a) * 1.1 * k, 0.35 * k, Math.sin(a) * 1.1 * k, 0.2 * k, 0.8, 0.62, 0.57, 0.5, 0.34, { grow: 2, drag: 2.4 }); } if (this.stage.shake < 0.25 && !this.S.settings.calm) this.stage.shake = 0.25; }
   panOf(e: { x: number; z: number }) { const v = this.view; if (!v) return 0; const p = v.toWorld(e.x, 0, e.z).project(this.stage.cam); return clamp(p.x, -1, 1); }
   /** a machine chosen for the loose end of a belt */
   answer(from: Handle, c: TrayCard, x: number, z: number, stroke: number[]): boolean {

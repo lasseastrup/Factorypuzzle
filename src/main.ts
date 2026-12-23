@@ -13,7 +13,7 @@ import { link, words } from './game/sheets.ts';
 import { UI } from './ui/ui.ts';
 import { ITEMS, MACHINES, type ItemId, type MachineType } from './sim/defs.ts';
 import { LEVELS } from './data/levels.ts';
-import { par, solved } from './model/level.ts';
+import { openLevel, par, replay, solved } from './model/level.ts';
 
 declare global { interface Window { __ratio: any; __fail?: (s: string) => void } }
 const Q = new URLSearchParams(location.search), wait = () => new Promise((r) => setTimeout(r, 0));
@@ -28,7 +28,7 @@ async function start() {
   const ui = new UI(document.body, icons); ui.scale(S.scale); if (S.calm || matchMedia('(prefers-reduced-motion: reduce)').matches) { S.calm = true; document.documentElement.classList.add('calm'); }
   let sound: Sound = new Silence(); const band = await import('./audio/orchestra.ts'); if (!Q.has('mute')) { try { sound = band.make(S); } catch { /* no sound here, then */ } }
   const g = new Game({ engine, ui, icons, store, sound, canvas }); words(g); g.stage.resize(innerWidth, innerHeight); let rs = 0; addEventListener('resize', () => { clearTimeout(rs); rs = window.setTimeout(() => g.resize(innerWidth, innerHeight), 60); });
-  window.__ratio = { g, engine, ui, icons, store, sound, LEVELS, solved, par, step: (dt = 1 / 60, draw = true) => { g.tick(dt); if (draw) g.render(); }, ORDER };
+  window.__ratio = { g, engine, ui, icons, store, sound, LEVELS, solved, par, replay, openLevel, step: (dt = 1 / 60, draw = true) => { g.tick(dt); if (draw) g.render(); }, ORDER };
   /* play onto a tape instead of into the room: for films, and for listening to very closely */
   window.__ratio.voices = band.VOICE; window.__ratio.share = () => link(g); window.__ratio.sheets = sheets; window.__ratio.tape = (secs: number, sr = 44100) => { const off = new OfflineAudioContext(2, Math.ceil(secs * sr), sr), o = band.make(S, off); o.unlock(); g.sound = o; return { o, develop: () => off.startRendering() }; };
   await tell('Winding.'); for (const i of Object.keys(ITEMS) as ItemId[]) { icons.item(i); } await wait(); for (const m of Object.keys(MACHINES) as MachineType[]) icons.machine(m); for (const r of ['escape', 'bellows', 'lens']) icons.machine('bench', r); icons.gold();

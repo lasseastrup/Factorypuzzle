@@ -82,9 +82,9 @@ export class Shop {
 
 /* ------------------------------------------------------------------------------- one plot */
 
-interface EV { spin: number; run: number; strokes: number; last: number; swing: number; hit: number; vane: number; vaneTo: number; sent: number[]; m: THREE.Matrix4; s: number; done: number; flash: number; count: number }
+interface EV { spin: number; run: number; strokes: number; last: number; swing: number; hit: number; vane: number; vaneTo: number; sent: number[]; m: THREE.Matrix4; s: number; done: number; flash: number; count: number; /** seconds since it was put down */ land: number }
 const views = new WeakMap<EntRT, EV>();
-const viewOf = (rt: EntRT): EV => { let v = views.get(rt); if (!v) views.set(rt, v = { spin: Math.random() * 6, run: 0, strokes: 0, last: rt.last, swing: 0, hit: -99, vane: 0, vaneTo: 0, sent: [], m: new THREE.Matrix4(), s: 1, done: 0, flash: 0, count: 0 }); return v; };
+const viewOf = (rt: EntRT): EV => { let v = views.get(rt); if (!v) views.set(rt, v = { spin: Math.random() * 6, run: 0, strokes: 0, last: rt.last, swing: 0, hit: -99, vane: 0, vaneTo: 0, sent: [], m: new THREE.Matrix4(), s: 1, done: 0, flash: 0, count: 0, land: 9 }); return v; };
 interface Belts { key: string; paths: Path[]; tiers: number[]; state: BeltState; seen: number; scroll: Float32Array }
 
 export interface Ghost { type: any; x: number; z: number; rot: number; item?: ItemId | null; def?: Plot | null; self?: boolean; ok: boolean; a?: number; blue?: boolean }
@@ -115,6 +115,8 @@ export class PlotView {
   outer = 0; hue = 0; private echo = 0;
   constructor(shop: Shop, plot: Plot, M: THREE.Matrix4, clock = 0) { this.shop = shop; this.plot = plot; this.sim.t = clock; this.place(M); this.set(plot); }
   place(M: THREE.Matrix4) { this.M.copy(M); this.inv.copy(M).invert(); this.scale = v1.setFromMatrixColumn(M, 0).length(); }
+  /** it has just been put down */
+  drop(e: Ent) { viewOf(rtOfEnt(e)).land = 0; }
   toLocal(p: THREE.Vector3) { return p.applyMatrix4(this.inv); }
   toWorld(x: number, y: number, z: number, out = new THREE.Vector3()) { return out.set(x, y, z).applyMatrix4(this.M); }
 
@@ -135,7 +137,7 @@ export class PlotView {
   private life(p: Plot, dt: number, depth: number) {
     for (const e of p.ents) {
       const rt = rtOfEnt(e), v = viewOf(rt);
-      v.run += (clamp(rt.duty * 1.05) - v.run) * Math.min(1, dt * 3.2); v.spin += dt * v.run; v.flash *= Math.exp(-dt * 6);
+      v.run += (clamp(rt.duty * 1.05) - v.run) * Math.min(1, dt * 3.2); v.spin += dt * v.run; v.flash *= Math.exp(-dt * 6); v.land += dt;
       if (e.type === 'junction') {
         const outs = p.links.filter((l) => l.from === e.id);
         outs.forEach((l, i) => { const s = rtOfLink(l).sent; if (v.sent[i] != null && s > v.sent[i]) { v.vaneTo = Math.atan2(l.path.tx[0], l.path.tz[0]); v.flash = 1; } v.sent[i] = s; });
@@ -242,7 +244,8 @@ export class PlotView {
 
   private ent(e: Ent, p: Plot, M: THREE.Matrix4, s: number, path: string, o: DrawArgs, top: boolean, deep: number) {
     const B = this.shop.batch, rt = rtOfEnt(e), v = viewOf(rt), px = o.ppu * s;
-    local(m2, M, e.x, 0, e.z, 0, (e.rot * Math.PI) / 2, 0); if (!this.echo) { v.m.copy(m2); v.s = s * this.scale; }
+    let y = 0, tall = 1, wide = 1; if (v.land < 0.8) { /* it has some weight */ const u = v.land - 0.07; if (u < 0) { y = 0.55 * (1 - (v.land / 0.07) ** 2); tall = 1.06; wide = 0.97; } else { const q = Math.exp(-u * 8) * Math.cos(u * 25); tall = 1 - 0.2 * q; wide = 1 + 0.1 * q; } }
+    local(m2, M, e.x, y, e.z, 0, (e.rot * Math.PI) / 2, 0, wide, tall, wide); if (!this.echo) { v.m.copy(m2); v.s = s * this.scale; }
     const rim = top ? (o.hover === e.id ? 0.75 : 0) + (o.select === e.id ? 1.1 : 0) : 0;
     if (px < 1.2) return;
     const kind = MACHINES[e.type].kind;
