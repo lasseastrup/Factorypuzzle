@@ -8,6 +8,11 @@ export interface SaveData { v: 2; done: Record<string, Done>; plots: Record<stri
 const KEY = 'ratio.v2';
 const fresh = (): SaveData => ({ v: 2, done: {}, plots: {}, won: {}, designs: {}, flags: {}, settings: { quality: 'auto', music: 0.8, sound: 0.8, voice: 1, subs: 'on', calm: false, scale: 1, all: false, rates: false }, last: null, daily: {} });
 
+/* Some browsers keep nothing: private windows, strict settings, a frame in somebody else's page. How finely to draw is
+   then remembered by the tab, which does not forget when the page is loaded again. */
+export const drawn = (): string | null => { try { return history.state?.drawn || null; } catch { return null; } };
+export function reopen(store: Store, how: string | null) { const kept = store.flush(); try { history.replaceState({ ...history.state, drawn: how }, ''); } catch { /* nor that */ } /* and if there is nowhere at all to put it, opening the book again would find it out again, for ever */ if (kept || how === null || drawn() === how) location.reload(); }
+
 export class Store {
   data: SaveData = fresh(); private dirty = 0; readonly off: boolean;
   constructor(off = false) {
@@ -19,7 +24,8 @@ export class Store {
   }
   private read(s: string) { const o = JSON.parse(s), f = fresh(); if (o && o.v === 2) this.data = { ...f, ...o, settings: { ...f.settings, ...(o.settings || {}) } }; }
   touch() { if (!this.dirty && !this.off) this.dirty = window.setTimeout(() => this.flush(), 700); }
-  flush() { if (this.off) return; clearTimeout(this.dirty); this.dirty = 0; try { localStorage.setItem(KEY, JSON.stringify(this.data)); } catch { /* full, or forbidden */ } }
+  /** whether it could be written down */
+  flush(): boolean { if (this.off) return false; clearTimeout(this.dirty); this.dirty = 0; try { localStorage.setItem(KEY, JSON.stringify(this.data)); return true; } catch { /* full, or forbidden */ return false; } }
   wipe() { const s = this.data.settings; this.data = fresh(); this.data.settings = { ...s, all: false }; this.flush(); }
   flag(k: string): boolean { return !!this.data.flags[k]; }
   /** true the first time only */

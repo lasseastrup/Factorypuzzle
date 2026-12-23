@@ -49,6 +49,16 @@ describe('the desk', () => {
     const sep = d.separate(b2.ent!.id); assert.ok(!sep.ok, 'apart, they would need four furnaces'); assert.equal(d.ent(b2.ent!.id)!.design, 'Pair');
     d.undo(); d.undo(); assert.deepEqual(d.path, [b.ent!.id], 'undo goes back to where it was done'); d.leave(); d.separate(b2.ent!.id); assert.notEqual(d.ent(b2.ent!.id)!.design, d.ent(b.ent!.id)!.design); assert.ok(d.canUndo);
   });
+  test('two boxes never end up with the same name, and a box inside another keeps its own', () => {
+    const d = new Desk(levelById('organ')), box = () => d.cards().find((c) => c.key === 'box')!, put = () => { for (let x = 5; x < d.plot.w - 3; x += 0.5) for (let z = 2; z < d.plot.h - 2; z += 0.5) { const a = d.do(() => d.place(d.args(box(), x, z))); if (a.ok) { d.learn(a.ent); return a.ent!.id; } } throw new Error('no room for another box'); }, name = (id: string) => d.ent(id)!.design!;
+    const ids = [put(), put(), put()]; assert.equal(new Set(ids.map(name)).size, 3); for (const id of ids) d.renameDesign(id, 'Engine'); assert.deepEqual(ids.map(name), ['Engine', 'Engine 2', 'Engine 3']); assert.equal(Object.keys(d.designs).length, 3);
+    d.enter(ids[1]); const inner = put(); d.renameDesign(inner, 'Heart'); d.leave(); d.renameDesign(ids[1], 'Lungs'); assert.deepEqual(ids.map(name), ['Engine', 'Lungs', 'Engine 3']); for (const id of ids) assert.ok(d.designs[name(id)], name(id)); assert.deepEqual(Object.keys(d.designs).sort(), ['Engine', 'Engine 3', 'Heart', 'Lungs']); assert.ok(d.designs.Lungs.ents.some((e) => e.design === 'Heart'), 'what is inside is still called what it was');
+    /* and another of it is another of it */ d.renameDesign(d.designs.Lungs.ents.find((e) => e.design === 'Heart') ? ids[1] : ids[0], 'Chest'); d.enter(ids[1]); d.renameDesign(inner, 'Pump'); d.leave(); assert.ok(d.designs.Chest.ents.some((e) => e.design === 'Pump')); assert.ok(!d.designs.Heart);
+  });
+  test('a box that goes its own way, and then does not after all, leaves nothing behind', () => {
+    const d = new Desk(levelById('bellows')), one = d.do(() => d.place(d.args(d.cards().find((c) => c.key === 'box')!, 10, 3.5))); assert.ok(one.ok, one.why); d.learn(one.ent); const two = d.do(() => d.place(d.args(d.cards().find((c) => c.design)!, 10, 9.5))); assert.ok(two.ok, two.why);
+    const own = () => d.cards().filter((c) => c.design).map((c) => c.design), before = own(); assert.equal(before.length, 1); assert.ok(d.separate(two.ent!.id).ok); assert.equal(own().length, 2); d.undo(); assert.deepEqual(own(), before); d.redo(); assert.equal(own().length, 2);
+  });
   test('levels fold up and go in the gap', () => {
     const d = new Desk(levelById('three-two-again')), c = d.cards()[0]; assert.equal(c.key, 'fold:two-one'); assert.equal(c.left, 1);
     assert.ok(!d.consider(() => d.place(d.args(c, 3, 3))).ok); const a = d.consider(() => d.place(d.args(c, 16, 7))); assert.ok(a.ok, a.why); d.commit(); assert.equal(d.cards()[0].left, 0);

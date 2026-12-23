@@ -153,10 +153,26 @@ is alive.
 Every level ships with a reference solution that is replayed through the real router and the real solver
 by the test suite, at par, with every machine at exactly 100%. Hints are drawn from the same data.
 
+### What a page says without being asked
+
+- What a bell wants and what a seam gives are printed round them, in words, on the paper.
+- A machine that has not been used yet has a ribbon over its card with what it takes and what it gives on
+  this page. The ribbon comes off for good when the machine has been put down once.
+- A folded page has the shares it divides into written at its ports: `in`, `2/3`, `1/3`.
+- The narrator says what a new machine is for, once, on the page that brings it. The law is underlined with
+  light when it is spoken of.
+- How much a belt carries can be seen from across the page: a better belt is a wider belt, its rails are blue
+  or brass, and it has two or three chevrons where the plain one has one.
+- When the only thing wrong with a page is a belt that is too narrow, that belt begins to glow after a while,
+  and the page says so, once. The puzzle is finding the shape, not finding the culprit.
+- Waiting is never the puzzle. From the third page on, a page that is right by the solver and only needs time
+  to fill winds its own clock on, and slows down again for the last few strokes.
+
 ### Scoring
 
 No stars, no combined score. Each level has three **jewels** (a watch is graded by its jewels): fewest
-machines, shortest belt, least ore. They need not be won in one solution.
+machines, shortest belt, least ore. They need not be won in one solution. On the pages that have no machines,
+forks are counted instead.
 
 ## 6. Art direction
 
@@ -189,6 +205,8 @@ three seconds each, `D G Em A · Bm G D A · D G Em A · G A Bm A7`, all in the 
 - Machine → player: drill (low drum), furnace (breath and a low bar), press (anvil), mill (plucked string,
   or whatever the world plucks), lathe (small bright metal), crucible (bowed glass), tumbler (rain),
   assembler (a chord), loom (a choir).
+- When the clock is wound on, the music is not. It keeps its own pace and skims the score, a step in every
+  so many, so nobody waits in silence.
 - Players join as things go well: a pad always, bass once something runs clean, strings when everything
   does, percussion and the tune when the shape is closing.
 - Every instrument is synthesised when the game starts, in a worker, and there are no samples: struck bars
@@ -247,10 +265,15 @@ down when frame time demands it.
 
 ## 10. After the book
 
-- **Today's page.** A new one every day, the same for everybody, made by a generator that will only publish
-  what its own solver has solved, with a name, a hint and three jewels. It lies in the Meadow.
+- **Today's page.** A new one every day, made by a generator that will only publish what its own solver has
+  solved, with a name, a hint and three jewels. It lies in the Meadow, and is offered from the end of the first
+  movement. There are three editions of it (all iron, with copper, with everything), so that nobody is handed a
+  machine they have not met; within an edition it is the same for everybody, and it does not change under
+  anybody's hands during the day.
 - **The Atelier.** An empty page on a floating slab, every machine, no quota, and any box the player has
   folded.
 - **Links.** Any page can be sent to somebody as a link. The whole factory is in it. Nothing is uploaded,
   and what arrives is checked before any of it is believed.
+- **The ending keeps.** Leaving in the middle of the last words does not lose them; they are told again. After
+  them there is a light on under the glass on the hill, and that is the way to the Atelier.
 - **The fox** is not in the manual.

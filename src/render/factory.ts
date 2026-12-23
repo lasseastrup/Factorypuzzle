@@ -11,7 +11,7 @@ import { FALL, Transport, rtOfEnt, rtOfLink, type EntRT, type SimEvent } from '.
 import { BELT_Y, pointAt, type Path, type Pt } from '../model/path.ts';
 import { boxPorts, footprint, type Ent, type Link, type Plot } from '../model/types.ts';
 import { Batch, local, type PartDef } from './batch.ts';
-import { BeltState, beltGeometry, beltMaterial } from './belts.ts';
+import { BeltState, beltGeometry, beltMaterial, grade } from './belts.ts';
 import { FX, type Particles } from './fx.ts';
 import { Kit, MAT, P, enamel, glow } from './kit.ts';
 import { drawMachine, partGeo, type Anim } from './machines.ts';
@@ -232,10 +232,10 @@ export class PlotView {
     }
   }
   private hoods(l: Link, p: Plot, M: THREE.Matrix4) {
-    const B = this.shop.batch, k = l.path, a = p.ents.find((e) => e.id === l.from), b = p.ents.find((e) => e.id === l.to);
-    if (a && MACHINES[a.type].kind !== 'junction' && a.type !== 'bell') { local(m1, M, k.x[0] - k.tx[0] * 0.12, 0, k.z[0] - k.tz[0] * 0.12, 0, Math.atan2(k.tx[0], k.tz[0]), 0); B.draw('hood', m1); }
+    const B = this.shop.batch, k = l.path, a = p.ents.find((e) => e.id === l.from), b = p.ents.find((e) => e.id === l.to), g = grade(l.tier), w = (g[0] + g[1] * 2) / 0.73;
+    if (a && MACHINES[a.type].kind !== 'junction' && a.type !== 'bell') { local(m1, M, k.x[0] - k.tx[0] * 0.12, 0, k.z[0] - k.tz[0] * 0.12, 0, Math.atan2(k.tx[0], k.tz[0]), 0, w, 1, 1); B.draw('hood', m1); }
     const n = k.n - 1;
-    if (b && MACHINES[b.type].kind !== 'junction' && b.type !== 'bell') { local(m1, M, k.x[n] + k.tx[n] * 0.12, 0, k.z[n] + k.tz[n] * 0.12, 0, Math.atan2(-k.tx[n], -k.tz[n]), 0); B.draw('hood', m1); }
+    if (b && MACHINES[b.type].kind !== 'junction' && b.type !== 'bell') { local(m1, M, k.x[n] + k.tx[n] * 0.12, 0, k.z[n] + k.tz[n] * 0.12, 0, Math.atan2(-k.tx[n], -k.tz[n]), 0, w, 1, 1); B.draw('hood', m1); }
   }
 
   private anim(e: Ent, rt: EntRT, v: EV): Anim {

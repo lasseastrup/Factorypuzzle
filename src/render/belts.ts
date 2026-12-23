@@ -6,7 +6,9 @@ import * as THREE from 'three';
 import { BELT_Y, type Path } from '../model/path.ts';
 import { dress } from './shade.ts';
 
-export const BELT_W = 0.62;
+/** how wide the belt is, how thick its rails are and how high they stand, by grade. Two belts are never nearer than a metre */
+const GRADE: [number, number, number][] = [[0.62, 0.055, 0.055], [0.71, 0.07, 0.07], [0.79, 0.085, 0.085]];
+export const grade = (tier?: number | null) => GRADE[(tier || 1) - 1] || GRADE[0];
 const MAXL = 256;
 
 /** what the shader should know about each belt */
@@ -35,7 +37,7 @@ export function beltGeometry(list: BeltIn[]): THREE.BufferGeometry {
   const pos: number[] = [], nor: number[] = [], uv: number[] = [], info: number[] = [], idx: number[] = [];
   const v = (x: number, y: number, z: number, nx: number, ny: number, nz: number, u: number, s: number, i: number, kind: number, tier: number) => { pos.push(x, y, z); nor.push(nx, ny, nz); uv.push(u, s); info.push(i, kind, tier); return pos.length / 3 - 1; };
   for (const { path: p, tier, i } of list) {
-    const ks = keep(p), W = BELT_W / 2;
+    const ks = keep(p), [wide, w, top] = grade(tier), W = wide / 2;
     /* across the belt: position, height, normal, kind (0 surface, 1 rail, 2 skirt) */
     const strip = (a: [number, number], b: [number, number], n: [number, number], kind: number) => {
       let pa = -1, pb = -1;
@@ -48,7 +50,7 @@ export function beltGeometry(list: BeltIn[]): THREE.BufferGeometry {
         pa = A; pb = B;
       }
     };
-    const top = 0.055, low = -0.12, w = 0.055, c = 0.014;
+    const low = -0.12, c = 0.014;
     strip([W, 0], [-W, 0], [0, 1], 0);
     for (const g of [1, -1]) {
       /* rail: inner face, chamfer, top, chamfer, outer face down to the skirt */
@@ -89,7 +91,7 @@ export function beltMaterial(state: BeltState): THREE.MeshStandardMaterial {
     fragmentPars: 'varying vec2 vBuv; varying vec3 vInfo; varying vec4 vBst; uniform vec4 uShow;',
     color: `
       float kind = floor(vInfo.y + .5), tier = floor(vInfo.z + .5);
-      vec3 railc = tier < 1.5 ? vec3(.34, .36, .39) : tier < 2.5 ? vec3(.12, .22, .46) : vec3(.72, .47, .15);
+      vec3 railc = tier < 1.5 ? vec3(.34, .36, .39) : tier < 2.5 ? vec3(.045, .16, .58) : vec3(.86, .54, .16);
       vec4 bn = texture2D(uNoise, vec2(vBuv.x * .2, vBuv.y * .25));
       if (kind < .5) {
         float s = vBuv.y - vBst.x, a = abs(vBuv.x), px = fwidth(vBuv.y) + 1e-4;
@@ -97,16 +99,16 @@ export function beltMaterial(state: BeltState): THREE.MeshStandardMaterial {
         diffuseColor.rgb = vec3(.036, .036, .042) * (.75 + .6 * rb.b);
         /* slats, and a chevron every so often to say which way */
         float sl = abs(fract(s / .16) - .5) * .16; diffuseColor.rgb *= mix(.45, 1., smoothstep(.004, .012 + px, sl));
-        float P = tier > 2.5 ? .64 : tier > 1.5 ? .96 : 1.28, f = fract((s + a * .16) / P) * P, w = tier > 1.5 ? .075 : .06;
-        float ch = smoothstep(px, 0., abs(f - .12) - w) * smoothstep(.62, .56, a);
-        if (tier > 2.5) ch = max(ch, smoothstep(px, 0., abs(f - .34) - w) * smoothstep(.62, .56, a));
-        vec3 cc = tier < 1.5 ? vec3(.34, .33, .3) : tier < 2.5 ? vec3(.2, .38, .8) : vec3(.95, .62, .2);
-        diffuseColor.rgb = mix(diffuseColor.rgb, cc * (.6 + .5 * rb.r), ch * .55); rg = .62 - .18 * ch;
+        float f = fract((s + a * .16) / 1.28) * 1.28, ch = 0.; /* one, two or three together, for sixty, twice that and twice that */
+        for (float q = 0.; q < 3.; q++) if (q < tier - .5) ch = max(ch, smoothstep(px, 0., abs(f - .12 - q * .2) - .06));
+        ch *= smoothstep(.62, .56, a);
+        vec3 cc = tier < 1.5 ? vec3(.34, .33, .3) : tier < 2.5 ? vec3(.2, .44, 1.) : vec3(1., .66, .2);
+        diffuseColor.rgb = mix(diffuseColor.rgb, cc * (.6 + .5 * rb.r), ch * (tier > 1.5 ? .8 : .55)); rg = .62 - .18 * ch;
         glowOut += cc * ch * vBst.y * .9;
         /* the load, when asked for */
         float load = clamp(vBst.z, 0., 1.3); vec3 lc = load > .985 ? vec3(1., .36, .1) : mix(vec3(.1, .5, .8), vec3(.95, .75, .2), smoothstep(.3, .95, load));
         glowOut += lc * uShow.x * (.35 + .65 * step(a * 1.02, load)) * .55; diffuseColor.rgb *= 1. - uShow.x * .7;
-      } else if (kind < 1.5) { diffuseColor.rgb = railc * (.8 + .4 * bn.a); mt = 1.; rg = tier > 2.5 ? .24 : .34 + (bn.b - .5) * .2; glowOut += vec3(1., .75, .4) * vBst.y * .35; }
+      } else if (kind < 1.5) { bool enamel = tier > 1.5 && tier < 2.5; diffuseColor.rgb = railc * (.8 + .4 * bn.a); mt = enamel ? .2 : 1.; rg = tier > 2.5 ? .24 : enamel ? .3 : .34 + (bn.b - .5) * .2; glowOut += vec3(1., .75, .4) * vBst.y * .35; }
       else if (kind < 2.5) { diffuseColor.rgb = vec3(.03, .032, .036); mt = .5; rg = .6; }
       else { diffuseColor.rgb = vec3(.07, .072, .08) * (.7 + .5 * bn.r); mt = .7; rg = .5; }
       if (vBst.w > .001) { float gs = step(.5, fract((vWorld.x + vWorld.z) * 3. + uTime * .6)); glowOut += uShow.yzw * (kind < .5 ? .5 : 1.1) * vBst.w; diffuseColor.rgb = mix(diffuseColor.rgb, uShow.yzw * .3, vBst.w * .8); if (kind > 1.5 && gs < .5) discard; }

@@ -19,7 +19,7 @@ export interface Slot { view: PlotView | null; page: Page | null; furniture: THR
 
 export class World {
   id: string; def: WorldDef; scene = new THREE.Scene(); shop = new Shop(); fx = new Particles(); map: LandMap; lu: LandU; q: Quality; engine: Engine;
-  slots: Slot[] = []; sizes: { w: number; h: number }[]; look: Look; sun: THREE.DirectionalLight; grass: Grass | null = null; t = 0;
+  slots: Slot[] = []; sizes: { w: number; h: number }[]; look: Look; sun: THREE.DirectionalLight; /** light from all of the sky */ bake: () => void; grass: Grass | null = null; t = 0;
   life = Array.from({ length: LIVES }, () => new THREE.Vector4(0, 0, -100, 9)); lifeAll = 0; private on = new Float32Array(LIVES); private waves: { i: number; speed: number; max: number }[] = [];
   private ticks: ((t: number, dt: number) => void)[] = []; private lamps: THREE.Vector4[] = []; private motes: THREE.Points[] = [];
   fox: any = null; focus = new THREE.Vector3(); private statics = new Kit(); glass: THREE.Mesh | null = null; glassU: any = null; domeAt = new THREE.Matrix4(); private ground: THREE.Mesh | null = null;
@@ -35,8 +35,8 @@ export class World {
     this.apply();
     /* light */
     const sd = new THREE.Vector3(...D.sun).normalize(); this.sun = new THREE.DirectionalLight(D.sunCol, D.sunI); this.sun.castShadow = true; this.sun.shadow.mapSize.set(this.q.shadow, this.q.shadow); this.sun.shadow.bias = -0.0005; this.sun.shadow.normalBias = 0.035; this.sun.shadow.radius = 2.2; this.scene.add(this.sun, this.sun.target); this.sun.position.copy(sd).multiplyScalar(160);
-    const S = sky(D.sky); this.scene.add(S);
-    const es = new THREE.Scene(), S2 = new THREE.Mesh(S.geometry, S.material); es.add(S2); const pm = new THREE.PMREMGenerator(engine.gl); this.scene.environment = pm.fromScene(es, 0.015, 1, 500).texture; this.scene.environmentIntensity = D.envI; pm.dispose();
+    const S = sky(D.sky); this.scene.add(S); this.scene.environmentIntensity = D.envI;
+    this.bake = () => { const es = new THREE.Scene(); es.add(new THREE.Mesh(S.geometry, S.material)); const pm = new THREE.PMREMGenerator(engine.gl); this.scene.environment = pm.fromScene(es, 0.015, 1, 500).texture; pm.dispose(); }; this.bake();
     if (D.ground) { this.ground = ground(this.map, this.lu, D.ground, this.q.name === 'low' ? 130 : 220); this.scene.add(this.ground); }
     if (D.grass) { this.grass = new Grass(this.lu, D.grass, this.q.grass); this.scene.add(this.grass.mesh); }
     D.build(this);

@@ -42,7 +42,7 @@ export class Desk {
     if (a.ok) { this.shown = this.path.length ? putAt(this.root, this.path, a.plot) : a.plot; solvePlot(this.shown); } else this.shown = this.root;
     return a;
   }
-  forget() { this.trial = null; this.shown = this.root; }
+  forget() { const was = this.trial?.ok; this.trial = null; this.shown = this.root; /* boxes are shared with whatever was being tried */ if (was) solvePlot(this.root); }
   /** rules a level adds to those of the workshop */
   private within(a: Attempt): Attempt {
     const s = this.level.stock; if (!a.ok || !s) return a;
@@ -98,12 +98,12 @@ export class Desk {
   freshName(): string { for (let i = 1; ; i++) { const n = 'Box ' + i; if (!this.designs[n]) return n; } }
   renameDesign(id: string, name: string) {
     const e = this.ent(id); name = name.trim().slice(0, 24); if (!e || !name || !e.design || e.design === name) return;
-    if (this.designs[name]) name += ' 2'; const old = e.design; this.past.push(this.snap()); this.future = [];
+    const plain = name; for (let i = 2; this.designs[name]; i++) name = `${plain} ${i}`; const old = e.design; this.past.push(this.snap()); this.future = [];
     const visit = (p: Plot): Plot => { const q = fork(p); for (const x of q.ents) if (x.type === 'box' && x.def && !x.self) { if (x.design === old) { x.design = name; x.name = name; } x.def = visit(x.def); } return q; };
-    this.designs[name] = this.designs[old]; delete this.designs[old]; this.adopt(visit(this.root)); this.onChange('rename');
+    this.designs[name] = this.designs[old]; delete this.designs[old]; /* some of the others may have one of these in them */ for (const k in this.designs) this.designs[k] = visit(this.designs[k]); this.adopt(visit(this.root)); this.onChange('rename');
   }
   /** stop following the others */
-  separate(id: string) { const n = this.freshName(); return this.do((p) => { const a = rename(p, id, n), e = a.ent; if (!e) return a; e.design = n; if (e.def) { e.def = instance(e.def, e.def); this.designs[n] = e.def; } return a; }, 'separate'); }
+  separate(id: string) { const n = this.freshName(); return this.do((p) => { const a = rename(p, id, n), e = a.ent; if (!e) return a; e.design = n; if (e.def) { const q = (e.def = instance(e.def, e.def)); a.carry.push(() => { this.designs[n] = q; }); } return a; }, 'separate'); }
 
   /* ------------------------------------------------------------------------ the tray */
 

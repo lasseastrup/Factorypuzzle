@@ -45,7 +45,7 @@ export class UI {
     this.el.append(this.labEl, this.rateEl, this.placard, this.left, this.right, this.dl, this.sayEl, this.foot, this.wonEl, this.tagEl, this.fanEl, this.infoEl, this.noteEl, this.toastEl, this.handEl, this.credEl, this.titleEl, this.photoEl, this.skipEl); host.append(this.el);
   }
   world(id: string) { document.documentElement.dataset.world = id; }
-  scale(k: number) { document.documentElement.style.setProperty('--k', String(k)); }
+  scale(k: number) { this.k = k; document.documentElement.style.setProperty('--k', String(k)); if (this.dials.length) this.fitDials(); if (this.list.length) this.measure(); } private k = 1;
   hud(o: { page?: boolean; menu?: boolean; tray?: boolean; labels?: boolean }) {
     this.left.classList.toggle('hide', !o.page && !o.labels); this.dl.classList.toggle('hide', !o.page); this.foot.classList.toggle('hide', !o.tray); this.labEl.classList.toggle('hide', !o.labels); this.right.classList.toggle('hide', !o.menu && !o.page);
     for (const k of ['undo', 'redo', 'wind', 'rates', 'hint']) this.btn[k].style.display = o.page ? '' : 'none'; this.nm.style.display = o.page ? '' : 'none';
@@ -60,7 +60,8 @@ export class UI {
 
   /* ------------------------------------------------------------------------ a page */
 
-  page(folio: string, title: string, law?: string) { this.nm.classList.toggle('long', title.length > 12); set(this.nm, h('span.up', null, folio), h('b', null, title), law ? h('i', null, law) : null); }
+  /** what stands in the corner. A narrow screen gets the short way of saying where this is */
+  page(folio: string, title: string, law?: string, brief = folio) { this.nm.classList.toggle('long', title.length > 12); set(this.nm, h('span.up', null, h('span.full', null, folio), h('span.brief', null, brief)), h('b', null, title), law ? h('i', null, law) : null); }
   setDials(list: DialInfo[]) {
     this.dials = []; set(this.dl, list.map((d) => {
       const n = Math.max(1, Math.round(d.want / 5)), R = 24.4, few = n <= 36; let g = '', poly = '';
@@ -71,14 +72,14 @@ export class UI {
     })); this.fitDials();
   }
   /** if there is no room for the bells between the name and the buttons, they go underneath */
-  fitDials() { this.lift(); const w = this.dials.reduce((a, d) => a + (d.free ? 246 : 176), 0), n = innerWidth, side = Math.max(this.nm.offsetWidth + 80, n < 620 ? 0 : 300); const low = n >= 620 && w / 2 > n / 2 - side - 10; this.dl.classList.toggle('low', low); this.nm.classList.toggle('short', low && w / 2 > n / 2 - 250); }
+  fitDials() { this.lift(); if (this.wonOpen) this.el.style.setProperty('--won', this.wonEl.offsetHeight + 'px'); const w = this.dials.reduce((a, d) => a + (d.free ? 66 + 180 * this.k : 66 + 110 * this.k), 0), n = innerWidth, side = Math.max(this.nm.offsetWidth + 80, n < 620 ? 0 : 300); const low = n >= 620 && w / 2 > n / 2 - side - 10; this.dl.classList.toggle('low', low); this.nm.classList.toggle('short', low && w / 2 > n / 2 - 250); }
   dial(i: number, got: number, want: number, lit: number, ok: boolean) {
     const d = this.dials[i]; if (!d) return; const k = d.free ? got.toFixed(4) : f1(got), t = `${k}|${ok}`;
     if (d.got.dataset.k !== t) { d.got.dataset.k = t; set(d.got, k, h('span', null, ' / ' + (d.free ? want.toFixed(4) : f1(want)))); d.box.classList.toggle('ok', ok); }
     if (d.lit !== lit) { d.ticks.forEach((l, j) => l.classList.toggle('lit', j < lit)); d.box.classList.toggle('shut', d.ticks.length > 0 && lit >= d.ticks.length); d.lit = lit; }
   }
   cards(list: TrayCard[], tiers: number[], tier: number, force = false) {
-    const key = list.map((c) => `${c.key}:${c.left}:${c.count}:${c.unmet}`).join() + '|' + tiers + tier; if (key === this.cardKey && !force) return; this.cardKey = key; let fresh = 0; this.list = list; const news = list.map((c) => (this.ribbon(c) ? (Object.keys(c.does?.[0]?.in || {}).length > 1 ? 50 : 30) : 0)); this.rib = Math.max(0, ...news); this.el.style.setProperty('--rib', this.rib + 'px'); this.cardEls.clear(); set(this.tray, list.map((c, i) => {
+    const key = list.map((c) => `${c.key}:${c.left}:${c.count}:${c.unmet}`).join() + '|' + tiers + tier; if (key === this.cardKey && !force) return; this.cardKey = key; let fresh = 0; this.list = list; this.cardEls.clear(); set(this.tray, list.map((c, i) => {
       const isNew = !this.seen.has(c.key); this.seen.add(c.key); const off = c.left === 0;
       const e = h('button.card' + (off ? '.none' : '') + (isNew ? '.new' : ''), { type: 'button', style: isNew ? `animation-delay:${0.08 * fresh++}s` : '', 'aria-label': c.name + (c.note ? ', ' + c.note : ''), 'aria-pressed': this.armed === c.key, onpointerenter: (ev: PointerEvent) => { if (ev.pointerType === 'mouse' && !ev.buttons) this.info(c, 260); }, onpointerleave: (ev: PointerEvent) => { if (ev.pointerType === 'mouse') this.info(null); }, onfocus: (ev: Event) => { if ((ev.target as HTMLElement).matches(':focus-visible')) this.info(c); }, onblur: () => this.info(null), onpointerdown: (ev: PointerEvent) => { if (ev.button === 0) this.on('card', c, ev); }, onclick: (ev: MouseEvent) => { if (ev.detail === 0) this.on('cardkey', c, ev); } },
         this.ribbon(c), c.design && c.def ? h('span.sch', null, schematic(c.def)) : h('img', { src: c.self || c.fold ? this.icons.gold() : c.type === 'bench' && c.recipe ? this.icons.machine(c.type, c.recipe) : this.icons.machine(c.type), alt: '', draggable: 'false' }), i < 9 ? h('kbd', null, String(i + 1)) : null, c.left != null && c.left > 0 && !c.fold && !c.self ? h('span.left', null, String(c.left)) : c.count ? h('span.left', null, '×' + c.count) : null, h('b', null, c.name.length > 13 ? c.name.slice(0, 12) + '…' : c.name), c.note ? h('small', null, c.note) : null);
@@ -86,12 +87,14 @@ export class UI {
     }));
     this.belts.style.display = tiers.length > 1 ? '' : 'none';
     set(this.belts, tiers.map((t) => h(`button.t${t}` + (t === tier ? '.on' : this.wants === t ? '.nudge' : ''), { type: 'button', role: 'radio', 'aria-checked': t === tier, 'aria-label': `Belt grade ${t}: up to ${[60, 120, 240][t - 1]} a minute`, onclick: () => this.on('tier', t) }, h('i'), String([60, 120, 240][t - 1]))));
-    this.lift();
+    this.measure();
   }
+  /** how far the tray reaches up, with whatever is written over the cards that are new */
+  private measure() { const r = [...this.tray.querySelectorAll('.rib')] as HTMLElement[]; this.rib = r.length ? Math.max(...r.map((e) => e.offsetHeight)) + 9 : 0; this.el.style.setProperty('--rib', this.rib + 'px'); this.lift(); }
   private amounts(r: Partial<Record<ItemId, number>>) { return Object.keys(r).map((i) => [h('img', { src: this.icons.item(i as ItemId), alt: ITEMS[i as ItemId].name }), h('span', null, String(r[i as ItemId]))]); }
   /** over the card of something that has not been used yet: what it does, in as little as possible */
   private ribbon(c: TrayCard): HTMLElement | null {
-    if (!c.unmet || c.left === 0) return null; const r = c.does?.[0]; if (c.share?.length) return h('span.rib', null, c.share.join(' + ')); return r ? h('span.rib', null, this.amounts(r.in), icon('next'), this.amounts(r.out)) : null;
+    if (!c.unmet || c.left === 0) return null; const r = c.does?.[0]; if (c.share?.length) return h('span.rib', null, c.share.map((s) => s.replace(/(\.\d\d)\d+\u2026?$/, '$1')).join(' + ')); return r ? h('span.rib', null, this.amounts(r.in), icon('next'), this.amounts(r.out)) : null;
   }
   /** what a machine takes and gives, over its card */
   info(c: TrayCard | null, wait = 0) {
@@ -153,9 +156,9 @@ export class UI {
   /* ------------------------------------------------------------------------ finished */
 
   won(w: WonInfo | null) {
-    if (!w) { this.wonEl.classList.add('hide'); return; } this.toast(null);
+    this.el.classList.toggle('carded', !!w); if (!w) { this.wonEl.classList.add('hide'); return; } this.toast(null);
     set(this.wonEl, h('div', null, h('h3', null, w.title), h('p', null, w.line)), h('div.js3', null, w.rows.map((r, i) => { const j = jewel(r.on, 34); (j as any).style.animationDelay = `${0.35 + i * 0.18}s`; return h('div', null, j, h('b', null, r.got, h('em', null, ' / ' + r.par)), h('small', null, r.label)); })), h('div', { style: 'display:flex;gap:8px' }, h('button.go.ghost', { type: 'button', onclick: () => this.on('stay') }, w.again || 'Stay'), w.next ? h('button.go', { type: 'button', onclick: () => this.on('next') }, w.next, icon('next', 20)) : null));
-    this.wonEl.classList.remove('hide');
+    this.el.style.setProperty('--won', this.wonEl.offsetHeight + 'px'); this.wonEl.classList.remove('hide');
   }
   get wonOpen() { return !this.wonEl.classList.contains('hide'); }
 

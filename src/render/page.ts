@@ -21,6 +21,16 @@ export const LAW = 'No box may contain itself.';
 
 export interface PagePrint { title?: string; folio?: string; movement?: string; law?: string; margins?: boolean; golden?: boolean; slot?: boolean; bare?: boolean }
 
+/** Which side of its ring something is written on: below, unless that is off the page, or over somebody else's ring, or over
+    something that has been written already, and above is better. `half` is half the angle it takes up; the points it would
+    cover are added to `said`. */
+export function sideOf(p: Plot, cx: number, cy: number, r: number, size: number, half: number, said: [number, number][]): 1 | -1 {
+  const mid = r + size * 0.3, along = (d: number) => Array.from({ length: 11 }, (_, i): [number, number] => { const a = (d * Math.PI) / 2 + (i / 5 - 1) * half; return [cx + Math.cos(a) * mid, cy + Math.sin(a) * mid]; });
+  const rings = [...p.ents.filter((e) => e.type === 'bell').map((e) => [e.x, e.z, 2]), ...p.nodes.map((n) => [n.x, n.z, 1.95])].filter(([x, y]) => x !== cx || y !== cy);
+  const bad = (d: number) => along(d).filter(([x, y]) => x < 0.25 || y < 0.25 || x > p.w - 0.25 || y > p.h - 0.25 || rings.some(([a, b, q]) => Math.hypot(a - x, b - y) < q + size * 0.45) || said.some(([a, b]) => Math.hypot(a - x, b - y) < size * 1.05)).length;
+  const first = cy + r + size > p.h - 0.1 && cy - r - size > 0.1 ? -1 : 1, d = bad(-first) < bad(first) ? -first : first; said.push(...along(d)); return d as 1 | -1;
+}
+
 const css = (r: number, g: number, a = 1) => `rgba(${r * 255},${g * 255},0,${a})`;
 const INK = (a = 1) => css(1, 0, a), GOLD = (a = 1) => css(0, 1, a);
 
@@ -37,10 +47,10 @@ export function printPage(p: Plot, o: PagePrint, maxPx = 2560): THREE.CanvasText
     g.fillStyle = s; g.textAlign = align; g.textBaseline = 'alphabetic'; g.save(); g.translate(x, y); g.scale(1 / 40, 1 / 40); (g as any).letterSpacing = `${space * 40}px`; g.font = `${style} ${size * 40}px ${font}, serif`; g.fillText(t, 0, 0); g.restore();
   };
 
-  /** writing that follows a circle, along the bottom of it, or along the top if there is no room below */
+  /** writing that follows a circle */
+  const said: [number, number][] = [];
   const around = (t: string, cx: number, cy: number, r: number, size: number, s: string, font = "'EB Garamond'", style = '', space = 0) => {
-    const up = cy + r + size > p.h - 0.1 && cy - r - size > 0.1, d = up ? -1 : 1, mid = r + size * (up ? 0.3 : 0.3), base = r + size * (up ? 0.12 : 0.68);
-    g.font = `${style} ${size * 40}px ${font}, serif`; const w = [...t].map((q) => g.measureText(q).width / 40 + space), all = w.reduce((a, b) => a + b, 0) - space; let a = d * (Math.PI / 2 + all / 2 / mid);
+    const mid = r + size * 0.3; g.font = `${style} ${size * 40}px ${font}, serif`; const w = [...t].map((q) => g.measureText(q).width / 40 + space), all = w.reduce((a, b) => a + b, 0) - space, d = sideOf(p, cx, cy, r, size, all / 2 / mid, said), base = r + size * (d < 0 ? 0.12 : 0.68); let a = d * (Math.PI / 2 + all / 2 / mid);
     [...t].forEach((q, i) => { const m = a - (d * (w[i] - space)) / 2 / mid; g.save(); g.translate(cx + Math.cos(m) * base, cy + Math.sin(m) * base); g.rotate(m - (d * Math.PI) / 2); g.scale(1 / 40, 1 / 40); g.fillStyle = s; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.font = `${style} ${size * 40}px ${font}, serif`; g.fillText(q, 0, 0); g.restore(); a -= (d * w[i]) / mid; });
   };
   const amount = (n: number) => (Math.abs(n - Math.round(n)) < 1e-6 ? String(Math.round(n)) : n.toFixed(4) + '\u2026');

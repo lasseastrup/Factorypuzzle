@@ -14,10 +14,12 @@ const still = (item: ItemId | null = null): Anim => ({ t: 3, ph: 0.35, since: 0.
 
 export class Icons {
   private e: Engine; private scene = new THREE.Scene(); private shop = new Shop(); private cam = new THREE.PerspectiveCamera(22, 1, 1, 60); private rt: THREE.WebGLRenderTarget; private out: THREE.WebGLRenderTarget; private pass: THREE.RawShaderMaterial; private tri: THREE.Mesh; private flat = new THREE.Scene(); private oc = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  /** the light in the studio; see World */ bake: () => void;
   cache = new Map<string, string>(); size: number; private sun = new THREE.DirectionalLight(0xfff0d8, 4.4);
   constructor(e: Engine, size = 192) {
     this.e = e; this.size = size; const S = this.scene;
-    const st = sky({ zenith: 0x9fb8d8, mid: 0xdfe6ea, horizon: 0xfff4e0, ground: 0x8a7a66, sun: 0xfff0d8, sunSize: 1, sunGlow: 0.6, cloud: 0xffffff, cloudDark: 0xcccccc, cover: 0.3, haze: 0.4, stars: 0, aurora: 0, hills: [] }), es = new THREE.Scene(); es.add(st); const pm = new THREE.PMREMGenerator(e.gl); const keep = U.uSunDir.value.clone(); U.uSunDir.value.set(-0.5, 0.7, 0.5).normalize(); S.environment = pm.fromScene(es, 0.02, 1, 500).texture; U.uSunDir.value.copy(keep); pm.dispose(); S.environmentIntensity = 1.15;
+    const st = sky({ zenith: 0x9fb8d8, mid: 0xdfe6ea, horizon: 0xfff4e0, ground: 0x8a7a66, sun: 0xfff0d8, sunSize: 1, sunGlow: 0.6, cloud: 0xffffff, cloudDark: 0xcccccc, cover: 0.3, haze: 0.4, stars: 0, aurora: 0, hills: [] }), es = new THREE.Scene(); es.add(st); S.environmentIntensity = 1.15;
+    this.bake = () => { const pm = new THREE.PMREMGenerator(e.gl), keep = U.uSunDir.value.clone(); U.uSunDir.value.set(-0.5, 0.7, 0.5).normalize(); S.environment = pm.fromScene(es, 0.02, 1, 500).texture; U.uSunDir.value.copy(keep); pm.dispose(); }; this.bake();
     this.sun.position.set(-6, 10, 7); S.add(this.sun, this.shop.batch.group);
     this.rt = e.sceneTarget(size, size, 4); this.out = new THREE.WebGLRenderTarget(size, size, { depthBuffer: false });
     this.pass = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, blending: THREE.NoBlending, uniforms: { t: { value: null } }, vertexShader: 'precision highp float; out vec2 v; void main(){ v = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(v * 2. - 1., 0., 1.); }',

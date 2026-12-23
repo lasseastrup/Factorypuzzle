@@ -39,6 +39,9 @@ export class Stage {
   /** keep only the worlds that could matter soon */
   prune() { const id = this.main.id, keep = new Set([id, childOf(id), parentOf(id)]); for (const [k, w] of this.worlds) if (!keep.has(k)) { w.dispose(); this.worlds.delete(k); } }
 
+  /** the graphics were taken away, and have come back: make again what was only ever kept there */
+  restore() { for (const w of this.worlds.values()) { const t = w.turn; w.turn = 0; w.apply(); w.bake(); w.turn = t; } this.main.apply(); }
+
   resize(w: number, h: number) { this.cssW = w; this.cssH = h; this.engine.size(w, h); }
 
   cut(s: Partial<Shot>) { Object.assign(this.at, s); Object.assign(this.to, s); }

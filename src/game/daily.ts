@@ -10,7 +10,7 @@ export function today(g: Game, day = dayOf()) {
   /* and the page does not change under anybody's hands if they read on */ const T = g.S.flags.today, ed: number = T?.day === day ? T.ed : edition(g); if (T?.day !== day) { g.S.flags.today = { day, ed }; g.store.touch(); }
   const l = daily(day, ed); alsoKnow(l); for (const k in g.S.plots) if (k.startsWith('daily-') && k !== l.id) delete g.S.plots[k]; for (const k in g.S.flags) if (k.startsWith('said.daily-') && k !== 'said.' + l.id) delete g.S.flags[k];
   const m = g.stage.worlds.get('meadow'); if (g.extra && g.extra.level !== l && m) { if (g.slot === 6 && g.worldId === 'meadow') g.drop(); m.close(6); }
-  g.extra = { level: l, kind: 'daily', day: dayName(day), hint: DAILY_HINTS[l.title] }; g.director.travel('meadow', 6);
+  g.extra = { level: l, kind: 'daily', day: dayName(day), brief: dayName(day, 'short'), hint: DAILY_HINTS[l.title] }; g.director.travel('meadow', 6);
 }
 /** how many days in a row, counting this one */
 export function streak(g: Game, day: string) { let n = 0; while (did(g, before(day, n))) n++; return n; }

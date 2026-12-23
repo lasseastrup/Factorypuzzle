@@ -19,8 +19,9 @@ bell's dial land in the same places on every turn, a shape closes, and the page 
   landscape stands under a glass dome inside the next one, and you can zoom all the way out.
 - **A factory that is an orchestra.** All music and sound is synthesised in the browser. Every machine plays
   a part, in time and in key, so what you build is what you hear.
-- **A narrator**, the Manual, with 169 recorded lines and some opinions about boxes.
-- **A new puzzle every day**, built backwards from a working factory, so it always has an answer.
+- **A narrator**, the Manual, with 171 recorded lines and some opinions about boxes.
+- **A new puzzle every day**, built backwards from a working factory, so it always has an answer, and only from
+  machines you have met.
 - **The Atelier**: an empty page with everything on it, for when the book is finished.
 - **Pages fold into links.** Send one to somebody and it opens in their meadow, running.
 - Three jewels a page, hints that are drawn on the paper, a photo mode, captions, a still camera for people who

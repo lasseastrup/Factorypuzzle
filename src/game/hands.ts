@@ -15,7 +15,10 @@ import type { Game } from './game.ts';
 interface Ptr { id: number; x: number; y: number; x0: number; y0: number; t: number; touch: boolean }
 export interface Hit { ent: string | null; link: string | null; port?: number; x: number; z: number; ppm: number }
 type Mode = 'none' | 'press' | 'pan' | 'belt' | 'move' | 'lift' | 'carry' | 'pinch' | 'orbit' | 'dead';
-const TALL: Partial<Record<string, number>> = { box: 0.55, bell: 1.45, junction: 0.5, source: 1.1, termIn: 0.8, termOut: 0.8, crucible: 1.9, loom: 2.3, bench: 1.5 };
+const TALL: Partial<Record<string, number>> = { box: 0.55, junction: 0.5, source: 1.1, termIn: 0.8, termOut: 0.8, crucible: 1.9, loom: 2.3, bench: 1.5 };
+/** how much of its footprint a thing fills, up to what height. A bell is a plate with something small standing on it, and whatever
+    runs behind it can be seen and should be had. */
+const shape = (t: string): [number, number][] => (t === 'bell' ? [[1, 0.3], [0.34, 1.3]] : [[1, TALL[t] ?? 2]]);
 const STEP = 0.4;
 /** steps outward, nearest first */
 const AROUND = Array.from({ length: 81 }, (_, i) => [((i % 9) - 4) * 0.5, (Math.floor(i / 9) - 4) * 0.5]).filter(([a, b]) => (a || b) && Math.hypot(a, b) < 2.05).sort((a, b) => Math.hypot(a[0], a[1]) - Math.hypot(b[0], b[1]));
@@ -24,7 +27,7 @@ export class Hands {
   g: Game; mode: Mode = 'none'; private p = new Map<number, Ptr>(); private lead: Ptr | null = null; private hit: Hit | null = null; private dirty = false; private mouse: { x: number; y: number; over: boolean } = { x: 0, y: 0, over: false }; private last = { x: 0, y: 0, d: 0 };
   /** the loose end of the belt being drawn */
   wire: { x: number; z: number; ok: boolean } | null = null;
-  private from: Handle | null = null; private stroke: number[] = []; private plan: Attempt | null = null; private loose = false; private why = ''; private off = { x: 0, z: 0 }; private moving: string | null = null; private ghostKey = ''; private card: TrayCard | null = null; private keys = new Set<string>(); private tapAt = { t: -9, x: 0, y: 0, id: '' }; private fan: { from: Handle; x: number; z: number; stroke: number[] } | null = null; private t = 0;
+  private from: Handle | null = null; private stroke: number[] = []; private plan: Attempt | null = null; private loose = false; private why = ''; private hush = ''; private pulled = false; private off = { x: 0, z: 0 }; private moving: string | null = null; private ghostKey = ''; private card: TrayCard | null = null; private keys = new Set<string>(); private tapAt = { t: -9, x: 0, y: 0, id: '' }; private fan: { from: Handle; x: number; z: number; stroke: number[] } | null = null; private t = 0;
 
   constructor(g: Game) {
     this.g = g; const c = g.canvas, on = (t: EventTarget, k: string, f: (e: any) => void, o?: any) => t.addEventListener(k, f, o);
@@ -45,9 +48,9 @@ export class Hands {
     const at = (y: number) => { const t = (y - o.y) / q.y; return [o.x + q.x * t, o.z + q.z * t]; }, [x, z] = at(BELT_Y), ppm = (g.stage.cssH / (2 * Math.tan((g.stage.cam.fov * Math.PI) / 360) * r.origin.distanceTo(new THREE.Vector3(x, 0, z).applyMatrix4(M)))) * k, slack = (touch ? 20 : 9) / ppm;
     let best = Infinity, ent: Ent | null = null; const p = d.plot;
     for (const e of p.ents) {
-      if (e.type === 'junction' || e.id === but) continue; const f = footprint(e), H = TALL[e.type] ?? 2; let t0 = 0, t1 = 1e9;
-      for (const [a, b, lo, hi] of [[o.x, q.x, e.x - f.w / 2, e.x + f.w / 2], [o.y, q.y, 0, H], [o.z, q.z, e.z - f.h / 2, e.z + f.h / 2]]) { if (Math.abs(b) < 1e-9) { if (a < lo || a > hi) t1 = -1; continue; } const u = (lo - a) / b, w = (hi - a) / b; t0 = Math.max(t0, Math.min(u, w)); t1 = Math.min(t1, Math.max(u, w)); }
-      if (t1 >= t0 && t0 < best) { best = t0; ent = e; }
+      if (e.type === 'junction' || e.id === but) continue; const f = footprint(e); for (const [k, H] of shape(e.type)) { let t0 = 0, t1 = 1e9;
+      for (const [a, b, lo, hi] of [[o.x, q.x, e.x - (f.w / 2) * k, e.x + (f.w / 2) * k], [o.y, q.y, 0, H], [o.z, q.z, e.z - (f.h / 2) * k, e.z + (f.h / 2) * k]]) { if (Math.abs(b) < 1e-9) { if (a < lo || a > hi) t1 = -1; continue; } const u = (lo - a) / b, w = (hi - a) / b; t0 = Math.max(t0, Math.min(u, w)); t1 = Math.min(t1, Math.max(u, w)); }
+      if (t1 >= t0 && t0 < best) { best = t0; ent = e; } }
     }
     if (!ent) { let n = Math.max(0.55, slack * 1.5) + wide; for (const e of p.ents) if (e.type === 'junction') { const s = Math.hypot(e.x - x, e.z - z); if (s < n) { n = s; ent = e; } } }
     let link: string | null = null; if (!ent) { let n = Math.max(0.42, slack) + wide * 0.75; for (const l of p.links) { const s = nearest(l.path, x, z).d; if (s < n) { n = s; link = l.id; } } }
@@ -68,7 +71,7 @@ export class Hands {
     const q: Ptr = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t: this.t, touch: e.pointerType !== 'mouse' }; if (e.pointerType === 'mouse') this.p.clear(); this.p.set(q.id, q); try { g.canvas.setPointerCapture(e.pointerId); } catch { /* it left already */ }
     if (this.p.size === 2) { this.abandon(); this.mode = 'pinch'; this.rest(); return; } if (this.p.size > 2) { this.rest(); return; }
     this.lead = q; if (e.button === 1 || e.button === 2) { this.mode = 'orbit'; return; } this.mode = 'press'; this.hit = g.desk ? this.at(q.x, q.y, q.touch) : null;
-    if (g.armed && q.touch) { this.mode = 'carry'; this.card = g.armed; this.dirty = true; }
+    if (g.armed && q.touch) { this.mode = 'carry'; this.card = g.armed; this.pulled = false; this.dirty = true; }
   }
   /** a card has been taken hold of */
   lift(c: TrayCard, e: PointerEvent) { const g = this.g; if (g.cine) return; this.closeFan(); this.p.clear(); const q: Ptr = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t: this.t, touch: e.pointerType !== 'mouse' }; this.p.set(q.id, q); this.lead = q; this.card = c; this.mode = 'lift'; }
@@ -80,7 +83,7 @@ export class Hands {
     if (this.mode === 'pinch') { const was = { ...this.last }; this.rest(); if (was.d > 4 && this.last.d > 4) g.zoom(clamp(was.d / this.last.d, 0.7, 1.4), this.last.x, this.last.y); g.pan(was.x, was.y, this.last.x, this.last.y); return; }
     if (q !== this.lead) return; const far = Math.hypot(q.x - q.x0, q.y - q.y0);
     if (this.mode === 'orbit') { g.orbit(q.x - lx, q.y - ly); return; }
-    if (this.mode === 'lift' && far > 10) { if (this.card!.left === 0) { g.arm(this.card); this.mode = 'dead'; return; } this.mode = 'carry'; if (g.armed?.key !== this.card!.key) g.arm(this.card); }
+    if (this.mode === 'lift' && far > 10) { if (this.card!.left === 0) { g.arm(this.card); this.mode = 'dead'; return; } this.mode = 'carry'; this.pulled = true; if (g.armed?.key !== this.card!.key) g.arm(this.card); }
     if (this.mode === 'press' && far > (q.touch ? 10 : 5)) this.begin(q);
     if (this.mode === 'pan') g.pan(lx, ly, q.x, q.y); this.dirty = true;
   }
@@ -96,10 +99,12 @@ export class Hands {
     if (this.mode === 'pinch') { if (this.p.size === 1) { this.mode = 'pan'; this.lead = [...this.p.values()][0]; } else if (!this.p.size) this.mode = 'none'; else this.rest(); return; }
     if (q !== this.lead) return; const m = this.mode; if (m === 'belt' || m === 'move' || m === 'carry') { this.dirty = true; this.follow(); } this.mode = 'none'; this.lead = null;
     if (m === 'press') this.tap(q, e); else if (m === 'lift') g.arm(g.armed?.key === this.card!.key ? null : this.card); else if (m === 'belt') this.endBelt(q); else if (m === 'move') this.endMove(q);
-    else if (m === 'carry') { const over = document.elementFromPoint(q.x, q.y) === g.canvas, tap = q.touch && Math.hypot(q.x - q.x0, q.y - q.y0) < 10; if (tap) this.ghost(q.x, q.y); if (over || this.plan) this.set(this.plan, e.shiftKey); else { g.unarm(); g.desk?.forget(); } g.ui.note(null); }
+    else if (m === 'carry') { const over = document.elementFromPoint(q.x, q.y) === g.canvas, tap = q.touch && Math.hypot(q.x - q.x0, q.y - q.y0) < 10; if (tap) this.ghost(q.x, q.y); if (over || this.plan) this.set(this.plan, e.shiftKey); else { g.unarm(); g.desk?.forget(); } /* what was pulled out of the tray and would not go has gone back to it; what was chosen there can be tried again somewhere else */ if (this.pulled && g.armed && !e.shiftKey) g.unarm(); g.ui.note(null); }
     this.wire = null; this.hit = null;
   }
   private lost(e: PointerEvent) { if (this.p.has(e.pointerId)) this.cancel(); }
+  /** nothing is known yet about where the thing in hand would go */
+  renew() { this.ghostKey = ''; this.why = ''; this.plan = null; }
   /** drop everything where it was */
   cancel(blur = false) { this.abandon(); this.p.clear(); this.mode = 'none'; this.lead = null; if (blur) { this.keys.clear(); this.mouse.over = false; } }
   private abandon() { const g = this.g; if (this.busy || this.mode === 'lift') { g.desk?.forget(); if (this.mode === 'carry') g.unarm(); } this.closeFan(); this.wire = null; this.plan = null; this.moving = null; this.from = null; g.ghosts = []; g.skip = null; this.ghostKey = ''; g.ui.note(null); }
@@ -142,13 +147,13 @@ export class Hands {
     const p = d.plot, f = this.from!; let to = this.handle(h); if (to.k === 'ent' && f.k === 'ent' && to.id === f.id) to = { k: 'point', x: h.x, z: h.z }; if (to.k === 'link' && f.k === 'link' && to.id === f.id && Math.hypot(to.x - f.x, to.z - f.z) < 1.2) to = { k: 'point', x: h.x, z: h.z };
     const pt: Handle = { k: 'point', x: clamp(h.x, 0.5, p.w - 0.5), z: clamp(h.z, 0.5, p.h - 0.5) }; let a: Attempt; this.why = ''; if (to.k === 'point') to = pt;
     const s = [...this.stroke, h.x, h.z]; a = d.consider(() => d.connect(f, to, g.tier, s, hand)); this.loose = to.k === 'point';
-    if (!a.ok) { this.why = this.loose && Math.hypot(h.x - this.stroke[0], h.z - this.stroke[1]) < 3.4 ? '' /* it has hardly set out */ : a.why || ''; if (!this.loose) d.consider(() => d.connect(f, pt, g.tier, s, hand)); this.plan = null; } else this.plan = this.loose ? null : a;
+    if (!a.ok) { this.why = this.loose && Math.hypot(h.x - this.stroke[0], h.z - this.stroke[1]) < 3.4 ? '' /* it has hardly set out */ : a.why || ''; if (!this.loose) { if (this.why) d.consider(() => d.connect(f, pt, g.tier, s, hand)); else d.forget(); } this.plan = null; } else this.plan = this.loose ? null : a; this.hush = a.ok ? '' : a.hush || '';
     this.wire = { x: h.x, z: h.z, ok: !this.why }; const flow = this.plan?.link?.flow || 0, item = this.plan?.link?.item; g.ui.note(this.why || (this.plan ? (flow > 0.05 ? `${fmt(flow)} ${ITEMS[item as ItemId]?.plural || ''} a minute` : null) : null), q.x, q.y - (q.touch ? 58 : 26), !!this.why); g.canvas.style.cursor = 'crosshair';
   }
   private endBelt(q: Ptr) {
     const g = this.g, d = g.desk!; g.ui.note(null); if (this.plan) { const a = this.plan; d.commit(a, 'connect'); g.sound.ui('connect', a.link ? g.panOf({ x: this.stroke[0], z: this.stroke[1] }) : 0); if (a.crossings) g.story.bark('bark.cross'); this.from = null; return; }
     const n = this.stroke.length; if (this.loose && !this.why && Math.hypot(this.stroke[0] - this.stroke[n - 2], this.stroke[1] - this.stroke[n - 1]) > 1.2) { const cards = d.wanted(this.from!); if (cards.length) { const h = this.at(q.x, q.y); this.fan = { from: this.from!, x: h.x, z: h.z, stroke: this.stroke.slice() }; g.ui.fan(cards.slice(0, 8), q.x, q.y); g.sound.ui('open'); this.from = null; return; } }
-    d.forget(); if (this.why) g.no(this.why); else g.sound.ui('undo'); this.from = null;
+    d.forget(); if (this.why || this.hush) g.no(this.why || this.hush); else g.sound.ui('undo'); this.from = null;
   }
   /** a machine picked from the ones offered at the end of a belt */
   fanned(c: TrayCard) { const f = this.fan; this.fan = null; this.g.desk?.forget(); if (f) this.g.answer(f.from, c, f.x, f.z, f.stroke); }
@@ -183,8 +188,8 @@ export class Hands {
   /* ------------------------------------------------------------------------ keys */
 
   private key(e: KeyboardEvent) {
-    const g = this.g, t = e.target as HTMLElement; if (t.matches?.('input, textarea')) return; const k = e.key.toLowerCase(), cmd = e.ctrlKey || e.metaKey; if (this.busy && k !== 'escape' && (k !== 'r' || cmd)) return;
-    if (cmd) { if (k === 'z') { e.preventDefault(); g.ask(e.shiftKey ? 'redo' : 'undo'); } else if (k === 'y') { e.preventDefault(); g.ask('redo'); } return; }
+    const g = this.g, t = e.target as HTMLElement; const k = e.key.toLowerCase(); /* writing is writing, but Esc is always Esc; and a slider only wants to be slid */ if (t.matches?.('input, textarea') && k !== 'escape' && (!t.matches('[type=range]') || /^(arrow|home|end|page| |tab)/.test(k))) return; const cmd = e.ctrlKey || e.metaKey; if (this.busy && k !== 'escape' && (k !== 'r' || cmd)) return;
+    if (cmd) { if (g.cine || g.ui.sheetOpen || g.ui.titleOpen) return; if (k === 'z') { e.preventDefault(); g.ask(e.shiftKey ? 'redo' : 'undo'); } else if (k === 'y') { e.preventDefault(); g.ask('redo'); } return; }
     if (k === 'escape') { e.preventDefault(); if (g.ui.sheetOpen) g.ui.closeSheet(); else if (g.photo) g.director.photo(false); else if (this.busy) this.cancel(); else if (g.armed) g.unarm(); else if (g.select) g.pick(null); else if (!g.ui.titleOpen) g.back(); return; }
     if (g.ui.sheetOpen || g.ui.titleOpen || e.altKey) return; if (g.cine) { if (k === ' ' || k === 'enter') { e.preventDefault(); if (!e.repeat) g.ask('skip'); } return; } if ((k === ' ' || k === 'enter') && t.matches?.('button, [role=button]')) return;
     if (['arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'w', 'a', 's', 'd', '+', '=', '-'].includes(k)) { this.keys.add(k); if (k.startsWith('arrow')) e.preventDefault(); return; } if (e.repeat) return;

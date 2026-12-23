@@ -31,9 +31,11 @@ export class Director {
   /** where the light comes from while falling, relative to whoever is falling */
   side = -1.1;
   constructor(g: Game) { this.g = g; }
-  get busy() { return !!this.scene; }
+  get busy() { return !!this.scene; } get pulling() { return !!this.pull; }
+  /** what 'Step back' does while somebody is being asked to */
+  private outward: (() => void) | null = null;
 
-  private run(f: (q: Flow) => Promise<void>) { this.scene?.kill(); this.onSkip = null; const q = (this.scene = new Flow()); void f(q).then(() => { if (this.scene === q) { this.scene = null; this.onSkip = null; this.g.ui.skip(false); } }); return q; }
+  private run(f: (q: Flow) => Promise<void>) { this.scene?.kill(); this.onSkip = null; this.outward = null; this.g.ui.nudge('home', false); const q = (this.scene = new Flow()); void f(q).then(() => { if (this.scene === q) { this.scene = null; this.onSkip = null; this.g.ui.skip(false); } }); return q; }
   /** everything off the glass; the camera is ours */
   private hush(on = true) { const g = this.g; g.cine = on; if (on) { g.unarm(); g.pick(null); g.hover = null; g.canvas.style.cursor = ''; } g.dress(); }
   /** how a page is met that mentions what is printed at the foot of it: the words go to the top, out of its way */
@@ -90,7 +92,7 @@ export class Director {
   private async firstPageScene(q: Flow, L0: Level, quick = false) {
     const g = this.g, w = g.world; g.cine = true; w.slots.forEach((_, i) => w.close(i)); g.lay(w, 0, L0, false); g.sound.scene('rise'); g.cine = false; g.take(0, false); g.cine = true; g.dress(); const f = g.fit(g.frameMatrix(), L0.w, L0.h, { ins: { top: 90, bottom: 190, side: 30 } }); g.stage.go({ ...f, dist: f.dist * 1.12, pitch: 0.8 }, quick ? 0.6 : 1.0);
     let at = -1; void g.story.tell('open', { lead: quick ? 0.5 : 1.2, gap: 0.7, cls: (i) => (i && !quick ? 's2' : quick ? '' : 's1'), onLine: (i) => { at = i; } });
-    if (quick) await q.wait(0.9); else { await q.until(() => at >= 1, 6); await q.wait(1.2); } this.hush(false); g.frame(0.8); this.teach();
+    if (quick) await q.wait(0.9); else { await q.until(() => at >= 1 || !g.story.speaking, 6); await q.wait(1.2); } this.hush(false); g.frame(0.8); this.teach();
   }
   private allow(f: () => void) { this.onSkip = f; }
 
@@ -111,6 +113,8 @@ export class Director {
     })();
   }
   private say(k: string) { void this.g.story.tell(k, { lead: 0.15 }); }
+  /** whatever was being shown or said is over */
+  quit() { this.scene?.kill(); this.scene = null; this.onSkip = null; this.outward = null; this.pull = null; this.orbit = null; this.g.stage.fade = 0; this.g.ui.skip(false); this.g.ui.nudge('home', false); this.g.story.stop(); }
   stopCoach() { this.coach?.kill(); this.coach = null; this.coaching = false; this.hands = null; this.beamAt = null; this.g.ui.hand(null); this.g.ui.point(null); }
 
   /** a page met for the first time */
@@ -124,7 +128,7 @@ export class Director {
   /** the player did something; does the Manual have anything to say about it? */
   edited(why: string) {
     const g = this.g, d = g.desk; if (!d || why === 'enter' || why === 'leave') return; const id = d.level.id;
-    if (id === 'ninety' && why === 'connect') { const jam = d.root.links.some((l) => l.item === 'screw' && l.cap === 60 && (l.flow || 0) > 59); if (jam && g.store.once('ninety.jam')) this.later(3.5, () => { if (g.desk !== d) return; this.say('ninety.jam'); this.later(5, () => { if (g.desk === d && g.tier === 1 && d.root.links.some((l) => l.item === 'screw' && l.cap === 60)) { g.ui.nudgeBelt(2); g.ui.toast('Choose the wider belt, and draw it again.'); } }); }); }
+    if (id === 'ninety' && why === 'connect') { const jam = d.root.links.some((l) => l.item === 'screw' && l.cap === 60 && (l.flow || 0) > 59); if (jam && g.store.once('ninety.jam')) this.later(3.5, () => { if (g.desk === d) this.say('ninety.jam'); }); }
     if (id === 'self' && !this.offered && this.missed(d)) this.offer();
   }
   /** everything has been done that can be, short of breaking the law, and it is not quite enough */
@@ -188,11 +192,11 @@ export class Director {
   private lastPage() {
     const g = this.g, id = g.worldId; this.told.add(id); this.run(async (q) => {
       g.drop(); this.hush(); g.above(id, 1.5, 120); g.world.wakeAll(); g.sound.scene('world'); await q.wait(2.4); await g.story.tell(id + '.back', { flow: q, gap: 0.8 });
-      g.cine = false; g.dress(); g.ui.setPlacard(null); g.ui.toast(g.ui.touch ? 'Pinch. All the way out.' : 'Scroll. All the way out.', false, 9000); await q.until(() => g.worldId !== id || g.stage.to.dist > 165 || !!g.desk, 16); if (g.worldId === id && !g.desk) this.leaving(q);
+      g.cine = false; g.dress(); g.ui.setPlacard(null); g.ui.toast(g.ui.touch ? 'Pinch. All the way out.' : 'Scroll. All the way out.', false, 9000); let go = false; this.outward = () => { go = true; }; g.ui.nudge('home', true); await q.until(() => go || g.worldId !== id || g.stage.to.dist > 165 || !!g.desk, 16); this.outward = null; g.ui.nudge('home', false); await q.until(() => !g.photo && !g.ui.sheetOpen); if (g.worldId === id && !g.desk) this.leaving(q);
     });
   }
   private leaving(_q?: Flow) { const g = this.g; g.ui.toast(null); g.stage.get(parentOf(g.worldId)); this.hush(); g.sound.scene('out'); this.pull = { rate: 0.05, goal: 0.42, k: 1.1, x: 0, y: 0, z: 0, hug: 0.9 }; }
-  async stepOut() { const g = this.g; if (this.scene || !g.mayLeave(g.worldId)) return; this.run(async (q) => { g.drop(); const id = g.worldId; this.leaving(q); await q.until(() => g.worldId !== id, 25); }); }
+  async stepOut() { const g = this.g; if (this.outward) { this.outward(); this.outward = null; return; } if (this.scene || !g.mayLeave(g.worldId)) return; this.run(async (q) => { g.drop(); const id = g.worldId; this.leaving(q); await q.until(() => g.worldId !== id, 25); }); }
   /** through the glass, inwards */
   stepIn() {
     const g = this.g, D = g.world.def.dome; if (!D || this.scene || !g.mayEnter(D.world)) return; const from = g.worldId, y = g.world.glass!.position.y; this.run(async (q) => {
@@ -219,7 +223,7 @@ export class Director {
   }
   /** somewhere else entirely, by way of the contents page */
   travel(world: string, slot: number) {
-    const g = this.g; g.ui.closeSheet(); if (g.ui.titleOpen) { g.ui.title(null); g.sound.scene('begin'); } if (world === g.worldId) { g.cine = false; this.orbit = null; g.ui.won(null); if (slot >= 0) { g.take(slot, true, 0.7); const l = g.level; if (l) this.greet(l, true); } else { g.drop(); g.above(); g.dress(); } return; }
+    const g = this.g; this.quit(); if (this.coaching) this.stopCoach(); g.ui.closeSheet(); if (g.ui.titleOpen) { g.ui.title(null); g.sound.scene('begin'); } if (world === g.worldId) { g.cine = false; this.orbit = null; g.ui.won(null); if (slot >= 0) { g.take(slot, true, 0.7); const l = g.level; if (l) this.greet(l, true); } else { g.drop(); g.above(); g.dress(); } return; }
     this.run(async (q) => {
       g.drop(); this.orbit = null; this.hush(); g.story.stop(); const st = g.stage; for (let i = 0; i <= 12; i++) { st.fade = i / 12; await q.wait(0.03); } g.worldId = world; g.ui.world(world); st.enter(world); g.sound.scene('cross', ORDER.indexOf(world)); st.cut({ x: 0, y: 0, z: 0, dist: world === 'void' ? 80 : 118, pitch: WIDE, yaw: 0, roll: 0 }); if (slot >= 0) { g.cine = false; g.take(slot, false); g.cine = true; g.frame(0.8); } else g.above(world, 0.8); await q.wait(0.05); st.prune();
       for (let i = 12; i >= 0; i--) { st.fade = i / 12; await q.wait(0.03); } this.hush(false); const l = g.level; if (l) { g.frame(0.5); if (l === ATELIER) this.greetAtelier(); else this.greet(l, true); }
@@ -255,7 +259,7 @@ export class Director {
       const st = g.stage, L = levelById('self'); if (g.desk?.level === L) g.record(L); /* only now: whoever shuts the book while falling finds the page as it was, and can fall again */
       Object.assign(g.S.flags, { ended: 1, ending: 1 }); g.store.flush(); st.white = 1; g.cine = true; g.ui.say(null); g.drop(); g.dress(); g.stage.worlds.forEach((w, k) => { if (k === 'meadow') { w.dispose(); g.stage.worlds.delete(k); } }); g.worldId = 'meadow'; g.ui.world('meadow'); st.enter('meadow'); const w = g.world; w.lifeAll = 1; this.flash = null;
       const s = w.slots[0]; st.cut({ x: s.x, y: 1.2, z: s.z, dist: 15, pitch: 0.5, yaw: -0.5, roll: 0, aperture: 1.2, fov: 24 }); st.to = { ...st.at }; g.sound.scene('home'); st.go({ x: 0, y: 1, z: 4, dist: 104, pitch: 0.34, yaw: 0.25, aperture: 0.5 }, 6); await q.wait(0.6); for (let i = 40; i >= 0; i--) { st.white = i / 40; await q.wait(0.05); }
-      await q.wait(3.2); await g.story.tell('fin.name', { flow: q, lead: 0.5, gap: 1.4, cls: 'mid' }); sheets.word(g, true); g.sound.scene('title'); await q.wait(4.5); await g.story.tell('fin.thanks', { flow: q, cls: 'mid' }); g.S.flags.ending = 0; g.store.touch(); await q.wait(2.4); sheets.word(g, false);
+      await q.wait(3.2); await g.story.tell('fin.name', { flow: q, lead: 0.5, gap: 1.4, cls: 'mid' }); q.skipping = false; sheets.word(g, true); g.sound.scene('title'); await q.wait(4.5); await g.story.tell('fin.thanks', { flow: q, cls: 'mid' }); q.skipping = false; g.S.flags.ending = 0; g.store.touch(); await q.wait(2.4); sheets.word(g, false);
       const secs = 58; this.orbit = { yaw: 0.02, dist: 0.0012, pitch: 0.42 }; sheets.credits(g, secs); this.allow(() => { this.orbit = null; g.ui.credits(null); this.home(first); }); await q.wait(secs * 0.96); this.onSkip = null; g.ui.credits(null); this.home(first);
     });
   }

@@ -3,11 +3,12 @@
 
 import * as THREE from 'three';
 import { LEVELS, WORLDS, levelById, type Level } from '../data/levels.ts';
-import { ITEMS, MACHINES, marksPerTurn, type ItemId } from '../sim/defs.ts';
-import { openLevel, par, solved, type Score } from '../model/level.ts';
+import { BELTS, ITEMS, MACHINES, marksPerTurn, type ItemId } from '../sim/defs.ts';
+import { openLevel, par, solved, verdict, type Score } from '../model/level.ts';
 import { pack, unpack } from '../model/pack.ts';
 import type { Attempt, Handle } from '../model/edit.ts';
-import { connect, place } from '../model/edit.ts';
+import { connect, fork, place } from '../model/edit.ts';
+import { solvePlot } from '../sim/flatten.ts';
 import { pointAt, type Pt } from '../model/path.ts';
 import { baseSize, boxPorts, entById, footprint, linkById, type Ent, type Link, type Plot } from '../model/types.ts';
 import { rtOfEnt, rtOfLink } from '../sim/transport.ts';
@@ -35,7 +36,7 @@ export const START = [0, 6, 12, 18, 22, 23];
 export const NUMERAL = ['I', 'II', 'III', 'IV', 'V'], ORDINAL = ['First', 'Second', 'Third', 'Fourth', 'Fifth'];
 const PITCH = 0.98, WIDE = 0.74, TAU = Math.PI * 2, EYE = new THREE.PerspectiveCamera();
 /** a page that is not one of the twenty-three */
-export interface Extra { level: Level; kind: 'daily' | 'visit'; day: string; hint?: string; plot?: Plot; of?: string /* the page it is a copy of */ }
+export interface Extra { level: Level; kind: 'daily' | 'visit'; day: string; brief?: string; hint?: string; plot?: Plot; of?: string /* the page it is a copy of */ }
 
 export class Game {
   engine: Engine; stage: Stage; ui: UI; icons: Icons; store: Store; sound: Sound; story: Story; director: Director; hands: Hands; canvas: HTMLCanvasElement;
@@ -68,7 +69,7 @@ export class Game {
   levelsOf(id: string) { const k = this.worldIndex(id); return LEVELS.slice(START[k], START[k + 1]); }
   finishedWorld(id: string) { return this.levelsOf(id).every((l) => this.S.done[l.id]); }
   get ended() { return !!this.S.flags.ended; }
-  mayLeave(id: string) { if (this.photo) return false; if (id === 'void') return this.ended && !this.director.busy; return this.finishedWorld(id) || this.S.settings.all; }
+  mayLeave(id: string) { if (this.photo) return false; if (id === 'void') return this.ended && (!this.director.busy || this.director.pulling); return this.finishedWorld(id) || this.S.settings.all; }
   mayEnter(id: string) { if (this.photo) return false; if (id === 'void') return this.ended || (this.S.settings.all && this.worldId === 'meadow'); return true; }
 
   /* ------------------------------------------------------------------------ worlds and pages */
@@ -103,14 +104,14 @@ export class Game {
     this.dress(); if (fly) this.frame(ease); /* in that order: how much room there is depends on the dials */
   }
   /** let go of whatever is in hand */
-  drop() { this.director.settle(); this.unarm(); this.pick(null); this.hover = null; this.ghosts = []; this.skip = null; this.desk = null; this.slot = -1; this.home = null; this.hands.cancel(); this.ui.won(null); this.ui.toast(null); this.ui.point(null); this.ui.hand(null); this.wind(false); this.auto = 0; this.hush = 0; }
+  drop() { this.director.settle(); this.unarm(); this.pick(null); this.hover = null; this.ghosts = []; this.skip = null; this.desk = null; this.slot = -1; this.home = null; this.hands.cancel(); this.ui.won(null); this.ui.toast(null); this.ui.point(null); this.ui.hand(null); this.ui.nudgeBelt(0); this.wind(false); this.auto = 0; this.hush = 0; this.thin = { at: 0, ids: null }; }
 
   /** the words and dials for the page in hand */
   dress() {
     const d = this.desk, page = !!d && !this.cine && !this.photo;
     if (d) {
       const l = d.level, n = LEVELS.indexOf(l), inBox = d.path.length, b = inBox ? d.boxAt(d.path) : null;
-      this.ui.page(inBox ? `Inside, on page ${n + 1}` : n >= 0 ? `Page ${n + 1}` : this.extra && l === this.extra.level ? this.extra.day : 'No page', inBox ? (b?.self ? l.title : b?.name || 'Box') : l.title, inBox ? (d.sealed ? 'Folded pages are only for looking at.' : 'Every copy changes together.') : l.law || '');
+      this.ui.page(inBox ? (n >= 0 ? `Inside, on page ${n + 1}` : l === ATELIER ? 'Inside, in the Atelier' : 'Inside, on somebody else\u2019s page') : n >= 0 ? `Page ${n + 1}` : this.extra && l === this.extra.level ? this.extra.day : 'No page', inBox ? (b?.self ? l.title : b?.name || 'Box') : l.title, inBox ? (d.sealed ? 'Folded pages are only for looking at.' : 'Every copy changes together.') : l.law || '', inBox ? (n >= 0 ? `Inside, page ${n + 1}` : 'Inside') : this.extra && l === this.extra.level ? this.extra.brief : undefined);
       this.ui.setDials(d.root.ents.filter((e) => e.type === 'bell').map((e) => ({ item: e.item!, want: e.rate!, free: !!e.free }))); this.cards(true); this.buttons();
     }
     this.ui.hud({ page, tray: page && !d!.sealed && !this.ui.wonOpen, labels: !d && !this.cine && !this.photo && !this.ui.titleOpen, menu: !this.cine && !this.photo && !this.ui.titleOpen });
@@ -144,7 +145,7 @@ export class Game {
     const tryYaw = (yaw: number) => {
       const at: Shot = { x: c.x, y: c.y, z: c.z, dist: 1, pitch: o.pitch ?? PITCH, yaw: base + yaw, fov, roll: 0, aperture: 0.5 }; let lo = 2 * s, hi = (o.far ?? 230) * s;
       const settle = (d: number) => { at.dist = d; at.x = c.x; at.y = c.y; at.z = c.z; let ok = false; for (let i = 0; i < 5; i++) {
-        this.stage.pose(cam, at); let a = 1e9, b = -1e9, p = 1e9, q = -1e9; for (const v of pts) { const n = v.clone().project(cam); a = Math.min(a, n.x); b = Math.max(b, n.x); p = Math.min(p, n.y); q = Math.max(q, n.y); }
+        this.stage.pose(cam, at); let a = 1e9, b = -1e9, p = 1e9, q = -1e9; for (const v of pts) { const n = v.clone().project(cam); if (n.z > 1) return false; /* some of it is behind the eye, where projecting it means nothing */ a = Math.min(a, n.x); b = Math.max(b, n.x); p = Math.min(p, n.y); q = Math.max(q, n.y); }
         ok = b - a <= x1 - x0 && q - p <= y1 - y0; const g = (nx: number, ny: number) => { const r = new THREE.Raycaster(); r.setFromCamera(new THREE.Vector2(clamp(nx, -0.98, 0.98), clamp(ny, -0.98, 0.98)), cam); const t = (c.y - r.ray.origin.y) / r.ray.direction.y; return r.ray.at(Number.isFinite(t) && t > 0 ? t : d, new THREE.Vector3()); };
         const e = g((a + b) / 2, (p + q) / 2).sub(g((x0 + x1) / 2, (y0 + y1) / 2)); at.x += e.x; at.z += e.z; } return ok; };
       for (let i = 0; i < 20; i++) { const m = Math.sqrt(lo * hi); if (settle(m)) hi = m; else lo = m; } settle(hi); return { ...at };
@@ -155,14 +156,14 @@ export class Game {
   frameMatrix(path = this.desk?.path || []): THREE.Matrix4 { const w = this.world, s = w.slots[this.slot], v = s.view!; if (!path.length) return new THREE.Matrix4().makeTranslation(s.x - s.w / 2, PAGE_Y, s.z - s.h / 2); return v.frameOf(path); }
   /** how far the eye would be from the middle of the world */
   private high(s: Shot) { this.stage.pose(EYE, s); return EYE.position.length(); }
-  frame(ease = 0.5) { const d = this.desk; if (!d || this.slot < 0) return; const p = d.plot, box = d.path.length > 0; this.look.yaw = this.look.pitch = 0; const fit = (fov: number) => this.fit(this.frameMatrix(), p.w, p.h, { fov, pad: box ? [0.4, 0.3, 0.3, 0.3] : [this.stage.cssW < this.stage.cssH ? 1.5 : 0.7, 0.6, this.stage.cssW < this.stage.cssH ? 1.3 : 0.9, 0.6] }); let f = 24; this.home = fit(f); while (this.high(this.home) > CROSS * 0.88 && f < 80) this.home = fit((f += 6)); this.stage.go({ ...this.home }, ease); }
+  frame(ease = 0.5) { const d = this.desk; if (!d || this.slot < 0) return; const p = d.plot, box = d.path.length > 0; this.look.yaw = this.look.pitch = 0; const fit = (fov: number) => this.fit(this.frameMatrix(), p.w, p.h, { fov, pad: box ? [0.4, 0.3, 0.3, 0.3] : [this.stage.cssW < this.stage.cssH ? 1.5 : 0.7, 0.6, d.level.tray.some((c) => c.self) ? 1.55 : this.stage.cssW < this.stage.cssH ? 1.3 : 0.9, 0.6] }); let f = 24; this.home = fit(f); while (this.high(this.home) > CROSS * 0.88 && f < 80) this.home = fit((f += 6)); this.stage.go({ ...this.home }, ease); }
   /** above everything */
   above(id = this.worldId, ease = 0.9, least = 0) {
     const tall = this.stage.cssW < this.stage.cssH, w = this.stage.get(id), B = [-14, 14, -12, 12]; for (const s of w.slots) if (s.view && s.goal > 0) { B[0] = Math.min(B[0], s.x - s.w / 2 - 2); B[1] = Math.max(B[1], s.x + s.w / 2 + 2); B[2] = Math.min(B[2], s.z - s.h / 2 - 3); B[3] = Math.max(B[3], s.z + s.h / 2 + 2); }
     /* on a narrow screen the lens gets wider rather than the camera higher, or it would go out through the glass */
     const v = id === 'void', fit = (fov: number) => this.fit(new THREE.Matrix4().makeTranslation(B[0], 0, B[2]), B[1] - B[0], B[3] - B[2], { pitch: WIDE, yaw: tall && !v ? Math.PI / 2 : 0, fov, far: 230, tall: 0, pad: [0, 0, 0, 0], ins: { top: tall ? 150 : 168, bottom: 24, side: tall ? 12 : 24 } });
     let f = tall ? 46 : v ? 26 : 30, at = fit(f); at.dist = Math.max(at.dist, least, v ? 50 : 104); while (!v && this.high(at) > CROSS * 0.92 && f < 84) at = fit((f += 5));
-    while (!v && this.high(at) > CROSS * 0.92) at.dist *= 0.98; this.stage.go({ ...at, aperture: 0.25 }, ease);
+    for (let i = 0; i < 60 && !v && this.high(at) > CROSS * 0.92; i++) at.dist *= 0.96; this.stage.go({ ...at, aperture: 0.25 }, ease);
   }
 
   /** back out by one: from inside a box to the page, from the page to the world, from the world to the one it stands in */
@@ -172,7 +173,7 @@ export class Game {
     if (d) { this.leavePage(); return; }
     if (this.mayLeave(this.worldId)) void this.director.stepOut();
   }
-  leavePage() { if (this.director.coaching) this.director.stopCoach(); this.story.stop(); if (this.director.closing()) return; this.drop(); this.raise(); this.above(); this.sound.ui('out'); this.dress(); }
+  leavePage() { if (this.director.coaching) this.director.stopCoach(); this.director.quit(); if (this.director.closing()) return; this.drop(); this.raise(); this.above(); this.sound.ui('out'); this.dress(); }
   enterBox(id: string) { const d = this.desk!; if (this.director.busy || !d.enter(id)) return false; this.unarm(); this.pick(null); this.sound.ui('enter'); return true; }
 
   /** is the glass under this point of the window? It may well be standing on a hill. `more`: how generous to be. */
@@ -184,7 +185,7 @@ export class Game {
   zoom(k: number, px: number, py: number) {
     if (this.cine || this.ui.titleOpen) return; this.director.settle(); const T = this.stage.to, d = this.desk; this.stage.ease = 0.16;
     if (d && this.home) {
-      const lo = this.home.dist * 0.2, hi = this.home.dist * 1.55, want = T.dist * k; if (k > 1 && want > hi) { this.back(); return; }
+      const lo = this.home.dist * 0.2, hi = this.home.dist * 1.55, want = T.dist * k; if (k > 1 && (want > hi || this.high({ ...T, dist: want }) > CROSS * 0.94)) { this.back(); return; }
       if (k < 1 && want < lo * 1.6) { const h = this.hands.at(px, py), e = h.ent && d.ent(h.ent); if (e && e.type === 'box' && (e.def || e.self) && this.enterBox(e.id)) return; }
       this.zoomAt(clamp(want, lo, hi), px, py, this.frameY()); this.hold(); return;
     }
@@ -234,7 +235,7 @@ export class Game {
       case 'card': this.hands.lift(v, e as PointerEvent); break;
       case 'cardkey': this.arm(this.armed?.key === v.key ? null : v); break;
       case 'tier': this.tier = v; this.sound.ui('tick', v); this.ui.nudgeBelt(0); this.cards(true); break;
-      case 'retier': if (d && this.select) { const a = d.tier(this.select, v); this.sound.ui(a.ok ? 'tick' : 'no', v); this.tier = v; this.cards(true); } break;
+      case 'retier': if (d && this.select) { const a = d.tier(this.select, v); this.sound.ui(a.ok ? 'tick' : 'no', v); this.tier = v; this.ui.nudgeBelt(0); this.cards(true); } break;
       case 'recipe': if (d && this.select) { this.sound.ui('tick'); d.recipe(this.select, v); } break;
       case 'act': this.act(v); break;
       case 'fan': this.hands.fanned(v); break;
@@ -253,7 +254,7 @@ export class Game {
     else if (k === 'pen' && e) this.director.nameBox(e);
   }
   no(why?: string) { this.sound.ui('no'); if (why) this.ui.toast(why + (/room|way through|Too close|in the way/.test(why) && !this.store.flag('moved') && this.desk?.root.ents.some((e) => !e.fixed && e.type !== 'junction') ? ' Hold a machine to move it.' : ''), true, 3400); }
-  arm(c: TrayCard | null) { if (c && c.left === 0) { this.no(c.fold || c.self ? 'It is already on the page.' : 'There are no more of those.'); return; } this.armed = c; this.ghosts = []; this.skip = null; this.desk?.forget(); if (c) { this.pick(null); this.sound.ui('lift'); } this.ui.arm(c ? c.key : null); }
+  arm(c: TrayCard | null) { if (c && c.left === 0) { this.no(c.fold || c.self ? 'It is already on the page.' : 'There are no more of those.'); return; } this.armed = c; this.ghosts = []; this.skip = null; this.hands.renew(); this.ui.note(null); this.desk?.forget(); if (c) { this.pick(null); this.sound.ui('lift'); } this.ui.arm(c ? c.key : null); }
   unarm() { if (this.armed) this.arm(null); }
   pick(id: string | null) { if (this.select === id) return; this.select = id; if (id) this.sound.ui('pick'); else this.ui.tag(null); }
   /** Wind the clock on. The game does it by itself when a page is right and there is nothing left to do but wait,
@@ -284,7 +285,7 @@ export class Game {
     this.drawing.key = ''; if (why === 'undo' || why === 'redo' || why === 'clear') { this.hands.cancel(); if (this.armed?.design && !d.designs[this.armed.design]) this.unarm(); }
     if (d.path.length === 0 && this.stage.to.dist < 6) this.frame(0.5);
     if (this.extra?.kind === 'visit' && d.level === this.extra.level) this.extra.plot = d.root; else { this.S.plots[d.level.id] = d.save(); if (Object.keys(d.designs).length) { const o: any = {}; for (const k in d.designs) o[k] = pack(d.designs[k]); this.S.designs[d.level.id] = o; } this.store.touch(); } this.cards(); this.buttons();
-    if (why !== 'enter' && why !== 'leave') { this.shutAt = -1; this.right = 0; this.seen = false; this.waits = 0; if (this.auto === 1) this.wind(false); this.auto = 0; if (this.ui.wonOpen) { this.director.settle(); this.ui.won(null); this.dress(); } }
+    if (why !== 'enter' && why !== 'leave') { if (this.thin.ids?.length) this.ui.nudgeBelt(0); this.thin = { at: 0, ids: null }; this.shutAt = -1; this.right = 0; this.seen = false; this.waits = 0; if (this.auto === 1) this.wind(false); this.auto = 0; if (this.ui.wonOpen) { this.director.settle(); this.ui.won(null); this.dress(); } }
     if (why === 'undo' && d.undos === 12) this.story.bark('bark.undo'); this.director.edited(why);
   }
 
@@ -292,8 +293,9 @@ export class Game {
 
   nextHint() {
     const d = this.desk; if (!d) return; const id = d.level.id, h = HINTS[id] || (this.extra?.level === d.level ? this.extra.hint : ''); if (!h) { this.ui.toast('This page has no answer. That is the point of it.'); return; }
-    const n = Math.min(3, (this.hint.get(id) || 0) + 1); this.hint.set(id, n); this.sound.ui('hint'); this.buttons();
-    if (n === 1) this.ui.toast(h, false, 6500); else if (n === 2) this.ui.toast('Where the machines go.'); else this.ui.toast('And how they join up.');
+    let n = Math.min(3, (this.hint.get(id) || 0) + 1); this.hint.set(id, n); /* everything may be standing already, or there may be nothing that has to */ if (n === 2 && !d.sealed && !this.blueprint().ghosts.length) this.hint.set(id, (n = 3)); this.sound.ui('hint'); this.cards(); this.buttons();
+    const B = this.blueprint(), wide = B.plan && d.level.tiers.length > 1 ? B.plan.links.filter((l) => (l.tier || 1) > 1).map((l) => String(l.cap)) : [];
+    if (n === 1) this.ui.toast(h, false, 6500); else if (d.sealed) this.ui.toast('It is drawn on the page. This is only for looking at.'); else if (n === 2) this.ui.toast('Where the machines go.'); else if (!B.plan) this.ui.toast(B.ghosts.length ? 'Where the machines go.' : d.verdict().ok ? 'It is all there. It only needs time.' : 'It is all there, and something besides. That may be what is in the way.', false, 4200); else this.ui.toast(`${B.ghosts.length ? 'Where the machines go, and how' : 'How'} they join up.${wide.length ? ` Where it says ${[...new Set(wide)].sort().join(' or ')}, it has to be the wider belt.` : ''}`, false, wide.length ? 5200 : 2600);
   }
   /** what is still to be done, from the reference solution, drawn in blue */
   private drawing: { key: string; ghosts: Ghost[]; plan: Plot | null } = { key: '', ghosts: [], plan: null };
@@ -301,7 +303,7 @@ export class Game {
     const d = this.desk!, n = this.hint.get(d.level.id) || 0, key = `${d.level.id},${n},${d.edits},${d.path.join('/')}`, B = this.drawing; if (B.key === key) return B; B.key = key; B.ghosts = []; B.plan = null; if (n < 2) return B;
     const S = solved(d.level.id); let q: Plot | null = S.plot; if (d.path.length) { const b = d.boxAt(d.path); if (d.sealed || !b?.design) return B; const s = S.plot.ents.find((e) => e.type === 'box' && e.def && !e.def.golden); q = s ? (s.def as Plot) : null; } if (!q) return B;
     /* who here is who there */ const p = d.plot, who = new Map<string, string>(); for (const e of q.ents) { const o = p.ents.find((o) => o.type === e.type && Math.hypot(o.x - e.x, o.z - e.z) < 1.1); if (o) who.set(e.id, o.id); else if (!e.fixed && e.type !== 'junction' && MACHINES[e.type].kind !== 'term') B.ghosts.push({ type: e.type, x: e.x, z: e.z, rot: e.rot, item: e.recipe as ItemId, def: e.def as Plot, self: e.self, ok: true, blue: true, a: 0.8 }); }
-    if (n >= 3) { const left = q.links.filter((l) => !p.links.some((k) => k.from === who.get(l.from) && k.to === who.get(l.to))); if (left.length) B.plan = { ...q, links: left }; }
+    if (n >= 3) { const left = q.links.filter((l) => !p.links.some((k) => k.from === who.get(l.from) && k.to === who.get(l.to) && /* wide enough for what will be on it */ (k.cap || 60) >= (l.flow || 0) - 0.05)); if (left.length) B.plan = { ...q, links: left }; }
     return B;
   }
 
@@ -315,9 +317,10 @@ export class Game {
     const inOf = (i: ItemId) => p.links.filter((l) => l.to === e.id && l.item === i).reduce((a, l) => a + (l.flow || 0), 0), outOf = (i: ItemId) => p.links.filter((l) => l.from === e.id && l.item === i).reduce((a, l) => a + (l.flow || 0), 0);
     if (r) {
       for (const i in r.in) { const got = inOf(i as ItemId), want = (r.in as any)[i]; io.push({ item: i as ItemId, got, want, low: got < want - 0.05 }); } for (const i in r.out) io.push({ item: i as ItemId, got: outOf(i as ItemId), want: (r.out as any)[i], out: true });
-      const fed = Object.keys(r.in).every((i) => p.links.some((l) => l.to === e.id && l.item === i)); const miss = Object.keys(r.in).filter((i) => inOf(i as ItemId) < 0.05) as ItemId[], low = Object.keys(r.in).filter((i) => inOf(i as ItemId) < (r.in as any)[i] - 0.05) as ItemId[], idle = Object.keys(r.out).filter((i) => !p.links.some((l) => l.from === e.id && l.item === i)) as ItemId[], f = e.f || 0;
+      const fed = Object.keys(r.in).every((i) => p.links.some((l) => l.to === e.id && l.item === i)); const miss = Object.keys(r.in).filter((i) => inOf(i as ItemId) < 0.05) as ItemId[], low = Object.keys(r.in).filter((i) => inOf(i as ItemId) < (r.in as any)[i] - 0.05) as ItemId[], into = (i: ItemId) => p.links.filter((l) => l.to === e.id && l.item === i), tight = low.filter((i) => into(i).some((l) => l.saturated && l.over)), dry = low.filter((i) => into(i).every((l) => !rtOfLink(l).backed)), brim = p.links.find((l) => l.from === e.id && l.saturated && l.over), idle = Object.keys(r.out).filter((i) => !p.links.some((l) => l.from === e.id && l.item === i)) as ItemId[], f = e.f || 0;
       if (fed && idle.length && f < 0.05) { /* one of the things it makes is in the way of the other */ const n = idle.map((i) => ITEMS[i].plural), many = idle.length > 1 || (/s$/.test(n[0]) && !/^(glass|bellows)$/.test(n[0])); state = `Full of ${list(n)}. ${many ? 'They have' : 'It has'} nowhere to go.`; bad = true; for (const q of io) if (q.out && idle.includes(q.item)) q.stuck = true; }
-      else if (miss.length) { state = `Waiting for ${list(miss.map((i) => ITEMS[i].plural))}.`; bad = true; } else if (e.state === 'blocked' || e.state === 'throttled') { state = f < 0.05 ? 'It\'s not broken. It\'s full.' : 'Making more than is being taken away.'; bad = f < 0.05; } else if (low.length) { state = `Could do with more ${list(low.map((i) => ITEMS[i].plural))}.`; bad = f < 0.5; } else state = 'Running at full speed.';
+      else if (miss.length) { state = `Waiting for ${list(miss.map((i) => ITEMS[i].plural))}.`; bad = true; } else if (tight.length) { state = `Could do with more ${list(tight.map((i) => ITEMS[i].plural))}. The belt is full.`; bad = true; } else if (brim && f > 0.05) { state = this.wider(brim) ? 'Making more than its belt can carry. There is a wider one.' : 'Making more than its belt can carry.'; bad = true; }
+      else if ((e.state === 'blocked' || e.state === 'throttled') && (f < 0.05 || !dry.length || dry.length === low.length)) { state = f < 0.05 ? 'It\'s not broken. It\'s full.' : 'Making more than is being taken away.'; bad = f < 0.05; } else if (low.length) { state = `Could do with more ${list((dry.length ? dry : low).map((i) => ITEMS[i].plural))}.`; bad = f < 0.5; } else state = 'Running at full speed.';
     } else if (kind === 'machine') { state = m.recipes.length > 1 ? 'It has not decided what to make.' : ''; }
     else if (kind === 'drill' || kind === 'source') { const got = outOf(e.item!) || p.links.filter((l) => l.from === e.id).reduce((a, l) => a + (l.flow || 0), 0); io.push({ item: e.item!, got, want: e.rate!, out: true }); state = got < 0.05 ? 'Nothing is taking what it gives.' : got < e.rate! - 0.05 ? 'It could give more.' : kind === 'drill' ? 'The ore does not mind.' : 'All of it is being used.'; bad = got < 0.05; }
     else if (kind === 'bell') { const got = (e.avail && e.avail[e.item!]) || 0; io.push({ item: e.item!, got, want: e.rate! }); const lit = this.view?.litOf(rootOf(d, e)) || 0, n = marksPerTurn(e.rate!); state = got >= e.rate! - 0.01 ? (lit >= n || e.free ? 'The shape has closed.' : `${lit} of ${n} strokes.`) : got > 0.05 ? `${fmt(e.rate! - got)} a minute short.` : `It wants ${ITEMS[e.item!].plural}.`; bad = got > 0.05 && got < e.rate! - 0.01; if (e.inMax === 1 && got < e.rate! - 0.01) state += ' It takes one belt.'; }
@@ -330,9 +333,10 @@ export class Game {
     const t: TagInfo = { id: e.id, title, tip: !this.store.flag('moved') && !e.fixed && !sealed && kind !== 'junction' && !e.self && !e.def?.golden ? (this.ui.touch ? 'Hold it, and it can be moved.' : 'Drag it, and it can be moved.') : undefined, pct: r && kind === 'machine' ? `${Math.round((e.f || 0) * 100)}%` : undefined, state, bad, io, acts, recipes: m.recipes.length > 1 && !m.auto && !sealed && !d.level.tray.some((c) => c.recipe && c.type === e.type) ? m.recipes.map((q) => ({ id: q.id, label: q.label, on: q.id === e.recipe })) : undefined };
     return { t, x: e.x, y: up, z: e.z };
   }
+  private wider(l: Link) { return this.desk!.level.tiers.some((t) => t > (l.tier || 1)); }
   private linkTag(l: Link) {
     const d = this.desk!, cap = l.cap || 60, full = (l.flow || 0) >= cap - 0.05, rt = rtOfLink(l); pointAt(l.path, l.path.len / 2, PT);
-    const state = l.wrong ? 'It does not want these.' : !l.item ? 'Empty.' : full ? 'As much as it can carry.' : rt.backed ? 'It\'s not broken. It\'s full.' : (l.flow || 0) < 0.05 ? 'Nothing is moving.' : `Room for ${fmt(cap - (l.flow || 0))} more.`;
+    const state = l.wrong ? 'It does not want these.' : !l.item ? 'Empty.' : full ? (l.saturated && l.over ? 'As much as it can carry, and there is more.' : 'As much as it can carry.') : rt.backed ? 'It\'s not broken. It\'s full.' : (l.flow || 0) < 0.05 ? 'Nothing is moving.' : `Room for ${fmt(cap - (l.flow || 0))} more.`;
     const t: TagInfo = { id: l.id, title: 'Belt', state, bad: !!l.wrong, io: l.item ? [{ item: l.item, got: l.flow || 0, want: cap }] : [], acts: d.sealed ? [] : [{ k: 'bin', icon: 'bin', label: 'Remove' }], tiers: d.sealed || d.level.tiers.length < 2 ? undefined : { list: d.level.tiers, on: l.tier || 1 } };
     return { t, x: PT.x, y: 0.7, z: PT.z };
   }
@@ -345,7 +349,7 @@ export class Game {
     const v = s.view!, mine = w === this.stage.main && i === this.slot && !!this.desk, o: DrawArgs = { ppu, fx: w.fx };
     if (!mine) { v.draw(o); return; } const d = this.desk!; v.plot = d.view; o.path = d.path.length ? d.path.join('/') + '/' : ''; const quiet = this.cine || this.photo; if (quiet) o.quiet = this.photo;
     if (!quiet) {
-      o.hover = this.hover; o.select = this.select; o.fresh = d.trial?.ok ? d.trial.fresh : null; o.skip = this.skip; const lit = new Map<string, number>(), focus = this.select || this.hover; if (focus) for (const l of d.plot.links) if (l.from === focus || l.to === focus) lit.set(l.id, this.select ? 0.5 : 0.25); o.lit = lit;
+      o.hover = this.hover; o.select = this.select; o.fresh = d.trial?.ok ? d.trial.fresh : null; o.skip = this.skip; const lit = new Map<string, number>(), focus = this.select || this.hover; if (focus) for (const l of d.plot.links) if (l.from === focus || l.to === focus) lit.set(l.id, this.select ? 0.5 : 0.25); if (!d.path.length) for (const id of this.thin.ids || []) lit.set(id, Math.max(lit.get(id) || 0, 0.55 + 0.45 * Math.sin(this.clock * 4))); o.lit = lit;
       o.ghosts = this.ghosts; if (this.hint.size) { const B = this.blueprint(); if (B.ghosts.length) o.ghosts = [...this.ghosts, ...B.ghosts]; o.plan = B.plan; } v.G.copy(d.path.length ? v.frameOf(d.path) : v.M); this.director.draw(v); if (this.hands.wire) { const q = this.hands.wire; v.ringAt(q.x, 0.4, q.z, 0.42 + 0.05 * Math.sin(this.clock * 6), q.ok ? [1.2, 0.95, 0.5] : [1.8, 0.25, 0.15], 0.9); }
     }
     v.draw(o); v.plot = d.root;
@@ -357,7 +361,7 @@ export class Game {
     /* every world that exists keeps running, watched or not */
     const cam = st.cam.position, main = st.main;
     for (const w of st.worlds.values()) { const loudest = w === main; if (!loudest && w !== st.portal && this.frameNo % 3 && this.speed === 1) { w.owed = (w.owed || 0) + sdt; continue; } const k = sdt + (w.owed || 0); w.owed = 0; w.simulate(k, loudest ? this.slot : -1, (i, v) => { if (!v.sim.events.length) return; this.hear(w, i, v, cam, loudest); }); }
-    this.clock += sdt; this.judge(dt); st.step(dt); this.sound.frame(dt, { world: this.worldId, dist: st.at.dist, health: this.health, closing: this.closing, glory: this.glory, title: this.ui.titleOpen ? 1 : 0, night: this.worldId === 'snow' || this.worldId === 'void' ? 1 : 0, speed: this.speed, clock: this.clock, level: this.cine && !this.desk ? null : this.level?.id || null, paused: false, life: this.life(main), ticks: !!this.S.done.escapement });
+    this.clock += sdt; this.judge(dt); if (!this.cine && !this.photo) this.narrow(dt); st.step(dt); this.sound.frame(dt, { world: this.worldId, dist: st.at.dist, health: this.health, closing: this.closing, glory: this.glory, title: this.ui.titleOpen ? 1 : 0, night: this.worldId === 'snow' || this.worldId === 'void' ? 1 : 0, speed: this.speed, clock: this.clock, level: this.cine && !this.desk ? null : this.level?.id || null, paused: false, life: this.life(main), ticks: !!this.S.done.escapement });
     this.chrome(dt);
   }
   private life(w: World) { if (w.lifeAll) return w.lifeAll; const L = this.levelsOf(w.id); return L.filter((l) => this.S.done[l.id]).length / Math.max(1, L.length); }
@@ -378,12 +382,22 @@ export class Game {
        clock is wound on, and let go of again just before the shape closes. */
     const l = d.level, n = LEVELS.indexOf(l), done = this.extra?.level === l ? !!this.S.daily[l.id] : !!this.S.done[l.id] || l === ATELIER, waiting = ver.ok && this.shutAt < 0 && !this.seen && !done; this.waits = waiting ? this.waits + dt : 0;
     if (waiting && !this.auto && this.speedTo === 1 && n !== 0 && n !== 1 && this.waits > 7 && (c < 0.8 || this.waits > 14)) { this.wind(true, true); if (this.store.once('told.wind')) this.ui.toast('That is right. It only needs time to fill.', false, 5000); }
-    if (this.auto === 1) { this.brink = c > 0.84 ? this.brink + dt : 0; if (!waiting) { this.wind(false); this.auto = 0; } else { const to = this.brink > 0 && this.brink < 5 ? 1 : 4; if (to !== this.speedTo) { this.speedTo = to; this.buttons(); } } }
+    if (this.auto === 1) { this.brink = c > 0.84 ? this.brink + dt : 0; if (!waiting) { this.wind(false); this.auto = 0; } else { const to = this.brink > 0 && this.brink < 5 ? 1 : 4; if (to !== this.speedTo) { this.speedTo = to; this.sound.scene('wind', to > 1 ? 1 : 0); this.buttons(); } } }
     this.ui.nudge('wind', waiting && !this.auto && this.waits > 16 && this.speedTo === 1);
     /* A page can be finished from inside a box, but it has to be seen from outside. */
-    if (this.shutAt < 0 || this.seen || this.hands.busy) { if (this.shutAt < 0) this.shutFor = 0; return; } this.shutFor += dt;
-    if (!d.path.length || done) { if (this.shutFor > this.hush) { this.hush = 0; this.seen = true; this.director.closed(l); } }
-    else if (!this.director.busy && this.shutFor > (this.armed || this.ui.sheetOpen ? 4 : 1.2)) { this.unarm(); this.pick(null); this.ui.closeSheet(); while (d.path.length) d.leave(); this.sound.ui('leave'); this.hush = this.shutFor + 0.7; }
+    if (this.shutAt < 0 || this.seen || this.hands.busy || this.photo || this.cine || this.ui.sheetOpen) { if (this.shutAt < 0) this.shutFor = 0; return; } this.shutFor += dt;
+    if (!d.path.length || done || (this.extra?.level === l && this.extra.kind === 'visit')) { if (this.shutFor > this.hush) { this.hush = 0; this.seen = true; this.director.closed(l); } }
+    else if (!this.director.busy && this.shutFor > (this.armed ? 4 : 1.2)) { this.unarm(); this.pick(null); while (d.path.length) d.leave(); this.sound.ui('leave'); this.hush = this.shutFor + 0.7; }
+  }
+  /** Belts that hold a bell up for no other reason than being narrow. Nobody can see that by looking, so when nothing has been
+      done for a while they start to glow, and it is said once to a page. */
+  private thin: { at: number; ids: string[] | null } = { at: 0, ids: null };
+  private narrow(dt: number) {
+    const d = this.desk, T = this.thin; if (!d || T.ids || d.level.tiers.length < 2 || d.path.length || this.hands.busy || this.armed || this.director.busy || this.story.speaking || this.ui.sheetOpen) return; T.at += dt; if (T.at < 9) return; T.ids = [];
+    const p = d.root, G = d.level.tiers, up = (t: number) => G.find((q) => q > t), full = p.links.filter((l) => l.saturated && l.over && up(l.tier || 1)).map((l) => l.id); if (!full.length || d.verdict().ok) return;
+    const heard = (ids: string[]) => { const q = fork(p); for (const l of q.links) if (ids.includes(l.id)) { l.tier = up(l.tier || 1)!; l.cap = BELTS[l.tier - 1].cap; } solvePlot(q); return verdict(q).bells.reduce((a, b) => a + Math.min(b.got, b.want), 0); }, now = heard([]), best = heard(full);
+    if (best > now + 0.5) { const need = full.filter((i) => heard(full.filter((j) => j !== i)) < best - 0.5); T.ids = need.length ? need : full; } solvePlot(p); if (!T.ids.length) return; this.ui.nudgeBelt(up(d.root.links.find((l) => l.id === T.ids![0])!.tier || 1)!);
+    if (this.store.once('told.thin.' + d.level.id)) this.ui.toast(`${T.ids.length > 1 ? 'Those belts are' : 'That belt is'} full, and there is more to come. ${this.ui.touch ? 'Tap' : 'Click'} ${T.ids.length > 1 ? 'one' : 'it'} to make it wider.`, false, 5200);
   }
   private waits = 0; private right = 0; private inside = ''; private hush = 0;
   /** write down how it went, and say what is new about it */
@@ -405,7 +419,8 @@ export class Game {
   /** which side of a folded page is which */
   private sockets() {
     const d = this.desk!, out: { x: number; y: number; text: string }[] = [], show = (e: Ent, def: Plot) => { const S = shares(def); if (S.length > 1) for (const q of boxPorts(e, d.plot)) { const a = (q.side * Math.PI) / 2, s = this.toScreen(q.x + Math.sin(a) * 0.55, 0.75, q.z - Math.cos(a) * 0.55); out.push({ x: s.x, y: s.y, text: q.way === 'in' ? 'in' : S[q.index] }); } };
-    for (const e of d.plot.ents) if (e.type === 'box' && e.id !== this.skip && (e.self || e.def?.golden)) show(e, e.self ? d.root : e.def!); for (const g of this.ghosts) if (g.type === 'box' && (g.self || g.def?.golden)) show({ id: '', type: 'box', x: g.x, z: g.z, rot: g.rot, def: g.def, self: g.self } as Ent, g.self ? d.root : g.def!); this.ui.ports(out);
+    for (const e of d.plot.ents) if (e.type === 'box' && e.id !== this.skip && (e.self || e.def?.golden)) show(e, e.self ? d.root : e.def!); for (const g of this.ghosts) if (g.type === 'box' && (g.self || g.def?.golden)) show({ id: '', type: 'box', x: g.x, z: g.z, rot: g.rot, def: g.def, self: g.self } as Ent, g.self ? d.root : g.def!);
+    /* and in a hint, which of the belts has to be a wide one */ const plan = this.hint.size && d.level.tiers.length > 1 ? this.blueprint().plan : null; if (plan) for (const l of plan.links) if ((l.tier || 1) > 1) { pointAt(l.path, l.path.len * 0.5, PT); const s = this.toScreen(PT.x, 0.5, PT.z); out.push({ x: s.x, y: s.y, text: String(l.cap) }); } this.ui.ports(out);
   }
   render(to: THREE.WebGLRenderTarget | null = null) { this.stage.render(to); }
   /** a picture, developed at any size */

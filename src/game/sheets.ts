@@ -9,6 +9,7 @@ import { framed, h, icon, jewel, type Kid } from '../ui/dom.ts';
 import { fmt, wordmark } from '../ui/ui.ts';
 import { ATELIER, NUMERAL, START, type Game } from './game.ts';
 import { today } from './daily.ts';
+import { reopen } from './save.ts';
 
 const btn = (label: string, f: () => void, cls = '', ic?: string) => h('button.go' + cls, { type: 'button', onclick: f }, ic ? icon(ic, 19) : null, label);
 
@@ -18,7 +19,7 @@ export function menu(g: Game) {
   const S = g.S, n = Object.keys(S.done).length, j = Object.values(S.done).reduce((a, d) => a + d.jewels.filter(Boolean).length, 0);
   const go = (f: () => void) => () => { g.ui.closeSheet(); f(); };
   g.ui.sheet('Ratio', n ? `${n} of ${LEVELS.length} pages, ${j} of ${LEVELS.length * 3} jewels.` : 'A manual, in five movements.', [
-    h('div', { style: 'display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px' }, btn('Contents', () => contents(g), '.ghost', 'book'), btn('The machines', () => codex(g), '.ghost', 'gear'), g.S.done.escapement || S.settings.all ? btn('Today\'s page', go(() => today(g)), '.ghost', 'dice') : null, g.ended || S.settings.all ? btn('Atelier', go(() => g.director.travel('void', 1)), '.ghost', 'pen') : null, btn('Take a picture', go(() => g.director.photo(true)), '.ghost', 'camera'), g.desk && !framed ? btn('Share this page', () => void share(g), '.ghost', 'share') : null, g.desk && !g.desk.sealed ? btn('Start it over', () => { const d = g.desk!; g.ui.closeSheet(); d.clear(); g.sound.ui('remove'); g.ui.toast('Undo brings it back.'); }, '.ghost', 'wipe') : null),
+    h('div', { style: 'display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px' }, btn('Contents', () => contents(g), '.ghost', 'book'), btn('The machines', () => codex(g), '.ghost', 'gear'), g.S.done.escapement || S.settings.all ? btn('Today\'s page', go(() => today(g)), '.ghost', 'dice') : null, g.ended || S.settings.all ? btn('Atelier', go(() => g.director.travel('void', 1)), '.ghost', 'pen') : null, btn('Take a picture', go(() => g.director.photo(true)), '.ghost', 'camera'), innerWidth < 620 && g.desk?.canRedo ? btn('Redo', go(() => g.ask('redo')), '.ghost', 'redo') : null, innerWidth < 620 && g.desk ? btn(g.rates ? 'Hide rates' : 'Show rates', go(() => g.ask('rates')), '.ghost', 'gauge') : null, g.desk && !framed ? btn('Share this page', () => void share(g), '.ghost', 'share') : null, g.desk && !g.desk.sealed ? btn('Start it over', () => { const d = g.desk!; g.ui.closeSheet(); d.clear(); g.sound.ui('remove'); g.ui.toast('Undo brings it back.'); }, '.ghost', 'wipe') : null),
     h('div', { style: 'height:16px' }), ...settingsRows(g), h('div', { style: 'height:14px' }), h('div.keys', null, keys(g.ui.touch).map(([k, t]) => [h('kbd', null, k), h('span', null, t)]))]);
 }
 const keys = (touch: boolean): [string, string][] => touch
@@ -30,7 +31,7 @@ function settingsRows(g: Game): Kid[] {
   return [
     U.row('Music', '', U.range(S.music, 'Music', (v) => { S.music = v; vol(); })), U.row('Machines', '', U.range(S.sound, 'Machines', (v) => { S.sound = v; vol(); })), U.row('Voice', '', U.range(S.voice, 'Voice', (v) => { S.voice = v; vol(); })),
     U.row('Words', 'What the manual says, written down.', U.seg([['on', 'On'], ['large', 'Large'], ['boxed', 'On black'], ['off', 'Off']], S.subs, (v) => { S.subs = v as any; words(g); save(); g.ui.say('Please fix that.'); setTimeout(() => { if (!g.story.speaking) g.ui.say(null); }, 1800); })),
-    U.row('Picture', `Using ${g.engine.q.name}. Changing this opens the book again.`, U.seg([['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']], S.quality, (v) => { S.quality = v; g.S.flags.auto = null; g.store.flush(); setTimeout(() => location.reload(), 250); })),
+    U.row('Picture', `Using ${g.engine.q.name}. Changing this opens the book again.`, U.seg([['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']], S.quality, (v) => { S.quality = v; g.S.flags.auto = null; g.store.flush(); setTimeout(() => reopen(g.store, v === 'auto' ? null : v), 250); })),
     U.row('Size of the writing', '', U.range(S.scale, 'Size of the writing', (v) => { S.scale = v; U.scale(v); save(); }, 0.85, 1.4, 0.05)),
     U.row('Still camera', 'No shaking, drifting or turning.', U.sw(S.calm, 'Still camera', (v) => { S.calm = v; document.documentElement.classList.toggle('calm', v); save(); })),
     U.row('Open every page', 'All twenty-three, in any order. The story will not mind much.', U.sw(S.all, 'Open every page', (v) => { S.all = v; g.store.flush(); refresh(g); })),
