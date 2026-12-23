@@ -132,11 +132,11 @@ export class Game {
 
   /** The closest the camera can be with the whole of a plot in the clear part of the window. */
   fit(M: THREE.Matrix4, w: number, h: number, o: { pitch?: number; yaw?: number; ins?: { top: number; bottom: number; side: number }; pad?: number[]; tall?: number } = {}): Shot {
-    const s = new THREE.Vector3().setFromMatrixColumn(M, 0).length(), W = this.stage.cssW, H = this.stage.cssH, ins = o.ins || this.ui.insets(), base = Math.atan2(-M.elements[2], M.elements[0]), pad = o.pad || [0.7, 0.9, 0.7, 0.7], tall = o.tall ?? 1.5;
+    const s = new THREE.Vector3().setFromMatrixColumn(M, 0).length(), W = this.stage.cssW, H = this.stage.cssH, I = o.ins || this.ui.insets(), sq = Math.min(1, (H * 0.55) / Math.max(1, I.top + I.bottom)), ins = { top: I.top * sq, bottom: I.bottom * sq, side: Math.min(I.side, W * 0.16) }, base = Math.atan2(-M.elements[2], M.elements[0]), pad = o.pad || [0.7, 0.9, 0.7, 0.7], tall = o.tall ?? 1.5;
     const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).applyMatrix4(M), pts = [V(-pad[3], 0, -pad[0]), V(w + pad[1], 0, -pad[0]), V(w + pad[1], 0, h + pad[2]), V(-pad[3], 0, h + pad[2]), V(0, tall, 0), V(w, tall, 0), V(0, tall, h), V(w, tall, h)];
     const x0 = -1 + (2 * ins.side) / W, x1 = -x0, y1 = 1 - (2 * ins.top) / H, y0 = -1 + (2 * ins.bottom) / H, cam = new THREE.PerspectiveCamera(24, W / H, 1, 1e5), c = V(w / 2, 0, h / 2);
     const tryYaw = (yaw: number) => {
-      const at: Shot = { x: c.x, y: c.y, z: c.z, dist: 1, pitch: o.pitch ?? PITCH, yaw: base + yaw, fov: 24, roll: 0, aperture: 0.5 }; let lo = 2 * s, hi = 500 * s;
+      const at: Shot = { x: c.x, y: c.y, z: c.z, dist: 1, pitch: o.pitch ?? PITCH, yaw: base + yaw, fov: 24, roll: 0, aperture: 0.5 }; let lo = 2 * s, hi = 140 * s;
       const settle = (d: number) => { at.dist = d; at.x = c.x; at.y = c.y; at.z = c.z; let ok = false; for (let i = 0; i < 5; i++) {
         this.stage.pose(cam, at); let a = 1e9, b = -1e9, p = 1e9, q = -1e9; for (const v of pts) { const n = v.clone().project(cam); a = Math.min(a, n.x); b = Math.max(b, n.x); p = Math.min(p, n.y); q = Math.max(q, n.y); }
         ok = b - a <= x1 - x0 && q - p <= y1 - y0; const g = (nx: number, ny: number) => { const r = new THREE.Raycaster(); r.setFromCamera(new THREE.Vector2(clamp(nx, -0.98, 0.98), clamp(ny, -0.98, 0.98)), cam); const t = (c.y - r.ray.origin.y) / r.ray.direction.y; return r.ray.at(Number.isFinite(t) && t > 0 ? t : d, new THREE.Vector3()); };
@@ -331,9 +331,10 @@ export class Game {
     /* every world that exists keeps running, watched or not */
     const cam = st.cam.position, main = st.main;
     for (const w of st.worlds.values()) { const loudest = w === main; if (!loudest && w !== st.portal && this.frameNo % 3 && this.speed === 1) { w.owed = (w.owed || 0) + sdt; continue; } const k = sdt + (w.owed || 0); w.owed = 0; w.simulate(k, loudest ? this.slot : -1, (i, v) => { if (!v.sim.events.length) return; this.hear(w, i, v, cam, loudest); }); }
-    this.clock += sdt; this.judge(dt); st.step(dt); this.sound.frame(dt, { world: this.worldId, dist: st.at.dist, health: this.health, closing: this.closing, glory: this.glory, title: this.ui.titleOpen ? 1 : 0, night: this.worldId === 'snow' || this.worldId === 'void' ? 1 : 0, speed: this.speed, clock: this.clock, level: this.level?.id || null, paused: false });
+    this.clock += sdt; this.judge(dt); st.step(dt); this.sound.frame(dt, { world: this.worldId, dist: st.at.dist, health: this.health, closing: this.closing, glory: this.glory, title: this.ui.titleOpen ? 1 : 0, night: this.worldId === 'snow' || this.worldId === 'void' ? 1 : 0, speed: this.speed, clock: this.clock, level: this.cine && !this.desk ? null : this.level?.id || null, paused: false, life: this.life(main), ticks: !!this.S.done.escapement });
     this.chrome(dt);
   }
+  private life(w: World) { if (w.lifeAll) return w.lifeAll; const L = this.levelsOf(w.id); return L.filter((l) => this.S.done[l.id]).length / Math.max(1, L.length); }
   private hear(w: World, i: number, v: PlotView, cam: THREE.Vector3, main: boolean) {
     const s = w.slots[i]; if (!main) { const g = this.stage.main.glass, near = g ? smooth(60, 8, cam.distanceTo(g.position)) * 0.4 : 0; if (near > 0.02 && this.stage.main.def.dome?.world === w.id) this.sound.hear(v.sim.events, v, near, 0, this.clock); return; }
     const d = Math.hypot(Math.max(0, Math.abs(this.stage.at.x - s.x) - s.w / 2), Math.max(0, Math.abs(this.stage.at.z - s.z) - s.h / 2)), near = i === this.slot ? 1 : smooth(60, 0, d) * smooth(170, 40, this.stage.at.dist) * (this.slot >= 0 ? 0.12 : 0.6); if (near < 0.015) return; const p = new THREE.Vector3(s.x, 0, s.z).project(this.stage.cam); this.sound.hear(v.sim.events, v, near, i === this.slot ? 0 : clamp(p.x, -1, 1) * 0.8, this.clock);

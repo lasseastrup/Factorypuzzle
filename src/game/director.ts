@@ -192,7 +192,7 @@ export class Director {
   travel(world: string, slot: number) {
     const g = this.g; g.ui.closeSheet(); if (g.ui.titleOpen) { g.ui.title(null); g.sound.scene('begin'); } if (world === g.worldId) { g.cine = false; this.orbit = null; g.ui.won(null); if (slot >= 0) { g.take(slot, true, 0.7); const l = g.level; if (l) this.greet(l, true); } else { g.drop(); g.above(); g.dress(); } return; }
     this.run(async (q) => {
-      g.drop(); this.orbit = null; this.hush(); g.story.stop(); const st = g.stage; for (let i = 0; i <= 12; i++) { st.fade = i / 12; await q.wait(0.03); } g.worldId = world; g.ui.world(world); st.enter(world); g.sound.scene('cross', ORDER.indexOf(world)); st.cut({ x: 0, y: 0, z: 0, dist: 150, pitch: WIDE, yaw: 0, roll: 0 }); if (slot >= 0) { g.cine = false; g.take(slot, false); g.cine = true; g.frame(0.8); } else g.above(world, 0.8); await q.wait(0.05); st.prune();
+      g.drop(); this.orbit = null; this.hush(); g.story.stop(); const st = g.stage; for (let i = 0; i <= 12; i++) { st.fade = i / 12; await q.wait(0.03); } g.worldId = world; g.ui.world(world); st.enter(world); g.sound.scene('cross', ORDER.indexOf(world)); st.cut({ x: 0, y: 0, z: 0, dist: world === 'void' ? 80 : 118, pitch: WIDE, yaw: 0, roll: 0 }); if (slot >= 0) { g.cine = false; g.take(slot, false); g.cine = true; g.frame(0.8); } else g.above(world, 0.8); await q.wait(0.05); st.prune();
       for (let i = 12; i >= 0; i--) { st.fade = i / 12; await q.wait(0.03); } this.hush(false); const l = g.level; if (l) { g.frame(0.5); if (l === ATELIER) this.greetAtelier(); else this.greet(l, true); }
     });
   }

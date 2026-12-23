@@ -67,11 +67,11 @@ export class Stage {
     this.cross();
   }
   private cross() {
-    this.pose(this.cam, this.at); const w = this.main, p = this.cam.position;
-    if (p.length() > CROSS && w.def && this.mayLeave(w.id)) {
+    this.pose(this.cam, this.at); const w = this.main, p = this.cam.position; this.pose(this.spare, this.to); const b = this.spare.position; /* only if that is where it is going: a flight between two pages may swing wide */
+    if (p.length() > CROSS && b.length() > CROSS * 0.95 && w.def && this.mayLeave(w.id)) {
       const out = this.get(parentOf(w.id)), M = out.outward(), s = GLASS_K; this.shift(M, s); this.main = out; out.focus.set(this.at.x, 0, this.at.z); this.onCross?.(w.id, out.id); this.pose(this.cam, this.at);
     } else if (w.def.dome && this.mayEnter(w.def.dome.world)) {
-      const q = p.clone().applyMatrix4(w.inward()); if (q.length() < CROSS * 0.98 && q.y > -1) { const inn = this.get(w.def.dome.world); this.shift(w.inward(), 1 / GLASS_K); this.main = inn; this.onCross?.(w.id, inn.id); this.pose(this.cam, this.at); }
+      const q = p.clone().applyMatrix4(w.inward()); if (q.length() < CROSS * 0.98 && q.y > -1 && b.clone().applyMatrix4(w.inward()).length() < CROSS) { const inn = this.get(w.def.dome.world); this.shift(w.inward(), 1 / GLASS_K); this.main = inn; this.onCross?.(w.id, inn.id); this.pose(this.cam, this.at); }
     }
   }
   private shift(M: THREE.Matrix4, k: number) { for (const s of [this.at, this.to]) { const v = new THREE.Vector3(s.x, s.y, s.z).applyMatrix4(M); s.x = v.x; s.y = v.y; s.z = v.z; s.dist *= k; } }
