@@ -164,7 +164,7 @@ export function poplar(k: Kit, s: number, seed: number, c = [0x6f7f2c, 0x9aa238,
 /** a spruce: whorls of boughs that hang, each with its sprays of needles, dark within and light at the tips */
 export function spruce(k: Kit, s: number, seed: number, c = [0x15301f, 0x2a5232, 0x577f3c], snow = 0) {
   const R = mulberry(seed), dark = new THREE.Color(c[0]), mid = new THREE.Color(c[1]), tip = new THREE.Color(c[2]), q = new THREE.Color(), tiers = 15;
-  k.mat({ c: 0x4a372a, m: 0, r: 0.95, p: P.wood }).turn([[0.24 * s, -0.5], [0.15 * s, 1.6 * s], [0.1 * s, 2.8 * s]], 7, 0); k.mat({ c: c[0], m: 0, r: 0.9, p: P.plain }).turn([[0.1 * s, 2.7 * s], [0.012 * s, 5.9 * s]], 5, 0);
+  k.mat({ c: snow ? 0x7a6555 : 0x5a4535, m: 0, r: 0.95, p: P.wood }).turn([[0.19 * s, -0.5], [0.13 * s, 1.6 * s], [0.09 * s, 2.8 * s]], 7, 0); k.mat({ c: c[0], m: 0, r: 0.9, p: P.plain }).turn([[0.1 * s, 2.7 * s], [0.012 * s, 5.9 * s]], 5, 0);
   for (let i = 0; i < tiers; i++) {
     const t = i / (tiers - 1), y = (0.85 + 4.95 * (1 - Math.pow(1 - t, 1.45))) * s, r = (0.17 + 1.36 * Math.pow(1 - t, 0.95)) * s, n = Math.round(13 - 6.5 * t);
     for (let j = 0; j < n; j++) {
@@ -191,9 +191,9 @@ export function palm(k: Kit, seed: number) {
 }
 /** the same from far away, or on a slow machine */
 export function pine(k: Kit, s: number, seed: number, c = [0x1f4a3a, 0x2b5a42, 0x17382f], snow = 0) {
-  const R = mulberry(seed); k.mat({ c: 0x4a372a, m: 0, r: 0.95, p: P.wood }).turn([[0.24 * s, -0.5], [0.15 * s, 1.6 * s], [0.03 * s, 5.8 * s]], 7, 0);
+  const R = mulberry(seed); k.mat({ c: snow ? 0x7a6555 : 0x5a4535, m: 0, r: 0.95, p: P.wood }).turn([[0.17 * s, -0.5], [0.12 * s, 1.6 * s], [0.03 * s, 5.8 * s]], 7, 0);
   const tiers = 9, q = new THREE.Color();
-  for (let i = 0; i < tiers; i++) { const t = i / tiers, y = (1.0 + t * 4.7) * s, r = (1.45 - 1.3 * t) * s, n = Math.round(15 - 8 * t);
+  for (let i = 0; i < tiers; i++) { const t = i / tiers, y = (0.78 + t * 4.92) * s, r = (1.45 - 1.3 * t) * s, n = Math.round(15 - 8 * t);
     for (let j = 0; j < n; j++) { const a = (j / n) * TAU + i * 0.7 + (R() - 0.5) * 0.35, l = r * (0.8 + 0.4 * R()), dx = Math.cos(a), dz = Math.sin(a), w = l * 0.34, dr = 0.42 * l + 0.1 * s; const tip = [dx * l, y - dr, dz * l], A = [dx * l * 0.45 - dz * w, y - dr * 0.42, dz * l * 0.45 + dx * w], B = [dx * l * 0.45 + dz * w, y - dr * 0.42, dz * l * 0.45 - dx * w], o = [0, y + 0.14 * s, 0], nn = [dx * 0.62, 0.78, dz * 0.62];
       q.setHex(c[(R() * c.length) | 0]).multiplyScalar(0.72 + 0.5 * R()); k.mat({ c: q.getHex(), m: 0, r: 0.85, p: P.plain }).tri([o, B, tip], nn).tri([o, tip, A], nn);
       if (snow) k.mat({ c: 0xe6edf7, m: 0, r: 0.8, p: P.plain }).push().move(0, 0.03, 0).tri([[dx * l * 0.2, y - dr * 0.1 + 0.06 * s, dz * l * 0.2], B.map((v, z) => v * 0.94 + tip[z] * 0.06), tip.map((v, z) => v * 0.8 + o[z] * 0.2)], [0, 1, 0]).tri([[dx * l * 0.2, y - dr * 0.1 + 0.06 * s, dz * l * 0.2], tip.map((v, z) => v * 0.8 + o[z] * 0.2), A.map((v, z) => v * 0.94 + tip[z] * 0.06)], [0, 1, 0]).pop(); } }
