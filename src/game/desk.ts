@@ -81,7 +81,7 @@ export class Desk {
 
   /** `hand`: how broad whatever drew it is, against a mouse */
   connect(a: Handle, b: Handle, tier: number, stroke?: number[], hand = 1) { return connect(this.plot, a, b, { tier, stroke, rules: this.rules, hand }); }
-  place(q: PlaceArgs) { return place(this.plot, q, this.rules); }
+  place(q: PlaceArgs) { return place(this.plot, q); }
   move(id: string, x: number, z: number, rot?: number) { return move(this.plot, id, x, z, rot); }
   remove(id: string) { const t = this.ent(id)?.type; if ((t === 'termIn' || t === 'termOut') && this.plot.ents.filter((e) => e.type === t).length < 2) return this.not('A box needs a way in and a way out.'); return this.do((p) => remove(p, id), 'remove'); }
   tier(id: string, t: number) { return this.do((p) => setTier(p, id, t), 'tier'); }

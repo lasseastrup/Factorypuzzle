@@ -174,7 +174,7 @@ export class Transport {
       if (i > 0) p = Math.min(p, it[i - 1] - JAM);
       else if (p >= k.len) {
         const ta = Math.min(t1, t1 - (p - k.len) / k.v);
-        if (this.handOver(k, ta, it[i] >= k.len - 1e-9 ? t1 : ta)) { it.shift(); rt.since = null; i--; continue; }
+        if (this.handOver(k, it[i] >= k.len - 1e-9 ? t1 : ta)) { it.shift(); rt.since = null; i--; continue; }
         if (it[i] < k.len - 1e-9 || rt.since == null) rt.since = ta;
         p = k.len;
       }
@@ -183,7 +183,7 @@ export class Transport {
   }
 
   /** An item is at the far end. Returns false if it has to stay there. */
-  private handOver(k: Lk, arrived: number, now: number): boolean {
+  private handOver(k: Lk, now: number): boolean {
     const n = k.to, item = k.rt.item;
     if (!item || k.l.wrong) return false;
     switch (n.kind) {
@@ -343,7 +343,7 @@ export class Transport {
     if (sum <= 1e-6) return;
     while (rt.hold.length && t1 >= rt.hold[0].t + 0.5) {
       let best = -1, most = -Infinity;
-      n.outs.forEach((k, i) => {
+      n.outs.forEach((_, i) => {
         const o = (rt.owed[i] || 0) + flows[i] / sum;
         if (o > most) { most = o; best = i; }
       });

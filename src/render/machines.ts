@@ -3,7 +3,7 @@
    same number. */
 
 import * as THREE from 'three';
-import { MACHINES, type ItemId, type MachineType } from '../sim/defs.ts';
+import { type ItemId, type MachineType } from '../sim/defs.ts';
 import { Batch, local } from './batch.ts';
 import { Kit, MAT, P, enamel, glow, make } from './kit.ts';
 
@@ -358,4 +358,3 @@ function thread(d: Batch, m: THREE.Matrix4, x0: number, y0: number, z0: number, 
   V0.set(x0, y0, z0); V1.set(x1, y1, z1); const dx = x1 - x0, dy = y1 - y0, dz = z1 - z0, l = Math.hypot(dx, dy, dz);
   local(Q, m, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, -Math.asin(dy / l), Math.atan2(dx, dz), 0, 1, 1, l); d.draw('loom.thread', Q, c[0] * 8, c[1] * 8, c[2] * 8, 1, 0, 0, e);
 }
-void MACHINES;

@@ -3,7 +3,7 @@
    how full it is. So a hundred belts are one draw call, and highlighting one costs four bytes. */
 
 import * as THREE from 'three';
-import { BELT_Y, type Path } from '../model/path.ts';
+import { type Path } from '../model/path.ts';
 import { dress } from './shade.ts';
 
 /** how wide the belt is, how thick its rails are and how high they stand, by grade. Two belts are never nearer than a metre */
@@ -117,4 +117,3 @@ export function beltMaterial(state: BeltState): THREE.MeshStandardMaterial {
 }
 /** x: how strongly the load is shown; yzw: colour of a belt being drawn */
 export const beltShow = { value: new THREE.Vector4(0, 0.45, 0.8, 1) };
-void BELT_Y;

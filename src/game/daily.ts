@@ -2,6 +2,7 @@
 
 import { DAILY_HINTS, daily, dayName, dayOf } from '../data/daily.ts';
 import { alsoKnow } from '../model/level.ts';
+import { framed } from '../ui/dom.ts';
 import type { Game } from './game.ts';
 
 /** which edition this reader gets: nothing is on it that is not in the part of the book that has been read */
@@ -19,6 +20,6 @@ const COUNT = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eig
 export function running(g: Game) { const n = streak(g, dayIn(g)); return n > 1 ? `${COUNT[n] || n} days running. Another one tomorrow.` : 'There will be another one tomorrow.'; }
 /** something to send to a friend */
 export async function copyDay(g: Game) {
-  const d = g.S.daily[g.extra!.level.id]; if (!d) return; const n = streak(g, dayIn(g)), t = `Ratio, ${g.extra!.day}\n${g.extra!.level.title}\n${d.jewels.map((j) => (j ? '\u25c6' : '\u25c7')).join(' ')}  ${d.best.machines} machines, ${Math.round(d.best.belt * 10) / 10} m of belt${n > 1 ? `\n${n} days running` : ''}\n${location.href.split('#')[0].split('?')[0]}`;
+  const d = g.S.daily[g.extra!.level.id]; if (!d) return; const n = streak(g, dayIn(g)), t = `Ratio, ${g.extra!.day}\n${g.extra!.level.title}\n${d.jewels.map((j) => (j ? '\u25c6' : '\u25c7')).join(' ')}  ${d.best.machines} machines, ${Math.round(d.best.belt * 10) / 10} m of belt${n > 1 ? `\n${n} days running` : ''}${/* inside somebody else's page the address is of no use to anybody */ framed ? '' : '\n' + location.href.split('#')[0].split('?')[0]}`;
   try { await navigator.clipboard.writeText(t); g.ui.toast('Copied. The answer is not in it.'); } catch { g.ui.toast('This browser will not let go of it.', true); }
 }

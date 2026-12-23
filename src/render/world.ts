@@ -2,13 +2,11 @@
 
 import * as THREE from 'three';
 import type { Plot } from '../model/types.ts';
-import { TURN } from '../sim/defs.ts';
-import { local } from './batch.ts';
 import { defaultLook, type Engine, type Look, type Quality } from './engine.ts';
 import { PlotView, Shop } from './factory.ts';
 import { FX, Particles } from './fx.ts';
 import { Kit, MAT } from './kit.ts';
-import { DOME, Grass, LandMap, PAGES, clamp, ground, landUniforms, scatter, sky, smooth, type LandU } from './land.ts';
+import { DOME, Grass, LandMap, clamp, ground, landUniforms, scatter, sky, smooth, type LandU } from './land.ts';
 import { MARGIN, Page, STYLES, sharedSurf, type PagePrint } from './page.ts';
 import { LAMPS, LIVES, U } from './shade.ts';
 import { ORDER, WORLD_DEFS, plinth, type WorldDef } from './worlds.ts';
@@ -52,8 +50,7 @@ export class World {
   each(f: (t: number, dt: number) => void) { this.ticks.push(f); }
   clear(x: number, z: number, pad: number) { for (const s of this.slots) if (Math.abs(x - s.x) < s.w / 2 + MARGIN.x + pad && Math.abs(z - s.z) < s.h / 2 + MARGIN.top + pad) return false; return true; }
   /** tall things must not stand between the camera and a page */
-  nearZ(x: number) { let z = 1e9; for (const s of this.slots) if (Math.abs(x - s.x) < s.w / 2 + 12) { /* in front of this page, but behind the next row */ z = Math.min(z, 1e9); } void z; return this.blocked(x); }
-  private blocked(x: number) { let front = -1e9; for (const s of this.slots) if (Math.abs(x - s.x) < s.w / 2 + 7) front = Math.max(front, s.z); return front < -1e8 ? 1e9 : -30 - (front < 0 ? 12 : 0); }
+  nearZ(x: number) { let front = -1e9; for (const s of this.slots) if (Math.abs(x - s.x) < s.w / 2 + 7) front = Math.max(front, s.z); return front < -1e8 ? 1e9 : -30 - (front < 0 ? 12 : 0); }
   lamp(x: number, y: number, z: number, e: number) { this.lamps.push(new THREE.Vector4(x, y, z, e)); }
   lanterns(path: number[][], f: (k: Kit) => void, n: number) {
     const g = (() => { const k = new Kit(); f(k); return k.geo(); })(), at: any[] = []; let len = 0; const L = path.slice(1).map((p, i) => { const d = Math.hypot(p[0] - path[i][0], p[1] - path[i][1]); len += d; return d; });
@@ -83,8 +80,7 @@ export class World {
   close(i: number) { const s = this.slots[i]; s.rings = []; if (s.view) s.view.dispose(); if (s.page) { this.scene.remove(s.page.group); s.page.dispose(); } if (s.furniture) s.furniture.removeFromParent(); s.view = null; s.page = null; s.furniture = null; s.up = 0; s.goal = 0; this.lu.uPageUp.value[i] = 0; }
   private lift(i: number) { const s = this.slots[i], M = this.matrix(i); this.lu.uPageUp.value[i] = smooth(0.1, 0.7, s.up); if (s.view) s.view.place(M); if (s.page) { s.page.group.matrix.copy(M); s.page.group.matrixWorldNeedsUpdate = true; } if (s.furniture) { s.furniture.matrix.copy(M); s.furniture.matrixWorldNeedsUpdate = true; } }
   /** let colour spread from a page */
-  wake(i: number, now = false, speed = 15) { const s = this.slots[i], L = this.life[i % LIVES]; if (L.z > -50) return; L.set(s.x, s.z, now ? 400 : 4, now ? 60 : 9); if (!now) this.waves.push({ i: i % LIVES, speed, max: this.reach(i) }); else L.z = this.reach(i); }
-  private reach(i: number) { let far = 0; for (const s of this.slots) far = Math.max(far, 0); void i; void far; return 46; }
+  wake(i: number, now = false, speed = 15) { const s = this.slots[i], L = this.life[i % LIVES]; if (L.z > -50) return; L.set(s.x, s.z, now ? 400 : 4, now ? 60 : 9); if (!now) this.waves.push({ i: i % LIVES, speed, max: 46 }); else L.z = 46; }
   wakeAll() { const L = this.life[LIVES - 1]; L.set(this.focus.x, this.focus.z, 2, 14); this.waves.push({ i: LIVES - 1, speed: 34, max: 420 }); }
 
   /** nothing but the machines */
@@ -156,4 +152,3 @@ export class World {
 }
 export const childOf = (id: string) => WORLD_DEFS[id].dome?.world || null;
 export const parentOf = (id: string) => ORDER[(ORDER.indexOf(id) + 1) % ORDER.length];
-void PAGES; void TURN; void local;

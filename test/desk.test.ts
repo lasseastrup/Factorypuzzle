@@ -27,7 +27,7 @@ describe('saving and sharing', () => {
 describe('the desk', () => {
   test('what is considered is what is done, and undo is exact', () => {
     const d = new Desk(levelById('between')), c = d.cards(); assert.deepEqual(c.map((x) => x.key), ['drill', 'furnace']); assert.equal(c[0].left, 1);
-    const a = d.consider((p) => d.place(d.args(c[0], 3.4, 4.2))); assert.ok(a.ok); assert.equal(d.root.ents.length, 1, 'nothing has happened yet'); assert.equal(d.view.ents.length, 2);
+    const a = d.consider(() => d.place(d.args(c[0], 3.4, 4.2))); assert.ok(a.ok); assert.equal(d.root.ents.length, 1, 'nothing has happened yet'); assert.equal(d.view.ents.length, 2);
     assert.ok(d.commit()); assert.equal(d.root.ents.length, 2); assert.equal(d.cards()[0].left, 0);
     const before = d.root; const f = d.do(() => d.place(d.args(c[1], 7.5, 4.5))); assert.ok(f.ok);
     const drill = d.root.ents.find((e) => e.type === 'drill')!.id, furnace = f.ent!.id;

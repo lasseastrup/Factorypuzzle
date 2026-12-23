@@ -7,13 +7,13 @@
 import * as THREE from 'three';
 import { ITEMS, MACHINES, TURN, recipeOf, type ItemId } from '../sim/defs.ts';
 import { flatten, solvePlot, type Solved } from '../sim/flatten.ts';
-import { FALL, Transport, rtOfEnt, rtOfLink, type EntRT, type SimEvent } from '../sim/transport.ts';
-import { BELT_Y, pointAt, type Path, type Pt } from '../model/path.ts';
+import { Transport, rtOfEnt, rtOfLink, type EntRT, type SimEvent } from '../sim/transport.ts';
+import { pointAt, type Path, type Pt } from '../model/path.ts';
 import { boxPorts, footprint, type Ent, type Link, type Plot } from '../model/types.ts';
 import { Batch, local, type PartDef } from './batch.ts';
 import { BeltState, beltGeometry, beltMaterial, grade } from './belts.ts';
 import { FX, type Particles } from './fx.ts';
-import { Kit, MAT, P, enamel, glow } from './kit.ts';
+import { Kit, MAT, P, glow } from './kit.ts';
 import { drawMachine, partGeo, type Anim } from './machines.ts';
 import { STYLES, pageMaterial, printPage, sharedSurf } from './page.ts';
 import { dress } from './shade.ts';
@@ -22,7 +22,6 @@ const TAU = Math.PI * 2;
 export const LAND_A = Math.PI / 4;                  // where on the rim things come down
 export const TRAY = { s: 0.205, y: 0.105 }, GOLDEN = { s: 8 / 13, y: 0.105 };
 const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
-const smooth = (a: number, b: number, v: number) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
 
 /* ------------------------------------------------------------------------------- the shop */
 
@@ -103,7 +102,7 @@ export interface DrawArgs {
 
 const HUES = ['void', 'meadow', 'highlands', 'sea', 'snow', 'void', 'void'];
 const pt: Pt = { x: 0, y: 0, z: 0, tx: 0, tz: 1, slope: 0 };
-const m1 = new THREE.Matrix4(), m2 = new THREE.Matrix4(), m3 = new THREE.Matrix4(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), C = new THREE.Color();
+const m1 = new THREE.Matrix4(), m2 = new THREE.Matrix4(), m3 = new THREE.Matrix4(), v1 = new THREE.Vector3(), C = new THREE.Color();
 const itemCol = new Map<string, [number, number, number]>();
 export const colorOf = (i: ItemId | null | undefined): [number, number, number] => { if (!i) return [1, 0.8, 0.45]; let c = itemCol.get(i); if (!c) { C.set(ITEMS[i].color as any); itemCol.set(i, c = [C.r, C.g, C.b]); } return c; };
 /** things that leave a machine hot */
@@ -154,13 +153,13 @@ export class PlotView {
   }
   private sparks(e: Extract<SimEvent, { k: 'strike' }>, v: EV, fx: Particles) {
     const s = v.s, at = (x: number, y: number, z: number) => v1.set(x, y, z).applyMatrix4(v.m), R = Math.random, q = (k: number) => (R() - 0.5) * 2 * k * s;
-    const smoke = (x: number, y: number, z: number, n: number, size: number, c: number, a: number, up = 0.9) => { at(x, y, z); for (let i = 0; i < n; i++) fx.add(FX.smoke, v1.x + q(0.08), v1.y, v1.z + q(0.08), q(0.12) + 0.22 * s, up * s * (0.7 + R() * 0.6), q(0.12), size * s * (0.7 + R() * 0.6), 2.4 + R() * 1.6, c, c * 0.98, c * 0.95, a, { grow: 2.6, drag: 0.5 }); };
+    const smoke = (x: number, y: number, z: number, n: number, size: number, c: number, a: number, up = 0.9) => { at(x, y, z); /* one long breath: the first of it goes fastest and furthest, the last hangs about */ for (let i = 0; i < n; i++) { const u = n > 1 ? 1 - i / (n - 1) : 0.4; fx.add(FX.smoke, v1.x + q(0.04), v1.y, v1.z + q(0.04), q(0.07) + 0.2 * s, up * s * (0.55 + 0.85 * u + R() * 0.2), q(0.07), size * s * (0.75 + 0.4 * u + R() * 0.25), 1.9 + u * 0.9 + R() * 1.1, c, c * 0.98, c * 0.95, a * (0.6 + 0.4 * u), { grow: 2.7, drag: 0.7, wait: (1 - u) * 0.12 * n }); } };
     const spray = (x: number, y: number, z: number, n: number, sp: number, r: number, g: number, b: number) => { at(x, y, z); for (let i = 0; i < n; i++) { const a = R() * TAU, u = sp * (0.4 + R()); fx.add(FX.spark, v1.x, v1.y, v1.z, Math.cos(a) * u * s, (0.6 + R() * 1.7) * s, Math.sin(a) * u * s, 0.035 * s, 0.25 + R() * 0.35, r, g, b, 1, { gravity: 7 * s, drag: 0.6 }); } };
     switch (e.ent.type) {
-      case 'furnace': smoke(0, 2.3, 0, 2, 0.2, 0.62, 0.34); break;
+      case 'furnace': smoke(0, 2.3, 0, 6, 0.2, 0.84, 0.55, 1.15); break;
       case 'press': spray(0, 0.66, 0, 7, 1.6, 9, 5.5, 2); break;
-      case 'drill': smoke(0, 0.3, 0, 2, 0.16, 0.5, 0.3, 0.35); break;
-      case 'crucible': spray(0, 0.5, 0.9, 5, 0.9, 11, 5, 1.2); smoke(0, 1.9, -0.18, 1, 0.24, 0.7, 0.24); break;
+      case 'drill': smoke(0, 0.3, 0, 3, 0.17, 0.52, 0.34, 0.35); break;
+      case 'crucible': spray(0, 0.5, 0.9, 5, 0.9, 11, 5, 1.2); smoke(0, 1.9, -0.18, 4, 0.24, 0.88, 0.32, 0.8); break;
       case 'bench': at(0, 0.85, 0); fx.add(FX.glint, v1.x, v1.y, v1.z, 0, 0, 0, 0.42 * s, 0.35, 2.2, 1.7, 0.9, 1); break;
       case 'loom': at(0, 1.3, 0); for (let i = 0; i < 6; i++) fx.add(FX.glint, v1.x + q(0.4), v1.y + q(0.4), v1.z + q(0.4), q(0.5), 0.5 * s, q(0.5), 0.12 * s, 0.9, 1.6, 1.2, 2.4, 1, { drag: 1 }); break;
       case 'lathe': spray(0.1, 0.9, 0.2, 2, 0.8, 7, 5, 2.4); break;
@@ -199,7 +198,7 @@ export class PlotView {
   }
 
   private plotAt(p: Plot, M: THREE.Matrix4, s: number, path: string, o: DrawArgs, top: boolean, deep: number) {
-    const B = this.shop.batch, t = this.sim.t, px = o.ppu * s;
+    const B = this.shop.batch, px = o.ppu * s;
     /* belts */
     const bs = this.beltsOf(p, path);
     if (bs) {
@@ -210,17 +209,16 @@ export class PlotView {
       });
       bs.state.flush(); B.draw(bs.key, M);
     }
-    if (top && o.plan) { const hs = this.beltsOf(o.plan, '?'); if (hs) { o.plan.links.forEach((l, i) => { hs.scroll[i] = (hs.scroll[i] + 1.5 * (this.dtDraw || 0)) % 64; hs.state.set(i, hs.scroll[i], 0.6, 0, 1); }); hs.state.flush(); B.draw(hs.key, local(m3, M, 0, 0.04, 0)); } }
+    if (top && o.plan) { const hs = this.beltsOf(o.plan, '?'); if (hs) { o.plan.links.forEach((_, i) => { hs.scroll[i] = (hs.scroll[i] + 1.5 * (this.dtDraw || 0)) % 64; hs.state.set(i, hs.scroll[i], 0.6, 0, 1); }); hs.state.flush(); B.draw(hs.key, local(m3, M, 0, 0.04, 0)); } }
     /* what is riding on them */
-    if (px > 3.2) for (const l of p.links) this.riders(l, M, s, o, top);
+    if (px > 3.2) for (const l of p.links) this.riders(l, M, o, top);
     for (const e of p.ents) if (!(top && o.skip === e.id)) this.ent(e, p, M, s, path, o, top, deep);
     if (px > 5) for (const l of p.links) this.hoods(l, p, M);
-    void t;
   }
   /** set by the caller: how much time this frame covers */
   dtDraw = 0;
 
-  private riders(l: Link, M: THREE.Matrix4, s: number, o: DrawArgs, top: boolean) {
+  private riders(l: Link, M: THREE.Matrix4, o: DrawArgs, top: boolean) {
     const rt = rtOfLink(l); if (!rt.item || !rt.it.length) return;
     const B = this.shop.batch, key = 'item.' + rt.item, hot = HOT[rt.item] || 0, big = rt.item === 'ore' || rt.item === 'cuore' ? 1.15 : 1.3;
     const lit = top ? (o.lit?.get(l.id) || 0) : 0;
@@ -253,14 +251,14 @@ export class PlotView {
     const kind = MACHINES[e.type].kind;
     if (kind === 'junction') { B.draw('fork', m2, 1, 1, 1, 1, 0, rim, 0); local(m1, m2, 0, 0.345, 0, 0, v.vane - (e.rot * Math.PI) / 2, 0); B.draw('fork.vane', m1, 1, 1, 1, 1, 0, rim, 0.35 * v.flash); return; }
     if (kind === 'term') { const w = e.wall != null ? e.wall : e.type === 'termIn' ? 3 : 1; local(m2, M, e.x, 0, e.z, 0, ((w + 2) % 4) * Math.PI / 2, 0); if (!this.echo) v.m.copy(m2); B.draw('term', m2, 1, 1, 1, 1, 0, rim); return; }
-    if (e.type === 'bell') { this.bell(e, p, M, s, rt, v, o, rim, top); return; }
-    if (e.type === 'box') { this.box(e, p, m2.clone(), s, path, o, top, deep, rim); return; }
+    if (e.type === 'bell') { this.bell(e, s, rt, v, o, rim); return; }
+    if (e.type === 'box') { this.box(e, p, m2.clone(), s, path, o, deep, rim); return; }
     if (e.type === 'source' && e.item && (e.item === 'escape' || e.item === 'bellows' || e.item === 'lens') && e.fixed) { B.draw('dome.base', m2, 1, 1, 1, 1, 0, rim); B.draw('dome.' + e.item, m2, 1, 1, 1, 1, 0, 0, 0.12 * v.flash); local(m1, m2, 0, 0.28, 0); B.draw('dome.glass', m1); }
     else {
       const a = this.anim(e, rt, v); a.rim = rim;
       const dead = e.state === 'idle' || e.state === 'stopped'; if (dead) { a.r = a.g = 0.8; a.b = 0.82; }
       drawMachine(B, e.type, m2, a);
-      if (e.type === 'source') { const c = colorOf(e.item); local(m1, m2, 0, 0.62 + 0.03 * Math.sin(this.sim.t * 1.6), 0, 0, this.sim.t * 0.5, 0, 1.6); B.draw('item.' + e.item, m1); void c; }
+      if (e.type === 'source') { local(m1, m2, 0, 0.62 + 0.03 * Math.sin(this.sim.t * 1.6), 0, 0, this.sim.t * 0.5, 0, 1.6); B.draw('item.' + e.item, m1); }
     }
     if (MACHINES[e.type].cost && px > 9) {
       const f = MACHINES[e.type], st = e.state, bl = 0.5 + 0.5 * Math.sin(this.sim.t * 5);
@@ -269,12 +267,12 @@ export class PlotView {
     }
   }
 
-  private box(e: Ent, p: Plot, m: THREE.Matrix4, s: number, path: string, o: DrawArgs, top: boolean, deep: number, rim: number) {
+  private box(e: Ent, p: Plot, m: THREE.Matrix4, s: number, path: string, o: DrawArgs, deep: number, rim: number) {
     const B = this.shop.batch, gold = e.self || (e.def as Plot)?.golden, k = gold ? GOLDEN : TRAY, def = e.self ? p : e.def, px = o.ppu * s;
     B.draw(gold ? 'box.gold' : 'box', m, 1, 1, 1, 1, 0, rim);
     if (px > 5) for (const q of boxPorts(e, p)) {
       /* rate pips above each way through */
-      const share = this.pips(e, p, q.index, q.way), a = (q.side - e.rot + 4) % 4, yaw = a * Math.PI / 2; void a;
+      const share = this.pips(e, p, q.index, q.way), a = (q.side - e.rot + 4) % 4, yaw = a * Math.PI / 2;
       const lx = q.x - e.x, lz = q.z - e.z, c = Math.cos((-e.rot * Math.PI) / 2), n = Math.sin((-e.rot * Math.PI) / 2), X = lx * c + lz * n, Z = -lx * n + lz * c;
       if (q.way === 'out' && share > 0) for (let i = 0; i < share; i++) { local(m1, m, X, 0.92, Z, 0, yaw, 0); local(m3, m1, (i - (share - 1) / 2) * 0.17, 0, 0.02); B.draw('bead', m3, 1, 1, 1, 1, 0, 0, 0.25); }
     }
@@ -295,7 +293,7 @@ export class PlotView {
 
   /* A dial turns once in twelve seconds beneath a fixed point; whatever lands leaves a mark. Regular
      deliveries draw a regular polygon, and nothing else does. */
-  private bell(e: Ent, p: Plot, M: THREE.Matrix4, s: number, rt: EntRT, v: EV, o: DrawArgs, rim: number, top: boolean) {
+  private bell(e: Ent, s: number, rt: EntRT, v: EV, o: DrawArgs, rim: number) {
     const B = this.shop.batch, t = this.sim.t, px = o.ppu * s, item = e.item || null, col = colorOf(item);
     B.draw('bell.base', m2, 1, 1, 1, 1, 0, rim); B.draw('bell.post', m2); local(m1, m2, 0, 0, 0, 0, LAND_A, 0); B.draw('bell.arm', m1, 1, 1, 1, 1, 0, rim);
     const turn = -(t / TURN) * TAU; local(m1, m2, 0, 0.13, 0, 0, turn, 0); B.draw('bell.dial', m1);
@@ -331,7 +329,6 @@ export class PlotView {
     local(m1, base, 0, 1.24, 0, sw * 0.7, 0, sw); local(m3, m1, 0, -0.74, 0); B.draw('bell.bell', m3, 1, 1, 1, 1, 0, rim, 0.28 * hit * hit + 0.12 * v.done);
     if (!o.quiet && since < 1.1 && px > 6) { const r = 1.5 + since * 1.8; local(m1, base, 0, 0.03, 0, 0, 0, 0, r, 1, r); const a = (1 - since / 1.1) ** 2 * 0.8; B.draw('g.ring', m1, col[0] + 0.3, col[1] + 0.25, col[2] + 0.2, a); }
     if (v.hit !== lastHit && since < 0.1) { v.hit = lastHit; if (o.fx && v.s > 0.1 && !this.echo) { v1.set(Math.sin(LAND_A) * R, y + 0.08, Math.cos(LAND_A) * R).applyMatrix4(base); o.fx.add(FX.glint, v1.x, v1.y, v1.z, 0, 0, 0, 0.75 * v.s, 0.4, 2.6 * (col[0] + 0.4), 2.2 * (col[1] + 0.35), 1.8 * (col[2] + 0.2), 1); } }
-    void top; void p;
   }
   private chord(m: THREE.Matrix4, a: number, b: number, R: number, y: number, e: number, c: [number, number, number], w: number, fill: number) {
     const ax = Math.sin(a) * R, az = Math.cos(a) * R, bx = Math.sin(b) * R, bz = Math.cos(b) * R, l = Math.hypot(bx - ax, bz - az); if (l < 0.02) return;
@@ -342,7 +339,7 @@ export class PlotView {
 
   /* ------------------------------------------------------------------------ not there yet */
 
-  ghost(g: Ghost, o: DrawArgs) {
+  private ghost(g: Ghost, o: DrawArgs) {
     const B = this.shop.batch, a = g.a ?? 1, e = { type: g.type, rot: g.rot, def: g.def, self: g.self } as Ent;
     local(m2, this.G, g.x, 0.02, g.z, 0, (g.rot * Math.PI) / 2, 0);
     const c = g.blue ? [0.35, 0.75, 1.2] : g.ok ? [0.75, 0.95, 1.1] : [1.4, 0.28, 0.2], pulse = 0.75 + 0.25 * Math.sin(this.sim.t * 5);
@@ -356,7 +353,7 @@ export class PlotView {
     }
     else if (g.type === 'junction') B.draw('fork', m2, c[0], c[1], c[2], 1, 0, an.rim);
     else drawMachine(B, g.type, m2, an);
-    B.veil = 1; const f = footprint(e); this.frameRect(g.x, g.z, f.w, f.h, g.blue ? [0.3, 0.8, 1.4] : g.ok ? [0.9, 0.75, 0.4] : [1.6, 0.2, 0.12], 0.9 * a); void o;
+    B.veil = 1; const f = footprint(e); this.frameRect(g.x, g.z, f.w, f.h, g.blue ? [0.3, 0.8, 1.4] : g.ok ? [0.9, 0.75, 0.4] : [1.6, 0.2, 0.12], 0.9 * a);
   }
   /** a bright outline on the page */
   frameRect(x: number, z: number, w: number, h: number, c: number[], a: number) {
@@ -433,4 +430,3 @@ export function tree(k: Kit, r: number, world: string, seed: number) {
   if (pine) { for (let i = 0; i < 5; i++) { const q = 1 - i / 5.6; k.mat({ c: world === 'snow' ? 0x2f5a52 : 0x2f5a44, m: 0, r: 0.9, p: P.stone }).at(0, h * (0.16 + i * 0.17), 0, (z) => z.ry(i + seed).turn([[r * q, 0], [r * q * 0.45, h * 0.13], [r * q * 0.12, h * 0.27]], 9, 0)); } }
   else for (let i = 0; i < 9; i++) { const a = rnd(seed, 1, i) * TAU, q = i ? 0.55 * r : 0, s = r * (i ? 0.36 + 0.22 * rnd(seed, 2, i) : 0.66); k.mat({ c: world === 'sea' ? 0x6f8f45 : [0x86a03a, 0x6f9236, 0x9aac46][i % 3], m: 0, r: 0.92, p: P.stone }).at(Math.cos(a) * q, h * 0.72 + (rnd(seed, 3, i) - 0.4) * r * 0.6, Math.sin(a) * q, (z) => z.add(new THREE.IcosahedronGeometry(s, 2), 0.08, i, false)); }
 }
-void smooth; void FALL; void BELT_Y; void enamel; void v2;

@@ -54,7 +54,7 @@ export class Orchestra implements Sound {
   private P: Record<Part, number> = {} as any; private held: Record<string, (Line | null)[]> = {}; private hg: Record<string, GainNode> = {}; private airs = new Map<string, { g: GainNode }>();
   private anchor = 0; private clock = 0; private speed = 1; private next = 0; private mood: Mood | null = null; private home = 0; private density = 0; private people = new WeakMap<object, { j: number; n: number }>(); private pages = new WeakMap<object, number>(); private pageN = 0;
   private vin: BiquadFilterNode; private vlp: BiquadFilterNode; private vgain: GainNode; private vwet: GainNode; private crack: GainNode; private lines = new Map<string, Promise<AudioBuffer | null>>(); private said = new Map<string, AudioBuffer>(); private talk: string | null = null; private talkTill = -1; private mouth: { stop: () => void } | null = null; private duck = 1; private late = false;
-  private fin = -1; private finAt = 0; private tutti = 0; private drained = 0; private open = 1; private windG: GainNode | null = null; private birdAt = 3; private knock = 0; private rush = 0; private leadN: Line | null = null;
+  private fin = -1; private finAt = 0; private tutti = 0; private drained = 0; private open = 1; private windG: GainNode | null = null; private birdAt = 3; private knock = 0; private rush = 0;
 
   constructor(S: Settings, off?: BaseAudioContext) {
     this.S = S; this.live = !off; const c = (this.ctx = off || new (window.AudioContext || (window as any).webkitAudioContext)({ latencyHint: 'interactive' })); this.top = c.sampleRate * 0.49; const G = (v = 1, to?: AudioNode) => { const g = c.createGain(); g.gain.value = v; if (to) g.connect(to); return g; };
@@ -225,7 +225,7 @@ export class Orchestra implements Sound {
   private gliss(name: string, from: number, n: number, gap: number, v: number, at = 0, down = false) { const c = chordAt(this.home, stepAt(this.clock)), t = this.now() + 0.01 + at; for (let i = 0; i < n; i++) this.hit(name, tone(c.pcs, from, down ? n - 1 - i : i), t + i * gap * (1 - 0.25 * (i / n)), v * (0.55 + 0.45 * Math.sin((i / n) * Math.PI)), { pan: (i / n - 0.5) * 0.9, as: name === 'bell' || name === 'celesta' || name === 'light' ? 'mbell' : name }); }
   private stack(name: string, notes: number[], v: number, len: number, atk: number, rel: number, at = 0) { notes.forEach((m, i) => this.hit(name, m, this.now() + 0.01 + at, v, { len, atk, rel, pan: (i / Math.max(1, notes.length - 1) - 0.5) * 0.8 })); }
   scene(name: string, k = 0) {
-    if (!this.awake) return; const t = this.now() + 0.01, c = chordAt(this.home, stepAt(this.clock)), low = tone([c.bass], 33);
+    if (!this.awake) return; const t = this.now() + 0.01, c = chordAt(this.home, stepAt(this.clock));
     switch (name) {
       case 'begin': this.gliss('harp', 57, 11, 0.055, 0.7); this.hit('whoosh', 0, t, 0.5, { as: 'ui', rate: 0.8 }); break;
       case 'drain': this.drained = 13; this.gliss('bell', 69, 8, 0.42, 0.5, 0.2, true); this.hit('rumble', 0, t, 0.35, { as: 'ui', rate: 0.6 }); break;

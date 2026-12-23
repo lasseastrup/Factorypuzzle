@@ -2,7 +2,7 @@
    same film as everything else, so a card in the tray and the machine it becomes are the same object. */
 
 import * as THREE from 'three';
-import { Engine, defaultLook } from './engine.ts';
+import { Engine } from './engine.ts';
 import { local } from './batch.ts';
 import { Shop } from './factory.ts';
 import { drawMachine, partGeo, type Anim } from './machines.ts';

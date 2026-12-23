@@ -8,7 +8,7 @@ import { BELTS, MACHINES, recipeOf, type ItemId, type MachineType } from '../sim
 import { JAM, type LinkRT } from '../sim/transport.ts';
 import { buildPath, nearest, relevel } from './path.ts';
 import { Field, corners, route, type Cand, type Route } from './route.ts';
-import { DIRS, boxPorts, entById, footprint, linkById, snap, type Ent, type Link, type Plot, type Port } from './types.ts';
+import { DIRS, boxPorts, entById, footprint, linkById, snap, type Ent, type Link, type Plot } from './types.ts';
 
 export type Handle =
   | { k: 'ent'; id: string; port?: number }
@@ -519,7 +519,7 @@ function seat(p: Plot, e: Ent, x: number, z: number): string | null {
   return null;
 }
 
-export function place(p0: Plot, q: PlaceArgs, rules?: Rules): Attempt {
+export function place(p0: Plot, q: PlaceArgs): Attempt {
   const a = start(p0), p = a.plot, def = MACHINES[q.type];
   /* a page dropped into a gap that already has one in it takes its place, belts and all */
   if (q.type === 'box' && (q.self || q.def?.golden) && p.slot && Math.hypot(p.slot.x - q.x, p.slot.z - q.z) <= 7) {
@@ -560,7 +560,6 @@ export function place(p0: Plot, q: PlaceArgs, rules?: Rules): Attempt {
     if (!relay(a, line.map((l) => l.id))) return fail(a, 'There is a belt in the way.');
   }
   relevel(p.links);
-  void rules;
   return a;
 }
 

@@ -10,15 +10,15 @@ import type { Attempt, Handle } from '../model/edit.ts';
 import { connect, fork, place } from '../model/edit.ts';
 import { solvePlot } from '../sim/flatten.ts';
 import { pointAt, type Pt } from '../model/path.ts';
-import { baseSize, boxPorts, entById, footprint, linkById, type Ent, type Link, type Plot } from '../model/types.ts';
+import { boxPorts, entById, footprint, type Ent, type Link, type Plot } from '../model/types.ts';
 import { rtOfEnt, rtOfLink } from '../sim/transport.ts';
 import type { Engine } from '../render/engine.ts';
 import { beltShow } from '../render/belts.ts';
-import { GOLDEN, TRAY, type DrawArgs, type Ghost, type PlotView } from '../render/factory.ts';
+import { type DrawArgs, type Ghost, type PlotView } from '../render/factory.ts';
 import type { Icons } from '../render/icons.ts';
-import { DOME, clamp, smooth } from '../render/land.ts';
+import { clamp, smooth } from '../render/land.ts';
 import { FX } from '../render/fx.ts';
-import { MARGIN, type PagePrint } from '../render/page.ts';
+import { type PagePrint } from '../render/page.ts';
 import { CROSS, Stage, type Shot } from '../render/stage.ts';
 import { GLASS_R, PAGE_Y, World, childOf, parentOf, type Slot } from '../render/world.ts';
 import { ORDER } from '../render/worlds.ts';
@@ -47,7 +47,7 @@ export class Game {
   cine = false;
   select: string | null = null; hover: string | null = null; armed: TrayCard | null = null; rot = 0; tier = 1;
   ghosts: Ghost[] = []; skip: string | null = null; hint = new Map<string, number>(); rates = false; photo = false;
-  closing = 0; glory = 0; shutAt = -1; health = 0; worldId = 'meadow'; portrait = false; private look = { yaw: 0, pitch: 0 }; private uiT = 0; private seen = false; frameNo = 0; private labelled: number[] = []; private strain = 0;
+  closing = 0; glory = 0; shutAt = -1; health = 0; worldId = 'meadow'; portrait = false; private turned = false; private look = { yaw: 0, pitch: 0 }; private uiT = 0; private seen = false; frameNo = 0; private labelled: number[] = [];
 
   constructor(o: { engine: Engine; ui: UI; icons: Icons; store: Store; sound: Sound; canvas: HTMLCanvasElement }) {
     Object.assign(this, o); this.engine = o.engine; this.ui = o.ui; this.icons = o.icons; this.store = o.store; this.sound = o.sound; this.canvas = o.canvas;
@@ -161,9 +161,9 @@ export class Game {
   above(id = this.worldId, ease = 0.9, least = 0) {
     const tall = this.stage.cssW < this.stage.cssH, w = this.stage.get(id), B = [-14, 14, -12, 12]; for (const s of w.slots) if (s.view && s.goal > 0) { B[0] = Math.min(B[0], s.x - s.w / 2 - 2); B[1] = Math.max(B[1], s.x + s.w / 2 + 2); B[2] = Math.min(B[2], s.z - s.h / 2 - 3); B[3] = Math.max(B[3], s.z + s.h / 2 + 2); }
     /* on a narrow screen the lens gets wider rather than the camera higher, or it would go out through the glass */
-    const v = id === 'void', fit = (fov: number) => this.fit(new THREE.Matrix4().makeTranslation(B[0], 0, B[2]), B[1] - B[0], B[3] - B[2], { pitch: WIDE, yaw: tall && !v ? Math.PI / 2 : 0, fov, far: 230, tall: 0, pad: [0, 0, 0, 0], ins: { top: tall ? 150 : 168, bottom: 24, side: tall ? 12 : 24 } });
-    let f = tall ? 46 : v ? 26 : 30, at = fit(f); at.dist = Math.max(at.dist, least, v ? 50 : 104); while (!v && this.high(at) > CROSS * 0.92 && f < 84) at = fit((f += 5));
-    for (let i = 0; i < 60 && !v && this.high(at) > CROSS * 0.92; i++) at.dist *= 0.96; this.stage.go({ ...at, aperture: 0.25 }, ease);
+    const v = id === 'void', held = !v || this.ended, turned = (this.turned = tall && (!v || !!w.slots[1]?.view)), fit = (fov: number) => this.fit(new THREE.Matrix4().makeTranslation(B[0], 0, B[2]), B[1] - B[0], B[3] - B[2], { pitch: WIDE, yaw: turned ? Math.PI / 2 : 0, fov, far: 230, tall: 0, pad: [0, 0, 0, 0], ins: { top: tall ? 150 : 168, bottom: 24, side: tall ? 12 : 24 } });
+    let f = tall ? 46 : v ? 26 : 30, at = fit(f); at.dist = Math.max(at.dist, least, v ? 50 : 104); while (held && this.high(at) > CROSS * 0.92 && f < 84) at = fit((f += 5));
+    for (let i = 0; i < 60 && held && this.high(at) > CROSS * 0.92; i++) at.dist *= 0.96; this.stage.go({ ...at, aperture: 0.25 }, ease);
   }
 
   /** back out by one: from inside a box to the page, from the page to the world, from the world to the one it stands in */
@@ -241,7 +241,7 @@ export class Game {
       case 'fan': this.hands.fanned(v); break;
       case 'go': this.go(v); break;
       case 'skip': if (!this.director.skip()) this.story.hurry(); break;
-      default: this.director.ask(k, v);
+      default: this.director.ask(k);
     }
   }
   act(k: string) {
@@ -271,7 +271,7 @@ export class Game {
   answer(from: Handle, c: TrayCard, x: number, z: number, stroke: number[]): boolean {
     const d = this.desk!; let last = ''; const f = d.fits(c.type, this.rot), s = stroke.slice(), n = s.length, dx = n >= 4 ? s[n - 2] - s[Math.max(0, n - 8)] : 1, dz = n >= 4 ? s[n - 1] - s[Math.max(1, n - 7)] : 0, l = Math.hypot(dx, dz) || 1;
     for (const [ox, oz] of [[(dx / l) * (f.w + 0.3), (dz / l) * (f.h + 0.3)], [0, 0], [f.w, 0], [0, f.h], [0, -f.h], [f.w * 2, 0], [-f.w, 0]]) {
-      const a = d.do((p) => { const q = place(p, d.args(c, x + ox, z + oz, this.rot), d.rules); if (!q.ok || !q.ent) return q; const b = connect(q.plot, from, { k: 'ent', id: q.ent.id }, { tier: this.tier, stroke: s, rules: d.rules, hand: 1 }); if (!b.ok) return b; b.carry.unshift(...q.carry); b.ent = q.ent; return b; }, 'answer');
+      const a = d.do((p) => { const q = place(p, d.args(c, x + ox, z + oz, this.rot)); if (!q.ok || !q.ent) return q; const b = connect(q.plot, from, { k: 'ent', id: q.ent.id }, { tier: this.tier, stroke: s, rules: d.rules, hand: 1 }); if (!b.ok) return b; b.carry.unshift(...q.carry); b.ent = q.ent; return b; }, 'answer');
       if (a.ok) { if (a.ent) { d.learn(d.ent(a.ent.id)); this.meet(a.ent); this.thud(a.ent); } this.cards(true); this.sound.ui('place'); return true; } last ||= a.why || '';
     }
     this.no(last); return false;
@@ -329,7 +329,7 @@ export class Game {
     else if (kind === 'term') state = e.type === 'termIn' ? 'What comes in from outside.' : 'What goes out again.';
     if (kind === 'box') { acts.push({ k: 'open', icon: 'open', label: e.def?.golden || e.self ? 'Look in' : 'Open' }); if (!e.self && !e.def?.golden && !sealed) { acts.push({ k: 'pen', icon: 'pen', label: 'Name' }); if (d.root.ents.filter((q) => q.design === e.design).length > 1) acts.push({ k: 'split', icon: 'split', label: 'Separate' }); } }
     if (!e.fixed && !sealed && kind !== 'junction') { const golden = e.self || e.def?.golden; if (kind === 'machine' || (kind === 'box' && !golden)) acts.push({ k: 'turn', icon: 'turn', label: 'Turn' }, { k: 'copy', icon: 'copy', label: 'Another' }); if (kind !== 'term' || p.ents.filter((q) => q.type === e.type).length > 1) acts.push({ k: 'bin', icon: 'bin', label: 'Remove' }); } else if (kind === 'junction' && !sealed) acts.push({ k: 'bin', icon: 'bin', label: 'Remove' });
-    const title = e.name || (kind === 'bell' ? 'Bell' : m.name), s = baseSize(e), up = e.type === 'box' ? 0.9 : kind === 'bell' ? 1.6 : kind === 'junction' ? 0.6 : 2.2; void s;
+    const title = e.name || (kind === 'bell' ? 'Bell' : m.name), up = e.type === 'box' ? 0.9 : kind === 'bell' ? 1.6 : kind === 'junction' ? 0.6 : 2.2;
     const t: TagInfo = { id: e.id, title, tip: !this.store.flag('moved') && !e.fixed && !sealed && kind !== 'junction' && !e.self && !e.def?.golden ? (this.ui.touch ? 'Hold it, and it can be moved.' : 'Drag it, and it can be moved.') : undefined, pct: r && kind === 'machine' ? `${Math.round((e.f || 0) * 100)}%` : undefined, state, bad, io, acts, recipes: m.recipes.length > 1 && !m.auto && !sealed && !d.level.tray.some((c) => c.recipe && c.type === e.type) ? m.recipes.map((q) => ({ id: q.id, label: q.label, on: q.id === e.recipe })) : undefined };
     return { t, x: e.x, y: up, z: e.z };
   }
@@ -414,7 +414,7 @@ export class Game {
     if (d && this.view) { this.sockets();
       if (this.select && !this.hands.busy && !this.armed) { const q = this.tagOf(this.select); if (q) { const s = this.toScreen(q.x, q.y, q.z); ui.tag(q.t, s.x, s.y); } else ui.tag(null); } else ui.tag(null);
       if (this.rates) { const out: any[] = []; for (const l of d.plot.links) { if (l.path.len < 1.4 || !l.item) continue; pointAt(l.path, l.path.len * 0.5, PT); const s = this.toScreen(PT.x, 0.7, PT.z); out.push({ x: s.x, y: s.y, item: l.item, text: `${fmt(l.flow || 0)}/${l.cap}`, cls: (l.flow || 0) >= (l.cap || 0) - 0.05 || rtOfLink(l).backed ? 'full' : '' }); } for (const e of d.plot.ents) if (MACHINES[e.type].kind === 'machine') { const s = this.toScreen(e.x, 0.4, e.z + footprint(e).h / 2 + 0.15); out.push({ x: s.x, y: s.y, text: `${Math.round((e.f || 0) * 100)}%`, cls: 'mac' }); } ui.setRates(out); } else ui.setRates([]);
-    } else { ui.setRates([]); ui.ports([]); if (!ui.titleOpen) this.labelled.forEach((i, k) => { const s = this.world.slots[i], n = this.stage.cssW < 620, p = this.stage.project(new THREE.Vector3(s.x, 0.5, s.z - (n ? 0 : s.h / 2 + 1.9))); ui.labelAt(k, p.x, p.y, p.z < 1 && p.x > -80 && p.x < this.stage.cssW + 80 && p.y > 40 && p.y < this.stage.cssH - 10 && this.stage.at.dist < 190 && this.stage.at.dist > 14); }); }
+    } else { ui.setRates([]); ui.ports([]); if (!ui.titleOpen) this.labelled.forEach((i, k) => { const s = this.world.slots[i], n = this.stage.cssW < 620, up = n ? 0 : 1.9, p = this.stage.project(new THREE.Vector3(s.x - (this.turned && up ? s.w / 2 + up : 0), 0.5, s.z - (this.turned || !up ? 0 : s.h / 2 + up))); ui.labelAt(k, p.x, p.y, p.z < 1 && p.x > -80 && p.x < this.stage.cssW + 80 && p.y > 40 && p.y < this.stage.cssH - 10 && this.stage.at.dist < 190 && this.stage.at.dist > 14); }); }
   }
   /** which side of a folded page is which */
   private sockets() {
@@ -435,7 +435,6 @@ const PT: Pt = { x: 0, y: 0, z: 0, tx: 0, tz: 1, slope: 0 };
 const list = (a: string[]) => (a.length < 2 ? a[0] || '' : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
 /** marks live on the page's own bells */
 const rootOf = (d: Desk, e: Ent) => entById(d.root, e.id) || e;
-void linkById; void DOME; void GOLDEN; void TRAY; void MARGIN;
 
 /** the page with nothing on it */
 export const ATELIER: Level = { id: 'atelier', world: 4, title: 'Atelier', w: 34, h: 21, nodes: [['ore', 60, 3, 3], ['ore', 60, 3, 7], ['cuore', 60, 3, 12], ['sand', 50, 3, 16.5]], bells: [['escape', 10, 31, 3], ['bellows', 10, 31, 8], ['lens', 10, 31, 13], ['screw', 90, 31, 18]], tray: ['drill', 'furnace', 'press', 'mill', 'lathe', 'crucible', 'tumbler', 'bench:escape', 'bench:bellows', 'bench:lens', 'box'].map((s) => { const [type, recipe] = s.split(':'); return { type: type as any, ...(recipe ? { recipe } : {}) }; }), tiers: [1, 2, 3], boxes: true, solution: [] };

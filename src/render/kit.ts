@@ -75,7 +75,6 @@ export class Kit {
     return this.pos.length / 3 - 1;
   }
   private quad(a: number, b: number, c: number, d: number) { this.idx.push(a, b, c, a, c, d); }
-  private flip() { return this.M.determinant() < 0; }
 
   /** chamfered box, centred, base at y=0 if `up` */
   box(w: number, h: number, d: number, r = 0.04, up = true) {
@@ -114,7 +113,6 @@ export class Kit {
       chamfer; gentler ones are smoothed over. */
   turn(prof: P2[], seg = 28, bevel = 0.03, arc = Math.PI * 2) {
     /* expand corners into chamfers */
-    const pts: { r: number; y: number; n: P2; worn?: boolean }[] = [];
     const dir = (a: P2, b: P2): P2 => { const x = b[0] - a[0], y = b[1] - a[1], l = Math.hypot(x, y) || 1; return [x / l, y / l]; };
     const nrm = (d: P2): P2 => [d[1], -d[0]];
     const strips: { r: number; y: number; n: P2 }[][] = []; const worn: boolean[] = [];
@@ -131,8 +129,7 @@ export class Kit {
       cur.push(A); strips.push(cur); worn.push(false);
       strips.push([A, B]); worn.push(true); cur = [B];
     }
-    strips.push(cur); worn.push(false); void pts;
-    const full = Math.abs(arc - Math.PI * 2) < 1e-6;
+    strips.push(cur); worn.push(false);
     strips.forEach((st, q) => {
       for (let i = 0; i + 1 < st.length; i++) {
         if (st[i].r < 1e-5 && st[i + 1].r < 1e-5) continue;
@@ -148,7 +145,6 @@ export class Kit {
         }
       }
     });
-    void full;
     return this;
   }
   cyl(r: number, h: number, seg = 24, bevel = 0.03, r2 = r) { return this.turn([[0, 0], [r, 0], [r2, h], [0, h]], seg, bevel); }
@@ -264,7 +260,6 @@ export class Kit {
 
   geo(): THREE.BufferGeometry {
     const g = new THREE.BufferGeometry();
-    void this.flip;
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));

@@ -1,7 +1,7 @@
 /* Everything on the glass between the player and the world. It holds no rules: it is told what is so and
    says what was pressed. */
 
-import { ITEMS, MACHINES, type ItemId } from '../sim/defs.ts';
+import { ITEMS, type ItemId } from '../sim/defs.ts';
 import type { TrayCard } from '../game/desk.ts';
 import { footprint, type Plot } from '../model/types.ts';
 import type { Icons } from '../render/icons.ts';
@@ -207,4 +207,3 @@ export function wordmark(): SVGSVGElement {
   L.forEach(([d, t]) => { s += `<path class="lt" pathLength="1" style="--d:${t}s" d="${d}"/>`; }); s += `<path class="lt gd" pathLength="1" style="--d:1.9s" d="${sp}"/>`;
   return svg('0 0 584 200', s, 'mark');
 }
-void MACHINES;

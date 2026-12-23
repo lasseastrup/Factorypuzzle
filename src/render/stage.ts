@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import type { Engine, Look } from './engine.ts';
 import { defaultLook } from './engine.ts';
 import { DOME, clamp, smooth } from './land.ts';
-import { GLASS_K, World, childOf, parentOf, type Slot } from './world.ts';
+import { GLASS_K, GLASS_R, World, childOf, parentOf, type Slot } from './world.ts';
 
 /** where the camera is, in terms a person would use */
 export interface Shot { x: number; y: number; z: number; dist: number; pitch: number; yaw: number; roll?: number; fov?: number; aperture?: number }
@@ -92,7 +92,7 @@ export class Stage {
         if (!this.rt || this.rt.width !== W || this.rt.height !== H) { this.rt?.depthTexture?.dispose(); this.rt?.dispose(); this.rt = e.sceneTarget(W, H, e.q.msaa ? 4 : 0); }
         const m = w.inward(), ic = this.inner, k = 1 / GLASS_K; ic.position.copy(this.cam.position).applyMatrix4(m); ic.quaternion.copy(this.cam.quaternion); ic.fov = this.cam.fov; ic.aspect = this.cam.aspect; ic.near = Math.max(1, this.cam.near * k); ic.far = this.cam.far * k; ic.updateProjectionMatrix(); ic.updateMatrixWorld();
         const inF = focus.clone().applyMatrix4(m), id = ic.position.length(); if (inF.length() > DOME * 0.7) inF.set(0, 0, 0); if (inn.glassU) { inn.glassU.uOn.value = 0; inn.glassU.tIn.value = null; /* it may still be holding what we are about to draw on */ }
-        inn.update(ic, inF, id, H, (i, s, ppu) => s.view!.draw({ ppu, fx: null, quiet: true }));
+        inn.update(ic, inF, id, H, (_i, s, ppu) => s.view!.draw({ ppu, fx: null, quiet: true }));
         e.gl.info.reset(); e.gl.setRenderTarget(this.rt); e.gl.setClearColor(0x000000, 1); e.gl.clear(true, true, false); e.gl.render(inn.scene, ic); w.glassU.tIn.value = this.rt.texture; w.glassU.uOn.value = 1; w.glassU.uRes.value.set(e.w, e.h);
       } else w.glassU.uOn.value = 0;
     }
@@ -100,7 +100,12 @@ export class Stage {
     /* a world seen from just outside its own glass is still graded as itself */
     let look = w.look; if (this.portal && near > 0) look = mixLook(w.look, this.portal.look, near); if (this.exposure !== 1) look = { ...look, exposure: look.exposure * this.exposure }; this.lookNow = look;
     const unit = clamp(a.dist / 50, 0.02, 5); const sun = new THREE.Vector3(...w.def.sun).normalize().applyAxisAngle(this.cam.up.set(0, 1, 0), w.turn);
-    e.render({ scene: w.scene, camera: this.cam, look, focus: a.dist, aperture: a.aperture ?? 0.6, unit, sun, shaftCol: new THREE.Color(w.def.sunCol), fade: this.fade, white: this.white }, to);
+    e.render({ scene: w.scene, camera: this.cam, look, focus: this.sharp(w, focus, a.dist), aperture: a.aperture ?? 0.6, unit, sun, shaftCol: new THREE.Color(w.def.sunCol), fade: this.fade, white: this.white }, to);
+  }
+  /** how far away the sharp things are. What is under the glass is painted on the glass, so whoever looks into it from close by has to focus on that, and not on the ground they think they see */
+  private sharp(w: World, on: THREE.Vector3, dist: number) {
+    if (!w.def.dome || !w.glass) return dist; const o = this.cam.position.clone().sub(w.glass.position), f = on.clone().sub(this.cam.position).normalize(), b = o.dot(f), q = b * b - o.lengthSq() + GLASS_R * GLASS_R, k = smooth(30, 11, o.length()) * smooth(8, 5.4, on.distanceTo(w.glass.position));
+    return q > 0 && -b > Math.sqrt(q) ? dist + (Math.max(0.02, -b - Math.sqrt(q)) - dist) * k : dist;
   }
   /** build what will be needed, before it is */
   warm(id: string) { const w = this.get(id); w.update(this.inner, new THREE.Vector3(), 160, 100, (_i, s) => s.view!.draw({ ppu: 2 })); this.engine.gl.compile(w.scene, this.cam); }

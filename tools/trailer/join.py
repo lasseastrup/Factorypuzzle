@@ -1,15 +1,19 @@
-"""Puts the frames in order. Where a frame has several exposures they are added up as light, which is how a shutter does it."""
+"""Puts the frames in order. Where a frame has several exposures they become one blurred one, with what is written on the
+glass laid over it, sharp."""
 import json, os, shutil, subprocess, sys
 from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 from PIL import Image
+from smear import read, smear
 
-FILM, W, H = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]); HZ = 30; SEQ = os.path.join(FILM, 'seq'); LUT = (np.arange(256) / 255.0) ** 2.2
+FILM, W, H = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]); HZ = 30; SEQ = os.path.join(FILM, 'seq')
 
 def one(job):
-    out, src = job
+    out, src = job; glass = [f for f in src if f.endswith('-g.png')]; src = [f for f in src if f not in glass]
     if len(src) == 1 and Image.open(src[0]).size == (W, H): shutil.copyfile(src[0], out); return
-    a = sum(LUT[np.asarray(Image.open(f).convert('RGB'))] for f in src) / len(src); Image.fromarray((np.clip(a, 0, 1) ** (1 / 2.2) * 255 + 0.5).astype(np.uint8)).resize((W, H), Image.LANCZOS).save(out, quality=97, subsampling=0)
+    a = smear(src, (W, H)) if len(src) > 1 else read(src[0], (W, H))
+    if glass: g = np.asarray(Image.open(glass[0]).convert('RGBA').resize((W, H), Image.LANCZOS)).astype(np.float32); k = g[..., 3:] / 255; a = (a * (1 - k) + g[..., :3] * k + 0.5).astype(np.uint8)
+    Image.fromarray(a).save(out, quality=97, subsampling=0)
 
 if __name__ == '__main__':
     shots = json.load(open(os.path.join(FILM, 'list.json')))['shots']; shutil.rmtree(SEQ, ignore_errors=True); os.makedirs(SEQ); jobs = []; n = round(max(s['at'] + s['len'] for s in shots) * HZ)

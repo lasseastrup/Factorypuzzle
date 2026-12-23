@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { defaultLook, type Look } from './engine.ts';
 import { Kit, MAT, P, enamel, glow, make } from './kit.ts';
-import { DOME, bush, boulder, fbm, flower, oak, palm, pine, places, spruce, poplar, scatter, sky, smooth, water, clamp, leaves, type GrassStyle, type GroundStyle, type SkyStyle } from './land.ts';
+import { DOME, bush, boulder, fbm, flower, oak, palm, pine, places, spruce, poplar, scatter, smooth, water, clamp, leaves, type GrassStyle, type GroundStyle, type SkyStyle } from './land.ts';
 import type { World } from './world.ts';
 import { local } from './batch.ts';
 import { MARGIN } from './page.ts';
@@ -24,7 +24,7 @@ export interface WorldDef {
 const n1 = fbm(4, 4, 4, 21), n2 = fbm(4, 4, 5, 77), n3 = fbm(4, 4, 3, 143);
 const N = (x: number, z: number, s = 90) => n1(x / s, z / s), M2 = (x: number, z: number, s = 60) => n2(x / s + 0.3, z / s + 0.7), N3 = (x: number, z: number, s = 40) => n3(x / s, z / s);
 const seg = (x: number, z: number, pts: number[][]) => { let b = 1e9; for (let i = 0; i + 1 < pts.length; i++) { const [ax, az] = pts[i], [bx, bz] = pts[i + 1], dx = bx - ax, dz = bz - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)); b = Math.min(b, Math.hypot(x - ax - dx * t, z - az - dz * t)); } return b; };
-const plain = (c: number) => ({ c, m: 0, r: 0.85, p: P.plain }), rock = (c: number) => ({ c, m: 0, r: 0.9, p: P.stone });
+const rock = (c: number) => ({ c, m: 0, r: 0.9, p: P.stone });
 
 /* ------------------------------------------------------------------------------- things that fly */
 
@@ -155,7 +155,7 @@ const MEADOW: WorldDef = {
     w.add3(flyers(46, { x: 0, z: 0, r: 60, y: 1.5, dy: 0.8, size: 0.13, speed: 1.6, flap: 24, flutter: 1, cols: [0xffb52e, 0xf6f0e0, 0x7aa6ff, 0xff7a4a] })); w.add3(flyers(26, { x: -10, z: -50, r: 70, y: 26, dy: 5, size: 0.75, speed: 8, flap: 7, cols: [0x3a3430, 0x4a4038] }));
     w.add3(motes(260, { box: 70, h: 9, size: 0.05, fall: -0.05, drift: 0.35, col: 0xffe9b8, a: 0.7, glow: 1.6, twinkle: 0.6 }));
     const fox = new Fox(w, [[-58, 34], [-30, 33], [-16, 14], [8, 11], [26, 32], [60, 30], [64, 6], [58.5, -3], [22, -3], [16, -34], [-24, -34], [-28, -4], [-62, -8], [-66, 14]]); w.fox = fox; w.each((t, dt) => fox.step(t, dt));
-    w.each((_t, _dt) => { if (Math.random() < 0.05) w.smoke(-96.6, h(-98, -30) + 4.4, -31, 0.4); if (Math.random() < 0.05) w.smoke(21.4, h(20, -62) + 4.4, -62.2, 0.4); });
+    w.each((_t, dt) => { if (Math.random() < dt * 5) w.smoke(-96.6, h(-98, -30) + 4.4, -31, 0.55); if (Math.random() < dt * 5) w.smoke(21.4, h(20, -62) + 4.4, -62.2, 0.55); });
   },
 };
 
@@ -182,7 +182,7 @@ const HIGHLANDS: WorldDef = {
     w.lanterns(PATH2, lantern, 9); falls(w, 25, -70, 17, 5.2);
     w.add3(mist(64, { R: 140, y: 2.6, size: 25, a: 0.17, col: 0xd3e2e4, seed: 77 })); w.add3(flyers(9, { x: 10, z: -40, r: 55, y: 30, dy: 5, size: 1.15, speed: 7, flap: 3.2, cols: [0x4a4440, 0x5a4e46] }));
     w.add3(motes(420, { box: 60, h: 14, size: 0.022, fall: 3.2, drift: 0.8, col: 0xdfeaf0, a: 0.22 }));
-    w.each(() => { if (Math.random() < 0.06) w.smoke(75, h(74, 6) + 4.4, 5, 0.5); });
+    w.each((_t, dt) => { if (Math.random() < dt * 5) w.smoke(75, h(74, 6) + 4.4, 5, 0.6); });
   },
 };
 /** a waterfall */
@@ -191,7 +191,7 @@ function falls(w: World, x: number, z: number, H: number, W: number) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(ix); g.computeVertexNormals();
   const m = new THREE.ShaderMaterial({ transparent: true, side: THREE.DoubleSide, depthWrite: false, uniforms: { ...U }, vertexShader: 'varying vec2 u; varying vec3 w; void main(){ u = uv; w = (modelMatrix * vec4(position, 1.)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); }', fragmentShader: `${GLSL_COMMON} varying vec2 u; varying vec3 w; void main(){ float s = u.y * .06 - uTime * .42; float a = texture2D(uNoise, vec2(u.x * 1.1, s)).r, b = texture2D(uNoise, vec2(u.x * 3.1, s * 2.2 - uTime * .2)).r; float f = smoothstep(.32, .68, a * .6 + b * .45); vec3 c = mix(vec3(.42, .56, .6), vec3(.95, .98, 1.), f) * (uFogCol * .75 + uSunCol * .12); float e = smoothstep(0., .14, u.x) * smoothstep(1., .86, u.x); gl_FragColor = vec4(airlight(c, w), e * (.55 + .45 * f)); }` });
   const q = new THREE.Mesh(g, m); q.renderOrder = 6; w.add3(q);
-  w.each(() => { if (Math.random() < 0.5) w.puff(x + (Math.random() - 0.5) * W, 0.2, z + 4 + Math.random() * 1.6, 1.2, 0.85, 0.2); });
+  w.each((_t, dt) => { if (Math.random() < dt * 30) w.puff(x + (Math.random() - 0.5) * W, 0.2, z + 4 + Math.random() * 1.6, 1.2, 0.85, 0.2); });
 }
 
 const SEA: WorldDef = {
@@ -201,8 +201,8 @@ const SEA: WorldDef = {
   ground: { dry: 0xe2d3b0, lush: 0xe0d2a8, lush2: 0x9db058, earth: 0xdcc9a0, rock: 0x8f857a, path: 0xe0cda0 },
   grass: { dryBase: 0xb29a62, dryTip: 0xdcc88e, base: 0x6b7a36, tip: 0xc2bf62, tip2: 0xe6d484, h: 0.8, hDry: 0.45, w: 0.022, n: 42000, area: 66 },
   look: (L) => { L.exposure = 1.04; L.bloom = 0.5; L.shafts = 0.3; L.sat = 1.3; L.power.set(1.4, 1.4, 1.4); L.slope.set(1.24, 1.24, 1.24); L.shadowTint.set(0.9, 1.0, 1.1); L.lightTint.set(1.05, 1.0, 0.92); },
-  land: (x, z, keep) => {
-    void keep; const isl = (cx: number, cz: number, r: number, top: number) => { const d = Math.hypot(x - cx, z - cz) + (N3(x, z, 26) - 0.5) * r * 0.5; return top * smooth(r, r * 0.45, d) + 5.5 * smooth(r * 1.5, r * 0.8, d); };
+  land: (x, z) => {
+    const isl = (cx: number, cz: number, r: number, top: number) => { const d = Math.hypot(x - cx, z - cz) + (N3(x, z, 26) - 0.5) * r * 0.5; return top * smooth(r, r * 0.45, d) + 5.5 * smooth(r * 1.5, r * 0.8, d); };
     const c = Math.hypot(x, z - 1.2), h = -5.4 + 1.6 * M2(x, z, 50) + Math.max(isl(0, 1.2, 17, 1.0), isl(82, -58, 22, 5), isl(-86, 40, 17, 1.6), isl(-78, -74, 26, 3.4), isl(88, 40, 13, 1.2), isl(16, -78, 15, 1.6), isl(30, 72, 9, 0.8)); const flat = smooth(9, 7, c);
     return [h + (0.9 - h) * flat, smooth(0.6, 1.2, h) * (1 - flat) * smooth(0.36, 0.6, N3(x, z, 20) + 0.1), 0, smooth(0.35, -0.6, h)]; },
   build: (w) => {
@@ -243,7 +243,7 @@ const SNOW: WorldDef = {
     w.solid((k) => { cottage(k, 72, h(72, 8), 8, -1.0, 0x8a6a50, 0x3f4a62, 5); cottage(k, -74, h(-74, 20), 20, 1.0, 0x7a5c48, 0x3f4a62, 5); w.signs(k, PATH4, 0x5a4a3a); });
     w.lanterns(PATH4, lantern, 9); w.posts(lantern); w.lamp(72.6, h(72, 8) + 1.4, 10.4, 1.4);
     w.add3(motes(1500, { box: 56, h: 22, size: 0.05, fall: 0.85, drift: 0.55, col: 0xf0f6ff, a: 0.85 })); w.add3(motes(300, { box: 70, h: 5, size: 0.03, fall: 0.05, drift: 0.3, col: 0xbfe0ff, a: 0.8, glow: 2, twinkle: 1 }));
-    w.each(() => { if (Math.random() < 0.08) w.smoke(73, h(72, 8) + 4.4, 7, 0.3); if (Math.random() < 0.08) w.smoke(-73, h(-74, 20) + 4.4, 21, 0.3); });
+    w.each((_t, dt) => { if (Math.random() < dt * 5) w.smoke(73, h(72, 8) + 4.4, 7, 0.6); if (Math.random() < dt * 5) w.smoke(-73, h(-74, 20) + 4.4, 21, 0.6); });
   },
 };
 

@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import type { Plot } from '../model/types.ts';
 import { ITEMS, type ItemId } from '../sim/defs.ts';
 import { Kit, P } from './kit.ts';
-import { U, dress } from './shade.ts';
+import { dress } from './shade.ts';
 
 export interface PageStyle { paper: number; paper2: number; ink: number; gold: number; rough: number; metal: number; inkGlow: number; goldGlow: number; edge: number; side: number; plank?: boolean; mirror?: number }
 export const STYLES: Record<string, PageStyle> = {
@@ -152,4 +152,3 @@ export class Page {
 let surf: THREE.MeshStandardMaterial | null = null;
 /** the one material nearly everything solid is made of, outside a Batch */
 export function sharedSurf() { return (surf ||= dress(new THREE.MeshStandardMaterial({ vertexColors: true }), { surf: true })); }
-void U;

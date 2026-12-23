@@ -49,8 +49,8 @@ export function contents(g: Game) {
 }
 
 export function codex(g: Game) {
-  const S = g.S, known = new Set<string>(); for (const l of LEVELS) if (g.open(l)) for (const c of l.tray) known.add(c.type); const I = (i: string) => h('img', { src: g.icons.item(i as ItemId), alt: ITEMS[i as ItemId].name, title: ITEMS[i as ItemId].name });
-  const list = (Object.keys(MACHINES) as MachineType[]).filter((t) => known.has(t)); void S;
+  const known = new Set<string>(); for (const l of LEVELS) if (g.open(l)) for (const c of l.tray) known.add(c.type); const I = (i: string) => h('img', { src: g.icons.item(i as ItemId), alt: ITEMS[i as ItemId].name, title: ITEMS[i as ItemId].name });
+  const list = (Object.keys(MACHINES) as MachineType[]).filter((t) => known.has(t));
   g.ui.sheet('The machines', 'What each takes and gives in a minute, at full speed.', [h('div.codex.num', null, list.map((t) => { const m = MACHINES[t]; return h('article', null, h('img', { src: g.icons.machine(t, t === 'bench' ? 'escape' : null), alt: '' }), h('div', null, h('h4', null, m.name), h('p', null, m.blurb), m.recipes.filter((r) => t !== 'bench' || LEVELS.some((l) => g.open(l) && l.tray.some((c) => c.recipe === r.id))).map((r) => h('div.rc', null, Object.keys(r.in).map((i) => [I(i), h('span', null, String((r.in as any)[i]))]), icon('next', 15), Object.keys(r.out).map((i) => [I(i), h('span', null, String((r.out as any)[i]))]))), t === 'drill' ? h('div.rc', null, 'Whatever the seam gives.') : null)); }))], true);
 }
 

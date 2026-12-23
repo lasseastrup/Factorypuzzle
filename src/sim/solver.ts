@@ -150,12 +150,12 @@ export function solve(net: Net, opts: { roomy?: (l: SLink) => boolean } = {}): S
   const room = links.map((l) => !l.wrong && roomy(l));
 
   /* input link per ingredient, output link per product */
-  const inOf = ents.map((e, i) => {
+  const inOf = ents.map((_, i) => {
     const r = rec[i]; if (!r || kind[i] !== 'machine') return null;
     return (Object.keys(r.in) as ItemId[]).map((it) => ({
       it, need: r.in[it]!, ls: inL[i].filter((k) => links[k].item === it && !links[k].wrong) }));
   });
-  const outOf = ents.map((e, i) => {
+  const outOf = ents.map((_, i) => {
     const r = rec[i]; if (!r || kind[i] !== 'machine') return null;
     return (Object.keys(r.out) as ItemId[]).map((it) => ({
       it, make: r.out[it]!, ls: outL[i].filter((k) => links[k].item === it) }));

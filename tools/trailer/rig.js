@@ -18,8 +18,11 @@
     .film .says { bottom: 8.6vh; font: 400 2.9vh/1.5 var(--sans); letter-spacing: .4em; text-indent: .4em; text-transform: uppercase; text-shadow: 0 0 .4vh rgba(6,5,16,.7), 0 0 2vh rgba(6,5,16,.8), 0 0 5vh rgba(6,5,16,.6); }
     .film .end { top: 65.5vh; font: italic 400 3.5vh/1.3 var(--serif); text-shadow: 0 0 2vh rgba(6,5,16,.7); }
     .film .where { top: 73.5vh; font: 400 2vh/1.5 var(--sans); letter-spacing: .34em; text-indent: .34em; text-transform: uppercase; text-shadow: 0 0 2vh rgba(6,5,16,.8); }
-    .film-on .title { padding-bottom: 13vh !important }`;
+    .film-on .title { padding-bottom: 13vh !important }
+    /* what is written stands still while the picture moves, so the two are filmed one at a time */
+    .no-glass .film { opacity: 0 !important } .only-glass, .only-glass body { background: none !important } .only-glass body > :not(.film) { opacity: 0 !important }`;
   document.head.append(css); const glass = document.createElement('div'); glass.className = 'film'; document.body.append(glass); const parts = new Map();
+  F.glass = (how) => { document.documentElement.classList.toggle('no-glass', how === 'off'); document.documentElement.classList.toggle('only-glass', how === 'only'); };
   /** some words, at a given strength */
   F.put = (id, cls, html, a) => { let e = parts.get(id); if (!(a > 0.002)) { if (e) { e.remove(); parts.delete(id); } return; } if (!e) { e = document.createElement('div'); e.className = cls; parts.set(id, e); glass.append(e); } if (e.dataset.h !== html) { e.innerHTML = html; e.dataset.h = html; } e.style.opacity = Math.min(1, a).toFixed(3); };
   F.clean = () => { for (const e of parts.values()) e.remove(); parts.clear(); };
