@@ -3,9 +3,9 @@
 
 import type { Card, Level } from '../data/levels.ts';
 import { levelById } from '../data/levels.ts';
-import { ITEMS, MACHINES, type MachineType } from '../sim/defs.ts';
+import { MACHINES, type MachineType } from '../sim/defs.ts';
 import { solvePlot } from '../sim/flatten.ts';
-import { connect, follow, fork, forkCount, instance, move, place, plotAt, putAt, remove, rename, setRecipe, setTier, takes, type Attempt, type Handle, type PlaceArgs, type Rules } from '../model/edit.ts';
+import { connect, follow, fork, instance, move, place, plotAt, putAt, refuse, remove, rename, setRecipe, setTier, type Attempt, type Handle, type PlaceArgs, type Rules } from '../model/edit.ts';
 import { foldLevel, openBox, openLevel, score, solved, verdict } from '../model/level.ts';
 import { pack, unpack } from '../model/pack.ts';
 import { entById, footprint, linkById, type Ent, type Plot } from '../model/types.ts';
@@ -64,11 +64,12 @@ export class Desk {
     this.trial = null; if (!a || !a.ok) { this.shown = this.root; return false; }
     this.past.push(this.snap()); if (this.past.length > 200) this.past.shift(); this.future = []; this.edits++;
     a.carry.forEach((f) => f()); this.adopt(this.path.length ? putAt(this.root, this.path, a.plot) : a.plot);
-    if (this.path.length) { const b = this.boxAt(this.path); if (b?.design && b.def) this.designs[b.design] = b.def; }
+    if (this.path.length) { const b = this.boxAt(this.path); if (b?.design && b.def) { this.designs[b.design] = b.def; /* and any design that has one of these in it */ for (const k in this.designs) if (k !== b.design) this.designs[k] = follow(this.designs[k], b.design, b.def); } }
     this.onChange(why); return true;
   }
   private adopt(root: Plot) { this.root = root; solvePlot(root); this.shown = root; while (this.path.length && !plotAt(root, this.path)) this.path.pop(); }
-  do(f: (p: Plot) => Attempt, why = 'edit'): Attempt { const a = this.within(f(this.plot)); if (a.ok) this.commit(a, why); else this.forget(); return a; }
+  do(f: (p: Plot) => Attempt, why = 'edit'): Attempt { if (this.sealed) return this.not('Folded pages are only for looking at.'); const a = this.within(f(this.plot)); if (a.ok) this.commit(a, why); else this.forget(); return a; }
+  private not(why: string): Attempt { this.forget(); return refuse(this.plot, why); }
   get canUndo() { return this.past.length > 0; } get canRedo() { return this.future.length > 0; }
   undo() { const s = this.past.pop(); if (!s) return false; this.future.push(this.snap()); this.undos++; this.back(s); this.onChange('undo'); return true; }
   redo() { const s = this.future.pop(); if (!s) return false; this.past.push(this.snap()); this.back(s); this.onChange('redo'); return true; }
@@ -81,7 +82,7 @@ export class Desk {
   connect(a: Handle, b: Handle, tier: number, stroke?: number[]) { return connect(this.plot, a, b, { tier, stroke, rules: this.rules }); }
   place(q: PlaceArgs) { return place(this.plot, q, this.rules); }
   move(id: string, x: number, z: number, rot?: number) { return move(this.plot, id, x, z, rot); }
-  remove(id: string) { return this.do((p) => remove(p, id), 'remove'); }
+  remove(id: string) { const t = this.ent(id)?.type; if ((t === 'termIn' || t === 'termOut') && this.plot.ents.filter((e) => e.type === t).length < 2) return this.not('A box needs a way in and a way out.'); return this.do((p) => remove(p, id), 'remove'); }
   tier(id: string, t: number) { return this.do((p) => setTier(p, id, t), 'tier'); }
   recipe(id: string, r: string) { return this.do((p) => setRecipe(p, id, r), 'recipe'); }
   turn(id: string) { const e = this.ent(id); if (!e) return null; for (let i = 1; i < 4; i++) { const r = this.do((p) => move(p, id, e.x, e.z, (e.rot + i) % 4), 'turn'); if (r.ok) return r; if (i === 3) return r; } return null; }
@@ -115,11 +116,19 @@ export class Desk {
       const r = c.recipe ? m.recipes.find((q) => q.id === c.recipe) : null;
       out.push({ ...c, key: c.type + (c.recipe ? ':' + c.recipe : ''), name: m.name, left, note: r ? r.label : undefined });
     }
-    if (this.level.boxes) for (const n of Object.keys(this.designs)) { if (this.boxAt(this.path)?.design === n) continue; out.push({ type: 'box', key: 'design:' + n, name: n, design: n, def: this.designs[n], count: p.ents.filter((e) => e.design === n).length }); }
+    /* not the boxes we are in, nor any that has one of those in it: nothing may end up inside itself by way of something else */
+    const open = this.path.map((_, i) => this.boxAt(this.path.slice(0, i + 1))?.design), holds = (q: Plot): boolean => q.ents.some((e) => !!e.def && (open.includes(e.design) || holds(e.def)));
+    if (this.level.boxes) for (const n of Object.keys(this.designs)) { if (this.path.length && (open.includes(n) || holds(this.designs[n]))) continue; out.push({ type: 'box', key: 'design:' + n, name: n, design: n, def: this.designs[n], count: p.ents.filter((e) => e.design === n).length }); }
     return out;
   }
   private folds = new Map<string, Plot>();
-  folded(id: string): Plot { let f = this.folds.get(id); if (!f) { const done = this.finished(id); f = foldLevel(done && verdict(done).ok ? done : solved(id).plot); this.folds.set(id, f); } return f; }
+  /** A finished page, folded up: the player's own, if it will do. An answer that leans on a full belt may share out
+      differently when less comes in, and then this page could not be finished with it, so it is tried first. */
+  folded(id: string): Plot {
+    const was = this.folds.get(id); if (was) return was; let f = foldLevel(solved(id).plot); const own = this.finished(id);
+    if (own) { solvePlot(own); if (verdict(own).ok) { const mine = foldLevel(own), t = instance(solved(this.level.id).plot), b = t.ents.find((e) => !!e.def?.golden); if (b) { b.def = mine; solvePlot(t); } if (!b || verdict(t).ok) f = mine; } }
+    this.folds.set(id, f); return f;
+  }
   /** what placing a card would mean */
   args(c: TrayCard, x: number, z: number, rot = 0): PlaceArgs {
     const q: PlaceArgs = { type: c.type, x, z, rot, recipe: c.recipe ?? null };
@@ -156,4 +165,3 @@ export class Desk {
     return p;
   }
 }
-void takes; void forkCount; void follow; void ITEMS;

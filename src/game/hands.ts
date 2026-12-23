@@ -30,7 +30,7 @@ export class Hands {
     this.g = g; const c = g.canvas, on = (t: EventTarget, k: string, f: (e: any) => void, o?: any) => t.addEventListener(k, f, o);
     on(c, 'pointerdown', (e) => this.down(e)); on(window, 'pointermove', (e) => this.drag(e)); on(window, 'pointerup', (e) => this.up(e)); on(window, 'pointercancel', (e) => this.lost(e));
     on(c, 'wheel', (e: WheelEvent) => { e.preventDefault(); g.sound.unlock(); const d = e.deltaY * (e.deltaMode === 1 ? 18 : e.deltaMode === 2 ? 300 : 1) * (e.ctrlKey ? 4 : 1); g.zoom(Math.exp(clamp(d, -160, 160) * 0.0017), e.clientX, e.clientY); }, { passive: false });
-    on(c, 'contextmenu', (e) => e.preventDefault()); on(window, 'blur', () => this.cancel(true)); on(window, 'keydown', (e) => this.key(e)); on(window, 'keyup', (e) => this.keys.delete(e.key.toLowerCase())); on(document, 'pointerleave', () => { this.mouse.over = false; });
+    on(c, 'contextmenu', (e) => e.preventDefault()); on(window, 'blur', () => this.cancel(true)); on(window, 'keydown', (e) => this.key(e)); on(window, 'keyup', (e) => { const k = e.key.toLowerCase(); this.keys.delete(k); if (k === '=' || k === '+') { this.keys.delete('='); this.keys.delete('+'); } }); on(document, 'pointerleave', () => { this.mouse.over = false; });
     for (const k of ['gesturestart', 'gesturechange']) on(document, k, (e) => e.preventDefault());
   }
   get busy() { return this.mode === 'belt' || this.mode === 'move' || this.mode === 'carry' || !!this.fan; }
@@ -41,14 +41,14 @@ export class Hands {
     const g = this.g, d = g.desk, v = g.view, none: Hit = { ent: null, link: null, x: 0, z: 0, ppm: 20 }; if (!d || !v) return none;
     const M = d.path.length ? v.frameOf(d.path) : v.M, inv = M.clone().invert(), k = new THREE.Vector3().setFromMatrixColumn(M, 0).length(), r = g.stage.ray(px, py), o = r.origin.clone().applyMatrix4(inv), q = r.direction.clone().transformDirection(inv); if (q.y > -0.02) return none;
     const at = (y: number) => { const t = (y - o.y) / q.y; return [o.x + q.x * t, o.z + q.z * t]; }, [x, z] = at(BELT_Y), ppm = (g.stage.cssH / (2 * Math.tan((g.stage.cam.fov * Math.PI) / 360) * r.origin.distanceTo(new THREE.Vector3(x, 0, z).applyMatrix4(M)))) * k, slack = (touch ? 20 : 9) / ppm;
-    let best = Infinity, ent: Ent | null = null; const p = d.view;
+    let best = Infinity, ent: Ent | null = null; const p = d.plot;
     for (const e of p.ents) {
       if (e.type === 'junction') continue; const f = footprint(e), H = TALL[e.type] ?? 2; let t0 = 0, t1 = 1e9;
       for (const [a, b, lo, hi] of [[o.x, q.x, e.x - f.w / 2, e.x + f.w / 2], [o.y, q.y, 0, H], [o.z, q.z, e.z - f.h / 2, e.z + f.h / 2]]) { if (Math.abs(b) < 1e-9) { if (a < lo || a > hi) t1 = -1; continue; } const u = (lo - a) / b, w = (hi - a) / b; t0 = Math.max(t0, Math.min(u, w)); t1 = Math.min(t1, Math.max(u, w)); }
       if (t1 >= t0 && t0 < best) { best = t0; ent = e; }
     }
     if (!ent) { let n = Math.max(0.55, slack * 1.5); for (const e of p.ents) if (e.type === 'junction') { const s = Math.hypot(e.x - x, e.z - z); if (s < n) { n = s; ent = e; } } }
-    let link: string | null = null; if (!ent) { let n = Math.max(0.42, slack); for (const l of p.links) { if (d.trial?.fresh.has(l.id)) continue; const s = nearest(l.path, x, z).d; if (s < n) { n = s; link = l.id; } } }
+    let link: string | null = null; if (!ent) { let n = Math.max(0.42, slack); for (const l of p.links) { const s = nearest(l.path, x, z).d; if (s < n) { n = s; link = l.id; } } }
     if (!ent && !link) { let n = slack; for (const e of p.ents) { const f = footprint(e), s = Math.hypot(Math.max(0, Math.abs(x - e.x) - f.w / 2), Math.max(0, Math.abs(z - e.z) - f.h / 2)); if (s < n) { n = s; ent = e; } } }
     const h: Hit = { ent: ent?.id || null, link, x, z, ppm };
     if (ent?.type === 'box') { const ports = boxPorts(ent, p); let n = Infinity; for (const u of ports) { const s = Math.hypot(u.x - x, u.z - z); if (s < n) { n = s; h.port = u.index; } } if (ports.filter((u) => u.way === 'out').length < 2 && ports.filter((u) => u.way === 'in').length < 2) h.port = undefined; }
@@ -87,14 +87,14 @@ export class Hands {
     if (h.ent && g.select === h.ent && this.movable(h.ent)) return this.grab(h.ent, q); if (!h.ent && !h.link) return;
     this.mode = 'belt'; this.from = this.handle(h); this.stroke = [h.x, h.z]; this.plan = null; this.loose = false; this.why = ''; g.pick(null); g.sound.ui('draw');
   }
-  private grab(id: string, q: Ptr) { const g = this.g, e = g.desk!.ent(id)!, f = this.floor(q.x0, q.y0) || [e.x, e.z]; this.mode = 'move'; this.moving = id; this.off = { x: e.x - f[0], z: e.z - f[1] }; this.dirty = true; g.pick(null); g.sound.ui('lift'); navigator.vibrate?.(12); }
+  private grab(id: string, q: Ptr) { const g = this.g, e = g.desk!.ent(id)!, f = this.floor(q.x0, q.y0) || [e.x, e.z]; this.mode = 'move'; this.moving = id; g.rot = 0; this.off = { x: e.x - f[0], z: e.z - f[1] }; this.dirty = true; g.pick(null); g.sound.ui('lift'); navigator.vibrate?.(12); }
 
   private up(e: PointerEvent) {
     const q = this.p.get(e.pointerId); if (!q) return; this.p.delete(e.pointerId); if (Number.isFinite(e.clientX)) { q.x = e.clientX; q.y = e.clientY; } const g = this.g;
     if (this.mode === 'pinch') { if (this.p.size === 1) { this.mode = 'pan'; this.lead = [...this.p.values()][0]; } else if (!this.p.size) this.mode = 'none'; else this.rest(); return; }
     if (q !== this.lead) return; const m = this.mode; if (m === 'belt' || m === 'move' || m === 'carry') { this.dirty = true; this.follow(); } this.mode = 'none'; this.lead = null;
     if (m === 'press') this.tap(q, e); else if (m === 'lift') g.arm(g.armed?.key === this.card!.key ? null : this.card); else if (m === 'belt') this.endBelt(q); else if (m === 'move') this.endMove(q);
-    else if (m === 'carry') { const over = document.elementFromPoint(q.x, q.y) === g.canvas, tap = q.touch && Math.hypot(q.x - q.x0, q.y - q.y0) < 10; void tap; if (over || this.plan) this.set(this.plan, e.shiftKey); else { g.unarm(); g.desk?.forget(); } g.ui.note(null); }
+    else if (m === 'carry') { const over = document.elementFromPoint(q.x, q.y) === g.canvas, tap = q.touch && Math.hypot(q.x - q.x0, q.y - q.y0) < 10; if (tap) this.ghost(q.x, q.y); if (over || this.plan) this.set(this.plan, e.shiftKey); else { g.unarm(); g.desk?.forget(); } g.ui.note(null); }
     this.wire = null; this.hit = null;
   }
   private lost(e: PointerEvent) { if (this.p.has(e.pointerId)) this.cancel(); }
@@ -179,12 +179,12 @@ export class Hands {
   /* ------------------------------------------------------------------------ keys */
 
   private key(e: KeyboardEvent) {
-    const g = this.g, t = e.target as HTMLElement; if (t.matches?.('input, textarea')) return; const k = e.key.toLowerCase(), cmd = e.ctrlKey || e.metaKey;
+    const g = this.g, t = e.target as HTMLElement; if (t.matches?.('input, textarea')) return; const k = e.key.toLowerCase(), cmd = e.ctrlKey || e.metaKey; if (this.busy && k !== 'escape' && (k !== 'r' || cmd)) return;
     if (cmd) { if (k === 'z') { e.preventDefault(); g.ask(e.shiftKey ? 'redo' : 'undo'); } else if (k === 'y') { e.preventDefault(); g.ask('redo'); } return; }
     if (k === 'escape') { e.preventDefault(); if (g.ui.sheetOpen) g.ui.closeSheet(); else if (g.photo) g.director.photo(false); else if (this.busy) this.cancel(); else if (g.armed) g.unarm(); else if (g.select) g.pick(null); else if (!g.ui.titleOpen) g.back(); return; }
     if (g.ui.sheetOpen || g.ui.titleOpen || e.altKey) return; if (g.cine) { if (k === ' ' || k === 'enter') { e.preventDefault(); if (!e.repeat) g.ask('skip'); } return; } if ((k === ' ' || k === 'enter') && t.matches?.('button, [role=button]')) return;
     if (['arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'w', 'a', 's', 'd', '+', '=', '-'].includes(k)) { this.keys.add(k); if (k.startsWith('arrow')) e.preventDefault(); return; } if (e.repeat) return;
-    const d = g.desk; if (/^[1-9]$/.test(k) && d && !d.sealed) { const c = d.cards()[+k - 1]; if (c) g.arm(g.armed?.key === c.key ? null : c); return; }
+    const d = g.desk; if (/^[1-9]$/.test(k) && d && !d.sealed) { const c = g.tray()[+k - 1]; if (c) g.arm(g.armed?.key === c.key ? null : c); return; }
     switch (k) {
       case 'r': if (g.armed || this.mode === 'move') { g.rot = (g.rot + 1) % 4; this.ghostKey = ''; this.dirty = true; g.sound.ui('turn'); } else if (g.select) g.act('turn'); else if (g.hover && d?.ent(g.hover)) { g.pick(g.hover); g.act('turn'); } break;
       case 'delete': case 'backspace': case 'x': if (g.select || g.hover) { if (!g.select) g.pick(g.hover); g.act('bin'); } break;

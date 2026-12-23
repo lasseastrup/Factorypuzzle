@@ -24,7 +24,7 @@ const LOOK = 0.13;            // how early a stroke is announced, so audio can b
 export const FALL = 0.26;     // least time from belt end to bell
 const CRADLE = 4.2;           // things a bell will keep waiting for the beat
 
-export interface LinkRT { it: number[]; tok: number; sent: number; backed: boolean; stamp: number; item: ItemId | null }
+export interface LinkRT { it: number[]; tok: number; sent: number; backed: boolean; stamp: number; item: ItemId | null; since: number | null /* since when the first in the queue has been standing at the end */ }
 export interface EntRT {
   p: number;                                  // progress, in minutes of running
   t: number;                                  // time progress is valid at
@@ -46,7 +46,7 @@ export type SimEvent =
   | { k: 'eat'; ent: HEnt; item: ItemId; t: number }
   | { k: 'drop'; ent: HEnt; item: ItemId; t: number; land: number; link: HLink; extra: boolean; n: number };
 
-const linkRT = (l: HLink): LinkRT => ((l as any).rt ||= { it: [], tok: BURST, sent: 0, backed: false, stamp: 0, item: null });
+const linkRT = (l: HLink): LinkRT => ((l as any).rt ||= { it: [], tok: BURST, sent: 0, backed: false, stamp: 0, item: null, since: null });
 export const rtOfLink = linkRT;
 export const rtOfEnt = (e: HEnt): EntRT => ((e as any).rt ||= {
   p: 0, t: 0, run: false, wait: 'start', arr: {}, eaten: {}, made: {}, last: -99, next: Infinity, told: -1, duty: 0,
@@ -174,7 +174,8 @@ export class Transport {
       if (i > 0) p = Math.min(p, it[i - 1] - JAM);
       else if (p >= k.len) {
         const ta = Math.min(t1, t1 - (p - k.len) / k.v);
-        if (this.handOver(k, ta, it[i] >= k.len - 1e-9 ? t1 : ta)) { it.shift(); i--; continue; }
+        if (this.handOver(k, ta, it[i] >= k.len - 1e-9 ? t1 : ta)) { it.shift(); rt.since = null; i--; continue; }
+        if (it[i] < k.len - 1e-9 || rt.since == null) rt.since = ta;
         p = k.len;
       }
       it[i] = Math.max(p, it[i]);
@@ -188,6 +189,8 @@ export class Transport {
     switch (n.kind) {
       case 'junction': case 'term': {
         if (!n.outs.length) return false;
+        /* whoever has waited longest goes first. Otherwise the same belt always would, and the rest would starve. */
+        for (const o of n.ins) if (o !== k && !o.l.wrong && o.rt.it.length && o.rt.it[0] >= o.len - 1e-9 && (o.rt.since ?? 0) < (k.rt.since ?? this.t)) return false;
         let top = 0;
         for (const o of n.outs) top = Math.max(top, o.rt.sent);
         let best: Lk | null = null;

@@ -54,7 +54,7 @@ export class Director {
 
   /** what stands behind the title */
   cover() {
-    const g = this.g, S = g.S, fresh = !Object.keys(S.done).length && !S.flags.begun; const cur = g.current(), wid = g.ended ? 'meadow' : cur ? ORDER[cur.world] : 'meadow'; g.worldId = wid; g.ui.world(wid); g.stage.enter(wid); const w = g.world;
+    const g = this.g, S = g.S, fresh = !Object.keys(S.done).length && !S.flags.begun; const cur = g.current(); let k = cur ? cur.world : 0; /* still standing in a world that is finished */ if (k && LEVELS.indexOf(cur!) === START[k] && !S.flags['out.' + ORDER[k - 1]]) k--; const wid = g.ended ? 'meadow' : ORDER[k]; g.worldId = wid; g.ui.world(wid); g.stage.enter(wid); const w = g.world;
     if (fresh) { /* the way it should be */ LEVELS.slice(0, 6).forEach((l, i) => { w.open(i, solved(l.id).plot, g.printOf(l), true); }); w.lifeAll = 1; }
     const n = innerWidth < innerHeight, at: Record<string, any> = { meadow: { x: 0, y: 8, z: 16, dist: 70, pitch: 0.17, yaw: 0.5 }, highlands: { x: 0, y: 8, z: 10, dist: 74, pitch: 0.17, yaw: -0.5 }, sea: { x: 0, y: 6, z: 8, dist: 72, pitch: 0.2, yaw: -0.4 }, snow: { x: -6, y: 7, z: 0, dist: 78, pitch: 0.17, yaw: 0.9 }, void: { x: 0, y: 1, z: 0, dist: 52, pitch: 0.4, yaw: 0.6 } };
     const s = at[wid]; this.tdist = s.dist * (n ? 1.35 : 1); g.stage.ease = 1.2; g.stage.cut({ ...s, dist: this.tdist, roll: 0, fov: 24, aperture: 0.75 }); for (let i = 0; i < 45 * 12; i++) { const h = 1 / 12; for (const q of g.stage.worlds.values()) q.simulate(h, -1, () => {}); g.clock += h; } w.fx.clear?.();
@@ -65,7 +65,7 @@ export class Director {
     const g = this.g, S = g.S, fresh = !Object.keys(S.done).length && !S.flags.begun; g.ui.title(null); g.sound.scene('begin'); S.flags.begun = 1; g.store.touch();
     if (fresh) { void this.prologue(); return; }
     if (g.ended) { this.run(async (q) => { this.hush(); g.above(g.worldId, 1.6, 118); if (g.store.once('after.back')) await g.story.tell('after.back', { flow: q, lead: 1 }); this.hush(false); }); return; }
-    const cur = g.current(), i = cur ? g.levelsOf(g.worldId).indexOf(cur) : -1; if (i >= 0) { g.take(i, true, 1.1); if (cur) setTimeout(() => this.greet(cur, true), 900); } else { g.above(); g.dress(); }
+    if (this.closing()) return; const cur = g.current(), i = cur ? g.levelsOf(g.worldId).indexOf(cur) : -1; if (i >= 0) { g.take(i, true, 1.1); if (cur) setTimeout(() => this.greet(cur, true), 900); } else { g.above(); g.dress(); }
   }
   /** It was all here once. */
   private async prologue() {
@@ -125,14 +125,14 @@ export class Director {
     const show = () => { g.ui.won({ title: first ? l.title : 'Better', line: x && first ? running(g) : less ? 'That is fewer than the manual uses.' : fresh.every(Boolean) ? 'Exactly as the manual would have it.' : first ? 'The shape has closed.' : 'One more jewel.', rows: [{ label: 'machines', got: String(score.machines), par: String(p.machines), on: d.jewels[0], fresh: fresh[0] }, { label: 'metres of belt', got: fmt(score.belt), par: fmt(p.belt), on: d.jewels[1], fresh: fresh[1] }, { label: 'ore a minute', got: fmt(score.ore), par: fmt(p.ore), on: d.jewels[2], fresh: fresh[2] }], next: x ? 'Copy the result' : first ? (last ? 'Step back' : 'Next page') : nx && g.S.done[nx.id] === undefined ? 'Next page' : null, again: 'Stay' }); g.sound.scene('jewels', d.jewels.filter(Boolean).length); };
     if (!first) { show(); g.dress(); return; }
     this.run(async (q) => {
-      this.hush(); g.wind(false); g.sound.scene('won'); const w = g.world, s = w.slots[g.slot]; w.wake(g.slot); if (!g.S.settings.calm) g.stage.shake = 0.35; const h = g.home!; g.stage.go({ dist: h.dist * 0.94, pitch: 0.66, aperture: 1.1, y: 1 }, 1.3); this.orbit = { yaw: 0.055, dist: 0.002, pitch: 0.62 }; void s;
+      this.hush(); g.wind(false); g.sound.scene('won'); const w = g.world, s = w.slots[g.slot]; w.wake(g.slot); if (!g.S.settings.calm) g.stage.shake = 0.35; const h = g.home!; g.stage.go({ dist: h.dist * 0.94, pitch: 0.66, aperture: 1.1, y: 1 }, 1.3); if (!g.S.settings.calm) this.orbit = { yaw: 0.055, dist: 0.002, pitch: 0.62 }; void s;
       await q.wait(1.5); const talk = g.story.tell(l.id + '.done', { flow: q, lead: 0.2, cls: 'low' }); let shown = false; const panel = () => { if (!shown) { shown = true; g.cine = false; g.ui.hud({ page: true, tray: false, menu: true }); show(); g.dress(); } };
       void (async () => { await q.wait(2.2); panel(); })(); await talk; panel();
       if (l.id === 'three-two-again') { const k = d.edits <= 6 && d.undos === 0 ? 'recall.first' : 'recall.moved'; if (g.S.done['three-two']) await g.story.tell(k, { flow: q, lead: 0.6 }); }
     });
   }
   /** any touch of the camera, or 'Stay' */
-  settle() { if (this.orbit) { this.orbit = null; } }
+  settle() { this.orbit = null; }
 
   ask(k: string, v?: any) {
     const g = this.g; switch (k) {
@@ -159,11 +159,14 @@ export class Director {
 
   /* ------------------------------------------------------------------------ stepping back */
 
+  private told = new Set<string>();
+  /** Every page here is finished, but nobody has seen it from outside yet. True if that is now being talked about. */
+  closing(): boolean { const g = this.g, id = g.worldId; if (id === 'void' || !g.finishedWorld(id) || g.store.flag('out.' + id) || this.told.has(id)) return false; this.lastPage(); return true; }
   /** the last page of a movement has no words on it */
   private lastPage() {
-    const g = this.g, id = g.worldId; this.run(async (q) => {
+    const g = this.g, id = g.worldId; this.told.add(id); this.run(async (q) => {
       g.drop(); this.hush(); g.above(id, 1.5, 120); g.world.wakeAll(); g.sound.scene('world'); await q.wait(2.4); await g.story.tell(id + '.back', { flow: q, gap: 0.8 });
-      g.cine = false; g.dress(); g.ui.setPlacard(null); g.ui.toast(g.ui.touch ? 'Pinch. All the way out.' : 'Scroll. All the way out.', false, 9000); await q.until(() => g.worldId !== id || g.stage.to.dist > 165, 9); if (g.worldId === id) this.leaving(q);
+      g.cine = false; g.dress(); g.ui.setPlacard(null); g.ui.toast(g.ui.touch ? 'Pinch. All the way out.' : 'Scroll. All the way out.', false, 9000); await q.until(() => g.worldId !== id || g.stage.to.dist > 165 || !!g.desk, 9); if (g.worldId === id && !g.desk) this.leaving(q);
     });
   }
   private leaving(_q?: Flow) { const g = this.g; g.ui.toast(null); g.stage.get(parentOf(g.worldId)); this.hush(); g.sound.scene('out'); this.pull = { rate: 0.05, goal: 0.42, k: 1.1, x: 0, y: 0, z: 0, hug: 0.9 }; }

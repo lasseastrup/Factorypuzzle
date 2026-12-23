@@ -33,7 +33,7 @@ async function start() {
   window.__ratio.voices = band.VOICE; window.__ratio.share = () => link(g); window.__ratio.sheets = sheets; window.__ratio.tape = (secs: number, sr = 44100) => { const off = new OfflineAudioContext(2, Math.ceil(secs * sr), sr), o = band.make(S, off); o.unlock(); g.sound = o; return { o, develop: () => off.startRendering() }; };
   await tell('Winding.'); for (const i of Object.keys(ITEMS) as ItemId[]) { icons.item(i); } await wait(); for (const m of Object.keys(MACHINES) as MachineType[]) icons.machine(m); for (const r of ['escape', 'bellows', 'lens']) icons.machine('bench', r); icons.gold();
   await tell('Laying out the pages.'); const { visit } = await import('./game/visit.ts'); if (!(await visit(g))) g.director.cover(); g.tick(0); g.render(); await wait(); g.render();
-  if (!manual) { if (S.quality === 'auto' && !store.data.flags.auto && !Q.has('q')) measure(g, store); run(g); }
+  if (!manual) { if (S.quality === 'auto' && !store.data.flags.auto && !Q.has('q') && !g.extra) measure(g, store); run(g); }
   loading.classList.add('gone'); setTimeout(() => loading.remove(), 1500); window.__ratio.ready = true;
 }
 /** a first guess, from what little a browser will say about itself */

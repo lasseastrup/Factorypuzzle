@@ -35,7 +35,7 @@ export const START = [0, 6, 12, 18, 22, 23];
 export const NUMERAL = ['I', 'II', 'III', 'IV', 'V'], ORDINAL = ['First', 'Second', 'Third', 'Fourth', 'Fifth'];
 const PITCH = 0.98, WIDE = 0.74, TAU = Math.PI * 2, EYE = new THREE.PerspectiveCamera();
 /** a page that is not one of the twenty-three */
-export interface Extra { level: Level; kind: 'daily' | 'visit'; day: string; hint?: string; plot?: Plot }
+export interface Extra { level: Level; kind: 'daily' | 'visit'; day: string; hint?: string; plot?: Plot; of?: string /* the page it is a copy of */ }
 
 export class Game {
   engine: Engine; stage: Stage; ui: UI; icons: Icons; store: Store; sound: Sound; story: Story; director: Director; hands: Hands; canvas: HTMLCanvasElement;
@@ -98,12 +98,12 @@ export class Game {
     if (this.desk && this.slot === i && this.desk.level === l) { this.dress(); if (fly) this.frame(ease); return; }
     this.drop(); this.slot = i; const root = w.slots[i].plot!;
     const d = new Desk(l, root, (id) => { const o = this.S.won[id]; return o ? Desk.load(levelById(id), o) : null; });
-    d.onChange = (why) => this.changed(why); this.desk = d; w.edit(i, d.root); this.tier = l.tiers[0]; this.rot = 0; this.seen = false; this.shutAt = -1; this.ui.forgetCards(); this.S.last = l.id; this.store.touch();
+    d.onChange = (why) => this.changed(why); this.desk = d; w.edit(i, d.root); this.tier = l.tiers[0]; this.rot = 0; this.seen = false; this.shutAt = -1; this.right = 0; this.inside = ''; this.ui.forgetCards(); this.S.last = l.id; this.store.touch();
     for (const q of this.S.designs[l.id] ? Object.entries(this.S.designs[l.id]) : []) { const p = unpack(q[1]); if (p && !d.designs[q[0]]) d.designs[q[0]] = p; }
     this.dress(); if (fly) this.frame(ease); /* in that order: how much room there is depends on the dials */
   }
   /** let go of whatever is in hand */
-  drop() { this.unarm(); this.pick(null); this.hover = null; this.ghosts = []; this.skip = null; this.desk = null; this.slot = -1; this.home = null; this.hands.cancel(); this.ui.won(null); this.ui.toast(null); this.ui.point(null); this.ui.hand(null); this.wind(false); }
+  drop() { this.director.settle(); this.unarm(); this.pick(null); this.hover = null; this.ghosts = []; this.skip = null; this.desk = null; this.slot = -1; this.home = null; this.hands.cancel(); this.ui.won(null); this.ui.toast(null); this.ui.point(null); this.ui.hand(null); this.wind(false); }
 
   /** the words and dials for the page in hand */
   dress() {
@@ -116,12 +116,16 @@ export class Game {
     this.ui.hud({ page, tray: page && !d!.sealed && !this.ui.wonOpen, labels: !d && !this.cine && !this.photo && !this.ui.titleOpen, menu: !this.cine && !this.photo && !this.ui.titleOpen });
     if (!d && !this.cine && !this.ui.titleOpen) this.label(); else if (d || this.ui.titleOpen) this.ui.setPlacard(null);
   }
-  cards(force = false) { const d = this.desk; if (d) this.ui.cards(d.sealed ? [] : d.cards().filter((c) => !(c.type === 'box' && !c.design && !c.fold && !c.self && d.path.length >= 3)), d.sealed ? [] : d.level.tiers, this.tier, force); }
+  /** what there is to choose from. This page is not mentioned until it is needed, and boxes only go so deep. */
+  tray() { const d = this.desk!, own = this.director.offered || !!this.hint.get('self') || !!this.S.done.self; return d.sealed ? [] : d.cards().filter((c) => !(c.self && !own) && !(c.type === 'box' && !c.design && !c.fold && !c.self && d.path.length >= 3)); }
+  cards(force = false) { const d = this.desk; if (d) this.ui.cards(this.tray(), d.sealed ? [] : d.level.tiers, this.tier, force); }
   buttons() { const d = this.desk; if (d) this.ui.btns({ undo: d.canUndo, redo: d.canRedo, hint: (this.hint.get(d.level.id) || 0) > 0, rates: this.rates, wind: this.speedTo > 1 }); }
 
+  /** a page that has been earned stands there, however the one before it was left */
+  raise() { const w = this.world; this.levelsOf(this.worldId).forEach((l, i) => { if (this.open(l) && !w.slots[i].view) { this.lay(w, i, l, false); this.sound.scene('rise'); } }); }
   /** names over the pages, seen from above */
   label() {
-    const id = this.worldId, k = this.worldIndex(), L = this.levelsOf(id), cur = this.current(), w = this.world; this.labelled = [];
+    const id = this.worldId, k = this.worldIndex(), L = this.levelsOf(id), cur = this.current(), w = this.world; this.labelled = []; this.raise();
     const list = L.flatMap((l, i) => { if (!w.slots[i].view) return []; this.labelled.push(i); const d = this.S.done[l.id]; return [{ i, title: l.title, folio: String(START[k] + i + 1), jewels: d ? d.jewels : null, next: cur === l }]; });
     if (id === 'void' && w.slots[1]?.view) { this.labelled.push(1); list.push({ i: 1, title: ATELIER.title, folio: '', jewels: null, next: false }); }
     if (w.slots[6]?.view && this.extra) { this.labelled.push(6); list.push({ i: 6, title: this.extra.level.title, folio: this.extra.day, jewels: null, next: false }); }
@@ -166,12 +170,12 @@ export class Game {
     if (d) { this.leavePage(); return; }
     if (this.mayLeave(this.worldId)) void this.director.stepOut();
   }
-  leavePage() { if (this.director.coaching) this.director.stopCoach(); this.story.stop(); this.drop(); this.above(); this.sound.ui('out'); this.dress(); }
+  leavePage() { if (this.director.coaching) this.director.stopCoach(); this.story.stop(); if (this.director.closing()) return; this.drop(); this.raise(); this.above(); this.sound.ui('out'); this.dress(); }
   enterBox(id: string) { const d = this.desk!; if (this.director.busy || !d.enter(id)) return false; this.unarm(); this.pick(null); this.sound.ui('enter'); return true; }
 
   /** wheel and pinch: everything between the inside of a box and the next world out is one movement */
   zoom(k: number, px: number, py: number) {
-    if (this.cine || this.ui.titleOpen) return; const T = this.stage.to, d = this.desk; this.stage.ease = 0.16;
+    if (this.cine || this.ui.titleOpen) return; this.director.settle(); const T = this.stage.to, d = this.desk; this.stage.ease = 0.16;
     if (d && this.home) {
       const lo = this.home.dist * 0.2, hi = this.home.dist * 1.55, want = T.dist * k; if (k > 1 && want > hi) { this.back(); return; }
       if (k < 1 && want < lo * 1.6) { const h = this.hands.at(px, py), e = h.ent && d.ent(h.ent); if (e && e.type === 'box' && (e.def || e.self) && this.enterBox(e.id)) return; }
@@ -193,10 +197,10 @@ export class Game {
   go(i: number, ease = 0.6) { if (this.cine) return; this.sound.ui('in'); const l = this.levelAt(this.worldId, i); this.take(i, true, ease); if (l && !this.S.done[l.id]) this.director.greet(l); else if (this.worldId === 'void' && i === 1) this.director.greetAtelier(); }
   /** drag the ground */
   pan(x0: number, y0: number, x1: number, y1: number) {
-    if (this.cine) return; const T = this.stage.to, y = this.desk ? this.frameY() : 0.5, a = this.stage.ground(x0, y0, y, T), b = this.stage.ground(x1, y1, y, T); if (!a || !b) return; this.stage.ease = 0.07; T.x += clamp(a.x - b.x, -T.dist, T.dist); T.z += clamp(a.z - b.z, -T.dist, T.dist); if (this.desk) this.hold(); else this.roam();
+    if (this.cine) return; this.director.settle(); const T = this.stage.to, y = this.desk ? this.frameY() : 0.5, a = this.stage.ground(x0, y0, y, T), b = this.stage.ground(x1, y1, y, T); if (!a || !b) return; this.stage.ease = 0.07; T.x += clamp(a.x - b.x, -T.dist, T.dist); T.z += clamp(a.z - b.z, -T.dist, T.dist); if (this.desk) this.hold(); else this.roam();
   }
   /** lean and turn a little; it springs back when you leave */
-  orbit(dx: number, dy: number) { if (this.cine) return; const T = this.stage.to; this.stage.ease = 0.1; this.look.yaw = clamp(this.look.yaw - dx * 0.005, -0.9, 0.9); T.yaw = (this.home && this.desk ? this.home.yaw : 0) + this.look.yaw; T.pitch = clamp(T.pitch + dy * 0.004, 0.36, 1.45); }
+  orbit(dx: number, dy: number) { if (this.cine) return; this.director.settle(); const T = this.stage.to; this.stage.ease = 0.1; this.look.yaw = clamp(this.look.yaw - dx * 0.005, -0.9, 0.9); T.yaw = (this.home && this.desk ? this.home.yaw : 0) + this.look.yaw; T.pitch = clamp(T.pitch + dy * 0.004, 0.36, 1.45); }
   private hold() { const T = this.stage.to, d = this.desk!, M = this.frameMatrix(), k = new THREE.Vector3().setFromMatrixColumn(M, 0).length(), p = d.plot, c = new THREE.Vector3(p.w / 2, 0, p.h / 2).applyMatrix4(M), R = Math.max(p.w, p.h) * 0.62 * k; T.x = clamp(T.x, c.x - R, c.x + R); T.z = clamp(T.z, c.z - R, c.z + R); }
   private roam() { const T = this.stage.to, R = this.mayLeave(this.worldId) ? 90 : 78, r = Math.hypot(T.x, T.z); if (r > R) { T.x *= R / r; T.z *= R / r; } if (T.dist > 120) { const q = smooth(120, 170, T.dist) * 0.25; T.x *= 1 - q; T.z *= 1 - q; } T.pitch += (WIDE - T.pitch) * 0.2; }
 
@@ -266,10 +270,11 @@ export class Game {
   private changed(why: string) {
     const d = this.desk!; const w = this.world; w.edit(this.slot, d.root); this.ghosts = []; this.skip = null;
     if (this.select && !d.ent(this.select) && !d.link(this.select)) this.pick(null); this.hover = null;
-    if (why === 'enter' || why === 'leave') { this.dress(); this.frame(0.5); }
+    /* undoing may go through the side of a box */ const at = d.path.join('/'); if (at !== this.inside || why === 'enter' || why === 'leave') { this.inside = at; this.dress(); this.frame(0.5); }
+    this.drawing.key = ''; if (why === 'undo' || why === 'redo' || why === 'clear') { this.hands.cancel(); if (this.armed?.design && !d.designs[this.armed.design]) this.unarm(); }
     if (d.path.length === 0 && this.stage.to.dist < 6) this.frame(0.5);
     if (this.extra?.kind === 'visit' && d.level === this.extra.level) this.extra.plot = d.root; else { this.S.plots[d.level.id] = d.save(); if (Object.keys(d.designs).length) { const o: any = {}; for (const k in d.designs) o[k] = pack(d.designs[k]); this.S.designs[d.level.id] = o; } this.store.touch(); } this.cards(); this.buttons();
-    if (why !== 'enter' && why !== 'leave') { this.shutAt = -1; this.seen = false; if (this.ui.wonOpen) { this.ui.won(null); this.dress(); } }
+    if (why !== 'enter' && why !== 'leave') { this.shutAt = -1; this.right = 0; this.seen = false; if (this.ui.wonOpen) { this.director.settle(); this.ui.won(null); this.dress(); } }
     if (why === 'undo' && d.undos === 12) this.story.bark('bark.undo'); this.director.edited(why);
   }
 
@@ -285,7 +290,7 @@ export class Game {
   private blueprint() {
     const d = this.desk!, n = this.hint.get(d.level.id) || 0, key = `${d.level.id},${n},${d.edits},${d.path.join('/')}`, B = this.drawing; if (B.key === key) return B; B.key = key; B.ghosts = []; B.plan = null; if (n < 2) return B;
     const S = solved(d.level.id); let q: Plot | null = S.plot; if (d.path.length) { const b = d.boxAt(d.path); if (d.sealed || !b?.design) return B; const s = S.plot.ents.find((e) => e.type === 'box' && e.def && !e.def.golden); q = s ? (s.def as Plot) : null; } if (!q) return B;
-    /* who here is who there */ const p = d.view, who = new Map<string, string>(); for (const e of q.ents) { const o = p.ents.find((o) => o.type === e.type && Math.hypot(o.x - e.x, o.z - e.z) < 1.1); if (o) who.set(e.id, o.id); else if (!e.fixed && e.type !== 'junction' && MACHINES[e.type].kind !== 'term') B.ghosts.push({ type: e.type, x: e.x, z: e.z, rot: e.rot, item: e.recipe as ItemId, def: e.def as Plot, self: e.self, ok: true, blue: true, a: 0.8 }); }
+    /* who here is who there */ const p = d.plot, who = new Map<string, string>(); for (const e of q.ents) { const o = p.ents.find((o) => o.type === e.type && Math.hypot(o.x - e.x, o.z - e.z) < 1.1); if (o) who.set(e.id, o.id); else if (!e.fixed && e.type !== 'junction' && MACHINES[e.type].kind !== 'term') B.ghosts.push({ type: e.type, x: e.x, z: e.z, rot: e.rot, item: e.recipe as ItemId, def: e.def as Plot, self: e.self, ok: true, blue: true, a: 0.8 }); }
     if (n >= 3) { const left = q.links.filter((l) => !p.links.some((k) => k.from === who.get(l.from) && k.to === who.get(l.to))); if (left.length) B.plan = { ...q, links: left }; }
     return B;
   }
@@ -352,14 +357,17 @@ export class Game {
   /** is it done? */
   private judge(dt: number) {
     const d = this.desk, v = this.view; if (!d || !v) { this.closing += (0 - this.closing) * Math.min(1, dt * 2); this.health += (0.6 - this.health) * Math.min(1, dt); this.glory += (0 - this.glory) * Math.min(1, dt); return; }
-    const bells = d.root.ents.filter((e) => e.type === 'bell'), ver = d.verdict(); let c = 1, all = bells.length > 0; bells.forEach((e, i) => { const free = !!e.free, n = free ? Math.floor(e.rate! / 5) : marksPerTurn(e.rate!), lit = free ? rtOfEnt(e).marks.filter((m) => m.t <= v.sim.t && m.t > v.sim.t - 12).length : v.litOf(e), got = (e.avail && e.avail[e.item!]) || 0, ok = got >= e.rate! - 0.01 && (free ? !!d.root.ents.find((q) => q.self) : true); c = Math.min(c, clamp(lit / n)); if (!ok || lit < n) all = false; this.ui.dial(i, got, e.rate!, free ? 0 : Math.min(lit, n), ok); });
+    const bells = d.root.ents.filter((e) => e.type === 'bell'), ver = d.verdict(); let c = 1, all = bells.length > 0;
+    /* An answer can be right by reckoning and still keep dropping a beat, if belts happen to meet in step. Two and a half minutes of nearly is enough. */
+    this.right = ver.ok && this.shutAt < 0 ? this.right + dt * this.speed : ver.ok ? this.right : 0; const nearly = this.right > 150;
+    bells.forEach((e, i) => { const free = !!e.free, n = free ? Math.floor(e.rate! / 5) : marksPerTurn(e.rate!), lit = free ? rtOfEnt(e).marks.filter((m) => m.t <= v.sim.t && m.t > v.sim.t - 12).length : v.litOf(e), got = (e.avail && e.avail[e.item!]) || 0, ok = got >= e.rate! - 0.01 && (free ? !!d.root.ents.find((q) => q.self) : true), full = lit >= n || (nearly && lit >= n * 0.6); c = Math.min(c, full ? 1 : clamp(lit / n)); if (!ok || !full) all = false; this.ui.dial(i, got, e.rate!, free ? 0 : full ? n : lit, ok); });
     this.closing += (c - this.closing) * Math.min(1, dt * 3); const M = d.root.ents.filter((e) => MACHINES[e.type].kind === 'machine' || MACHINES[e.type].kind === 'drill'), run = M.length ? M.reduce((a, e) => a + clamp(e.f ?? (rtOfEnt(e).duty || 0)), 0) / M.length : 0; this.health += (run - this.health) * Math.min(1, dt * 0.8);
     if (all && ver.ok) { if (this.shutAt < 0) this.shutAt = this.clock; } else this.shutAt = -1; this.glory += ((this.shutAt >= 0 ? 1 : 0) - this.glory) * Math.min(1, dt * 1.2);
     /* right, but still filling up: say so, and point at the clock */
     this.waits = ver.ok && this.shutAt < 0 && !this.seen && !d.path.length ? this.waits + dt : 0; const slow = this.waits > 16 && this.speedTo === 1; this.ui.nudge('wind', slow); if (slow && this.store.once('told.wind')) this.ui.toast('That is right. It only needs time to fill. You can wind the clock on.', false, 6500);
     if (this.shutAt >= 0 && !this.seen && !this.hands.busy && (!d.path.length || this.S.done[d.level.id])) { this.seen = true; this.director.closed(d.level); }
   }
-  private waits = 0;
+  private waits = 0; private right = 0; private inside = '';
   /** write down how it went, and say what is new about it */
   record(l: Level, into: Record<string, Done> = this.S.done): { d: Done; fresh: boolean[]; first: boolean; score: Score } {
     const s = this.desk!.score(), p = par(l.id), j: [boolean, boolean, boolean] = [s.machines <= p.machines, s.belt <= p.belt + 0.05, s.ore <= p.ore + 0.05], was = into[l.id];

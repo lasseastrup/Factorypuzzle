@@ -31,6 +31,8 @@ export interface Rules { maxForks?: number; tiers?: number[] }
 export const fork = (p: Plot): Plot => ({ ...p, ents: p.ents.map((e) => ({ ...e })), links: p.links.map((l) => ({ ...l })) });
 const start = (p0: Plot): Attempt => ({ ok: true, plot: fork(p0), fresh: new Set(), carry: [] });
 const fail = (a: Attempt, why: string): Attempt => { a.ok = false; a.why = why; return a; };
+/** something that is not even tried */
+export const refuse = (p: Plot, why: string): Attempt => ({ ok: false, why, plot: p, fresh: new Set(), carry: [] });
 const nid = (p: Plot, c: string): string => {
   for (;;) { const id = c + p.seq++; if (!p.ents.some((e) => e.id === id) && !p.links.some((l) => l.id === id)) return id; }
 };
@@ -211,7 +213,7 @@ function tapRun(p: Plot, first: Link): Cand[] {
 /* ------------------------------------------------------------------------------- forks */
 
 const rtOf = (l: Link): LinkRT | undefined => (l as any).rt;
-const newRT = (it: number[], item: any, stamp: number): LinkRT => ({ it, tok: 1, sent: 0, backed: false, stamp, item });
+const newRT = (it: number[], item: any, stamp: number): LinkRT => ({ it, tok: 1, sent: 0, backed: false, stamp, item, since: null });
 
 /** Cut a belt in two at a lattice point and stand a fork there. The two halves keep exactly the course
     the whole one had. */
@@ -565,7 +567,9 @@ export function putAt(root: Plot, path: string[], next: Plot): Plot {
   const inner = putAt(e.def, path.slice(1), next), a = setDef(root, e.id, inner);
   a.carry.forEach((f) => f());
   let out = a.plot;
-  if (e.design && path.length === 1) out = follow(out, e.design, inner, e.id);
+  /* the design that changed may be used anywhere, at any depth: also inside another copy of the box it is in */
+  const b = entById(plotAt(root, path.slice(0, -1))!, path[path.length - 1]);
+  if (b?.design) out = follow(out, b.design, next, path.length === 1 ? e.id : undefined);
   return out;
 }
 /** make every other instance of a design match */

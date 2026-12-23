@@ -45,14 +45,14 @@ export function unpack(o: J, depth = 0): Plot | null {
     if (q.c && recipeOf(type, str(q.c, 12))) e.recipe = str(q.c, 12);
     if (has(ITEMS, q.a)) e.item = q.a as ItemId; if (q.q != null) e.rate = num(q.q, 0, 960, 30); if (q.k != null) e.index = Math.floor(num(q.k, 0, 20, 0)); if (q.f) e.fixed = true;
     if (q.o) e.node = str(q.o, 12); if (q.b) e.inMax = Math.floor(num(q.b, 1, 8, 3)); if (q.l != null) e.wall = Math.floor(num(q.l, 0, 3, 0)); if (q.n) e.name = str(q.n, 40); if (q.d) e.design = str(q.d, 40); if (q.u) e.free = true;
-    if (type === 'box') { if (q.s) e.self = true; else { const d = unpack(q.p, depth + 1); if (!d) continue; e.def = d; } }
+    if (type === 'box') { if (q.s) { if (depth || p.ents.some((x) => x.self)) continue; e.self = true; } else { const d = unpack(q.p, depth + 1); if (!d) continue; e.def = d; } }
     if ((type === 'bell' || type === 'source' || type === 'drill') && !e.item) continue;
     ids.add(id); p.ents.push(e);
   }
   for (const l of o.l) {
-    if (!Array.isArray(l) || !Array.isArray(l[7]) || l[7].length < 4 || l[7].length > 400 || l[7].length % 2 || l[7].some((v: any) => typeof v !== 'number' || !Number.isFinite(v) || Math.abs(v) > 200)) continue;
+    if (!Array.isArray(l) || !Array.isArray(l[7]) || l[7].length < 4 || l[7].length > 400 || l[7].length % 2 || l[7].some((v: any) => typeof v !== 'number' || !Number.isFinite(v) || v < -2 || v > Math.max(p.w, p.h) + 2)) continue;
     const id = str(l[0], 12), from = str(l[1], 12), to = str(l[2], 12); if (!id || ids.has(id) || !entById(p, from) || !entById(p, to) || from === to) continue;
-    const tier = Math.floor(num(l[5], 1, 3, 1)), path = buildPath(l[7]); if (!(path.len > 0)) continue; ids.add(id);
+    const tier = Math.floor(num(l[5], 1, 3, 1)), path = buildPath(l[7]); if (!(path.len > 0 && path.len < 400)) continue; ids.add(id);
     p.links.push({ id, from, to, fromPort: Math.floor(num(l[3], 0, 9, 0)), toPort: Math.floor(num(l[4], 0, 9, 0)), tier, cap: BELTS[tier - 1].cap, seq: num(l[6], 0, 1e6, 0), way: l[7].slice(), path, length: path.len } as Link);
   }
   relevel(p.links);

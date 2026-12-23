@@ -73,7 +73,7 @@ async function snap(g: Game) {
 /* ------------------------------------------------------------------------ passing pages on */
 
 /** the page in hand, as something that can go in a link */
-export const link = (g: Game) => { const d = g.desk!; return toCode({ l: g.extra?.kind === 'visit' && d.level === g.extra.level ? g.extra.hint : d.level.id, p: pack(d.root) }); };
+export const link = (g: Game) => { const d = g.desk!; return toCode({ l: g.extra?.kind === 'visit' && d.level === g.extra.level ? g.extra.of! : d.level.id, p: pack(d.root) }); };
 export async function share(g: Game) {
   const d = g.desk; if (!d) return; const code = await link(g), url = location.href.split('#')[0].split('?')[0] + '#p=' + code, inp = h('input', { type: 'text', readonly: true, value: url, 'aria-label': 'Link', style: 'font:400 13px var(--sans);width:100%;padding:12px;border:0;border-radius:10px;box-shadow:inset 0 0 0 1px var(--line);background:none;color:inherit;user-select:text;-webkit-user-select:text' }) as HTMLInputElement;
   const copy = async () => { try { await navigator.clipboard.writeText(url); } catch { inp.select(); document.execCommand?.('copy'); } g.ui.toast('Copied. The whole machine is in the link.'); };

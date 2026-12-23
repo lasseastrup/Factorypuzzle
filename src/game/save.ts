@@ -12,9 +12,12 @@ export class Store {
   data: SaveData = fresh(); private dirty = 0; readonly off: boolean;
   constructor(off = false) {
     this.off = off; if (off) return;
-    try { const s = localStorage.getItem(KEY); if (s) { const o = JSON.parse(s), f = fresh(); if (o && o.v === 2) this.data = { ...f, ...o, settings: { ...f.settings, ...(o.settings || {}) } }; } } catch { /* start again */ }
-    addEventListener('pagehide', () => this.flush()); addEventListener('visibilitychange', () => { if (document.hidden) this.flush(); });
+    try { const s = localStorage.getItem(KEY); if (s) this.read(s); } catch { /* start again */ }
+    /* only what has changed is written: the game may be open in another tab, further along than this one */
+    addEventListener('pagehide', () => { if (this.dirty) this.flush(); }); addEventListener('visibilitychange', () => { if (document.hidden && this.dirty) this.flush(); });
+    addEventListener('storage', (e: StorageEvent) => { if (e.key !== KEY || !e.newValue || this.dirty) return; try { this.read(e.newValue); } catch { /* not for us */ } });
   }
+  private read(s: string) { const o = JSON.parse(s), f = fresh(); if (o && o.v === 2) this.data = { ...f, ...o, settings: { ...f.settings, ...(o.settings || {}) } }; }
   touch() { if (!this.dirty && !this.off) this.dirty = window.setTimeout(() => this.flush(), 700); }
   flush() { if (this.off) return; clearTimeout(this.dirty); this.dirty = 0; try { localStorage.setItem(KEY, JSON.stringify(this.data)); } catch { /* full, or forbidden */ } }
   wipe() { const s = this.data.settings; this.data = fresh(); this.data.settings = { ...s, all: false }; this.flush(); }
