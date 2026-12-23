@@ -13,7 +13,7 @@
    Q=medium for something quicker, JOBS for how many shots to film at once. */
 import { createRequire } from 'node:module';
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 
@@ -36,6 +36,8 @@ async function stage(n, { w = W, h = H, q = Q, mute = true } = {}) {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
   const p = await (await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1 })).newPage(); p.setDefaultTimeout(600000); p.on('pageerror', (e) => console.log('  !', e.message)); p.on('console', (m) => { if (m.type() === 'error' && !/404|GPU stall/.test(m.text())) console.log('  !', m.text().slice(0, 300)); });
   if (n) await p.addInitScript((s) => localStorage.setItem('ratio.v2', JSON.stringify(s)), book(n));
+  /* chance, but the same chance every time: the rig throws it anew at every step, so a shot filmed twice is the same shot */
+  await p.addInitScript(() => { let a = 1; window.__chance = (n) => { a = Math.imul(n + 1, 0x9e3779b1) >>> 0; }; Math.random = () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; });
   await p.goto(`${url}?step&q=${q}&dpr=1&preserve${n ? '' : '&fresh'}${mute ? '&mute' : ''}`); await p.waitForFunction('window.__ratio && window.__ratio.ready');
   for (const f of ['rig.js', 'shots.js']) await p.addScriptTag({ content: readFileSync(join(HERE, 'trailer', f), 'utf8') }); return { b, p };
 }
@@ -84,4 +86,4 @@ if (what === 'stills') { const each = +(process.env.EACH || 3); await crew([...w
 else if (what === 'frames') await crew([...wanted].sort((a, b) => b.len * (b.blur ? 3 : 1) - a.len * (a.blur ? 3 : 1)), (s) => film(s));
 else if (what === 'sound') { if (!only.length || only.includes('band')) await band(); await crew(only.length ? wanted : list, machines); }
 else if (what === 'mix' || what === 'cut') { writeFileSync(join(FILM, 'list.json'), JSON.stringify({ shots: list, said })); execFileSync('python3', [join(HERE, 'trailer', 'mix.py'), FILM], { stdio: 'inherit' }); if (what === 'cut') await run('python3', [join(HERE, 'trailer', 'join.py'), FILM, String(W), String(H)]); }
-server.close(); void existsSync; void readdirSync;
+server.close();

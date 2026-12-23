@@ -36,7 +36,7 @@
   /* ------------------------------------------------------------------------ time */
 
   const micro = async () => { for (let k = 0; k < 6; k++) await null; };
-  F.tick = async (dt = 1 / HZ) => { g.tick(dt); await micro(); };
+  let steps = 0; F.tick = async (dt = 1 / HZ) => { window.__chance?.(++steps); g.tick(dt); await micro(); };
   F.phase = () => ((g.clock % LOOP) + LOOP) % LOOP;
   /** run on until the music is at a certain place in its forty-eight seconds, but for no less than so long */
   F.until = async (at, least = 0) => { const want = ((at % LOOP) + LOOP) % LOOP, d = (((want - F.phase()) % LOOP) + LOOP) % LOOP; let left = d < 1e-4 || LOOP - d < 1e-4 ? 0 : d; while (left < least) left += LOOP; const n = Math.floor(left * HZ + 1e-6), rest = left - n / HZ; if (rest > 1e-5) await F.tick(rest); for (let i = 0; i < n; i++) { if (n - i === 75) F.warm(); await F.tick(); } };

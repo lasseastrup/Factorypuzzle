@@ -34,6 +34,8 @@ export class Hands {
     on(c, 'pointerdown', (e) => this.down(e)); on(window, 'pointermove', (e) => this.drag(e)); on(window, 'pointerup', (e) => this.up(e)); on(window, 'pointercancel', (e) => this.lost(e));
     on(c, 'wheel', (e: WheelEvent) => { e.preventDefault(); g.sound.unlock(); const d = e.deltaY * (e.deltaMode === 1 ? 18 : e.deltaMode === 2 ? 300 : 1) * (e.ctrlKey ? 4 : 1); g.zoom(Math.exp(clamp(d, -160, 160) * 0.0017), e.clientX, e.clientY); }, { passive: false });
     on(c, 'contextmenu', (e) => e.preventDefault()); on(window, 'blur', () => this.cancel(true)); on(window, 'keydown', (e) => this.key(e)); on(window, 'keyup', (e) => { const k = e.key.toLowerCase(); this.keys.delete(k); if (k === '=' || k === '+') { this.keys.delete('='); this.keys.delete('+'); } }); on(document, 'pointerleave', () => { this.mouse.over = false; });
+    /* the card that comes up with the first of two clicks must not catch the second */
+    let deaf = false; on(g.ui.tagEl, 'pointerdown', (e: PointerEvent) => { deaf = this.t - this.tapAt.t < 0.42 && Math.hypot(e.clientX - this.tapAt.x, e.clientY - this.tapAt.y) < 16; if (deaf) this.open(this.tapAt.id); }, true); on(g.ui.tagEl, 'click', (e) => { if (deaf) { e.stopPropagation(); e.preventDefault(); } deaf = false; }, true);
     for (const k of ['gesturestart', 'gesturechange']) on(document, k, (e) => e.preventDefault());
   }
   get busy() { return this.mode === 'belt' || this.mode === 'move' || this.mode === 'carry' || !!this.fan; }
@@ -113,9 +115,11 @@ export class Hands {
     const g = this.g, d = g.desk; if (!d) { this.tapWorld(q); return; }
     if (g.armed) { this.ghost(q.x, q.y); this.set(this.plan, e.shiftKey); return; }
     const h = this.at(q.x, q.y, q.touch), id = h.ent || h.link, twice = id && this.tapAt.id === id && this.t - this.tapAt.t < 0.42; this.tapAt = { t: this.t, x: q.x, y: q.y, id: id || '' };
-    if (twice && h.ent) { const b = d.ent(h.ent)!; if (b.type === 'box' && (b.def || b.self)) { g.enterBox(b.id); return; } }
+    if (twice && this.open(id)) return;
     if (!id && !d.path.length && this.offPage(h)) { g.leavePage(); return; } g.pick(id && g.select === id && !twice ? null : id);
   }
+  /** go into a box, if it is one */
+  private open(id: string) { const b = this.g.desk?.ent(id); if (b?.type !== 'box' || !(b.def || b.self)) return false; this.g.enterBox(b.id); return true; }
   private offPage(h: Hit) { const p = this.g.desk!.plot; return h.x < -6 || h.z < -6 || h.x > p.w + 6 || h.z > p.h + 6; }
   private tapWorld(q: Ptr) {
     const g = this.g, w = g.world, p = g.stage.ground(q.x, q.y, 0.5), D = w.def.dome; if (D && g.overGlass(q.x, q.y, 1.25)) { if (g.mayEnter(D.world)) g.director.stepIn(); else g.ui.toast(g.worldId === 'meadow' ? 'It is dark in there.' : ''); return; } if (!p) return;

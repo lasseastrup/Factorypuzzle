@@ -25,6 +25,14 @@ describe('the camera', () => {
   test('backs away from a page through the glass, not against it', async () => { for (const [w, h] of [[360, 640], [390, 844], [1280, 720]]) { const g = await sit('organ', { w, h }), hand = new Hand(g); for (let i = 0; i < 40 && g.desk; i++) { hand.wheel(120, [w / 2, h / 2]); await wait(g, 0.05); assert.ok(g.high(g.stage.to) < CROSS, `${w}×${h}`); } assert.equal(g.desk, null, `${w}×${h}: still at the page`); } });
 });
 
+describe('two clicks', () => {
+  test('are two clicks, even if the card of the machine has come up in between', async () => {
+    const g = await sit('even-breath'), hand = new Hand(g), e = await hand.put(card('box'), 9, 2.5), press = ([x, y]: number[]) => { let heard = true; g.ui.tagEl.fire('pointerdown', { clientX: x, clientY: y }); g.ui.tagEl.fire('click', { stopPropagation() { heard = false; } }); return heard; };
+    hand.click(hand.px(e.x, e.z)); await wait(g, 0.1); assert.ok(!press(hand.px(e.x, e.z)), 'something on the card has been pressed'); assert.equal(g.desk.path.length, 1, 'the box does not open');
+    hand.key('Escape'); await wait(g, 1.5); hand.click(hand.px(e.x, e.z)); await wait(g, 0.6); assert.ok(press(hand.px(e.x, e.z)), 'a little later, it is a button like any other'); assert.equal(g.desk.path.length, 0);
+  });
+});
+
 describe('nothing happens behind anybody’s back', () => {
   test('a shape that closes waits for the sheet to be shut', async () => { const g = await sit('three-two'); g.desk.fill(solved('three-two').plot); await wait(g, 1); g.ui.sheet('menu'); await wait(g, 60); assert.ok(g.shutAt >= 0, 'it has closed'); assert.ok(!g.S.done['three-two']); g.ui.closeSheet(); assert.ok(await until(g, () => !!g.S.done['three-two'], 10)); });
   test('and for the picture to be taken', async () => { const g = await sit('three-two'); g.desk.fill(solved('three-two').plot); await wait(g, 1); g.photo = true; await wait(g, 60); assert.ok(!g.S.done['three-two']); g.photo = false; assert.ok(await until(g, () => !!g.S.done['three-two'], 10)); });

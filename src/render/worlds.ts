@@ -2,10 +2,10 @@
 
 import * as THREE from 'three';
 import { defaultLook, type Look } from './engine.ts';
-import { Kit, MAT, P, enamel, glow, make } from './kit.ts';
+import { Kit, MAT, P, glow, make } from './kit.ts';
 import { DOME, bush, boulder, fbm, flower, oak, palm, pine, places, spruce, poplar, scatter, smooth, water, clamp, leaves, type GrassStyle, type GroundStyle, type SkyStyle } from './land.ts';
+import { Fox } from './fox.ts';
 import type { World } from './world.ts';
-import { local } from './batch.ts';
 import { MARGIN } from './page.ts';
 import { GLSL_COMMON, U, dress } from './shade.ts';
 
@@ -93,31 +93,6 @@ function wall(k: Kit, pts: number[][], h: (x: number, z: number) => number, c: n
   k.mat(rock(c)); let s = seed; const r = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
   for (let i = 0; i + 1 < pts.length; i++) { const [ax, az] = pts[i], [bx, bz] = pts[i + 1], L = Math.hypot(bx - ax, bz - az), n = Math.round(L / 0.62), a = Math.atan2(bx - ax, bz - az); for (let j = 0; j < n; j++) for (let q = 0; q < 2; q++) { const t = (j + 0.5 + q * 0.4) / n, x = ax + (bx - ax) * t, z = az + (bz - az) * t; k.push().move(x, h(x, z) + q * 0.32 - 0.08, z).ry(a + (r() - 0.5) * 0.3).box(0.42 + r() * 0.12, 0.34 + r() * 0.1, 0.6 + r() * 0.2, 0.07).pop(); } }
 }
-export function foxParts(w: World) {
-  const o = enamel(0xc7672a, 0.8), wh = enamel(0xf4ead8, 0.8), bk = enamel(0x2a1f1a, 0.8); (o as any).p = (wh as any).p = (bk as any).p = P.plain;
-  w.shop.lend('fox.body', (k) => { k.mat(o).push().move(0, 0.36, 0).scale(0.75, 0.8, 1.9).ball(0.16, 12, 8).pop(); k.mat(wh).push().move(0, 0.31, 0.12).scale(0.55, 0.6, 1.1).ball(0.15, 10, 7).pop(); });
-  w.shop.lend('fox.head', (k) => { k.mat(o).push().scale(1, 0.85, 1).ball(0.115, 12, 8).pop(); k.push().move(0, -0.03, 0.12).scale(0.5, 0.45, 1).ball(0.11, 10, 6).pop(); k.mat(wh).push().move(0, -0.055, 0.08).scale(0.75, 0.4, 1).ball(0.1, 10, 6).pop(); k.mat(bk).at(0, -0.02, 0.235, (q) => q.ball(0.022, 8, 6)); for (const s of [-1, 1]) { k.mat(bk).at(s * 0.055, 0.03, 0.095, (q) => q.ball(0.014, 6, 4)); k.mat(o).push().move(s * 0.07, 0.07, -0.01).rz(-s * 0.25).turn([[0.045, 0], [0, 0.12]], 6, 0).pop(); } });
-  w.shop.lend('fox.tail', (k) => { k.mat(o).push().move(0, 0, -0.2).scale(0.8, 0.8, 1.9).ball(0.095, 10, 8).pop(); k.mat(wh).push().move(0, 0, -0.37).scale(0.7, 0.7, 1).ball(0.075, 10, 7).pop(); });
-  w.shop.lend('fox.leg', (k) => { k.mat(o).at(0, -0.12, 0, (q) => q.cyl(0.03, 0.12, 8, 0)); k.mat(bk).at(0, -0.27, 0, (q) => q.cyl(0.024, 0.16, 8, 0)); });
-}
-/** A fox. It has its own business. */
-export class Fox {
-  w: World; x = 0; z = 0; a = 0; i = 0; wait = 0; gait = 0; sp = 0; pts: number[][]; sit = 0; private m = new THREE.Matrix4(); private q = new THREE.Matrix4();
-  constructor(w: World, pts: number[][]) { this.w = w; this.pts = pts; [this.x, this.z] = pts[0]; foxParts(w); }
-  step(t: number, dt: number) {
-    const [tx, tz] = this.pts[(this.i + 1) % this.pts.length], dx = tx - this.x, dz = tz - this.z, d = Math.hypot(dx, dz);
-    if (this.wait > 0) { this.wait -= dt; this.sp *= Math.exp(-dt * 6); this.sit += (1 - this.sit) * Math.min(1, dt * 3); }
-    else { this.sit *= Math.exp(-dt * 5); let e = Math.atan2(dx, dz) - this.a; e = Math.atan2(Math.sin(e), Math.cos(e)); this.a += e * Math.min(1, dt * 2.4); this.sp += (1.9 - this.sp) * Math.min(1, dt * 2); if (d < 0.8) { this.i = (this.i + 1) % this.pts.length; if (this.i % 3 === 0) this.wait = 5 + (this.i % 4) * 2; } }
-    this.x += Math.sin(this.a) * this.sp * dt; this.z += Math.cos(this.a) * this.sp * dt; this.gait += this.sp * dt * 5.2;
-    const g = this.gait, B = this.w.shop.batch, s = this.sit, k = 1.5, y = this.w.map.h(this.x, this.z) + Math.abs(Math.sin(g)) * 0.03 * this.sp;
-    local(this.m, ID, this.x, y, this.z, 0, this.a, 0, k); local(this.q, this.m, 0, -0.03 * s, 0, -0.5 * s, 0, 0); B.draw('fox.body', this.q);
-    local(this.q, this.m, 0, 0.5 + 0.12 * s + 0.015 * Math.sin(g * 2), 0.33 - 0.1 * s, 0.1, s * 0.6 * Math.sin(t * 0.7), 0); B.draw('fox.head', this.q);
-    local(this.q, this.m, 0, 0.38 - 0.24 * s, -0.26, 0.25 + 0.1 * Math.sin(g) - s * 0.2, 0.25 * Math.sin(g * 0.5 + t * 0.8) + s * 1.1, 0); B.draw('fox.tail', this.q);
-    for (let i = 0; i < 4; i++) { const f = i < 2, sd = i % 2 ? 1 : -1, sw = Math.sin(g + (i === 0 || i === 3 ? 0 : Math.PI)) * 0.55 * clamp(this.sp); local(this.q, this.m, sd * 0.07, 0.29 + (f ? 0.05 * s : -0.1 * s), (f ? 0.2 : -0.2) - (f ? 0.05 : -0.08) * s, sw + (f ? 0 : -1.2 * s), 0, 0); B.draw('fox.leg', this.q); }
-  }
-}
-const ID = new THREE.Matrix4();
-
 /* =============================================================================== the five */
 
 const brook = (x: number) => 5 + 4.5 * Math.sin(x * 0.055 + 0.6) + 1.6 * Math.sin(x * 0.13);

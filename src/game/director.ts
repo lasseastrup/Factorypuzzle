@@ -123,7 +123,7 @@ export class Director {
     if (g.extra?.level === l) { if (g.extra.kind === 'daily' && g.store.once('said.' + l.id)) void g.story.tell('daily.in', { lead: 1.2 }); return; } const k = l.id + '.in'; if (this.greeted.has(k) || !SCRIPT[k]) return; this.greeted.add(k); if (again && g.S.flags['said.' + k]) return; g.S.flags['said.' + k] = 1; void g.story.tell(k, { lead: 0.6, ...(l.id === 'even-breath' ? this.lawful(1, 2) : {}) });
   }
   greetAtelier() { const g = this.g; if (g.store.once('atelier.greet')) void g.story.tell(g.ended ? 'atelier.after' : 'atelier.in', { lead: 0.8 }); }
-  fox() { const g = this.g; g.sound.ui('fox'); if (!g.story.speaking) void g.story.tell('bark.fox'); if (g.world.fox) g.world.fox.wait = 4; }
+  fox() { const g = this.g; g.sound.ui('fox'); if (!g.story.speaking) void g.story.tell('bark.fox'); if (g.world.fox) g.world.fox.notice(); }
 
   /** the player did something; does the Manual have anything to say about it? */
   edited(why: string) {

@@ -20,7 +20,7 @@ export class World {
   slots: Slot[] = []; sizes: { w: number; h: number }[]; look: Look; sun: THREE.DirectionalLight; /** light from all of the sky */ bake: () => void; grass: Grass | null = null; t = 0;
   life = Array.from({ length: LIVES }, () => new THREE.Vector4(0, 0, -100, 9)); lifeAll = 0; private on = new Float32Array(LIVES); private waves: { i: number; speed: number; max: number }[] = [];
   private ticks: ((t: number, dt: number) => void)[] = []; private lamps: THREE.Vector4[] = []; private motes: THREE.Points[] = [];
-  fox: any = null; focus = new THREE.Vector3(); private statics = new Kit(); glass: THREE.Mesh | null = null; glassU: any = null; domeAt = new THREE.Matrix4(); private ground: THREE.Mesh | null = null;
+  fox: any = null; focus = new THREE.Vector3(); /** where it is seen from */ eye = new THREE.Vector3(); private statics = new Kit(); glass: THREE.Mesh | null = null; glassU: any = null; domeAt = new THREE.Matrix4(); private ground: THREE.Mesh | null = null;
   dist = 60; clock = 0; owed = 0;
 
   constructor(engine: Engine, id: string, sizes: { w: number; h: number }[]) {
@@ -136,7 +136,7 @@ export class World {
 
   /** Prepare to be drawn. `ppu`: how many pixels one of our metres covers near the focus. */
   update(cam: THREE.PerspectiveCamera, focus: THREE.Vector3, dist: number, height: number, draw: (i: number, s: Slot, ppu: number) => void) {
-    const dt = clamp(this.t - this.drawn, 0, 0.25); this.drawn = this.t; this.focus.copy(focus); this.dist = dist;
+    const dt = clamp(this.t - this.drawn, 0, 0.25); this.drawn = this.t; this.focus.copy(focus); this.eye.copy(cam.position); this.dist = dist;
     this.apply();
     /* the sun follows whatever is being looked at; steps of one texel, so edges don't crawl */
     const half = clamp(dist * 0.62, 1.6, DOME), sh = this.sun.shadow, k = sh.camera; if (Math.abs(k.right - half) / half > 0.12) { k.left = k.bottom = -half; k.right = k.top = half; k.near = 20; k.far = 420; k.updateProjectionMatrix(); sh.normalBias = Math.min(0.02, half * 0.0024) + half * 0.0011; }

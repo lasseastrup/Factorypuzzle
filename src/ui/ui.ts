@@ -30,7 +30,7 @@ function schematic(p: Plot): SVGElement {
 
 export class UI {
   el: HTMLElement; icons: Icons; on: Handler = () => {};
-  private left: HTMLElement; private right: HTMLElement; private nm: HTMLElement; private dl: HTMLElement; private foot: HTMLElement; private tray: HTMLElement; private belts: HTMLElement; private sayEl: HTMLElement; private skipEl: HTMLElement; private noteEl: HTMLElement; private toastEl: HTMLElement; private tagEl: HTMLElement; private labEl: HTMLElement; private rateEl: HTMLElement; private wonEl: HTMLElement; private placard: HTMLElement; private titleEl: HTMLElement; private fanEl: HTMLElement; private handEl: HTMLElement; private photoEl: HTMLElement; private credEl: HTMLElement; private btn: Record<string, HTMLButtonElement> = {};
+  private left: HTMLElement; private right: HTMLElement; private nm: HTMLElement; private dl: HTMLElement; private foot: HTMLElement; private tray: HTMLElement; private belts: HTMLElement; private sayEl: HTMLElement; private skipEl: HTMLElement; private noteEl: HTMLElement; private toastEl: HTMLElement; tagEl: HTMLElement; private labEl: HTMLElement; private rateEl: HTMLElement; private wonEl: HTMLElement; private placard: HTMLElement; private titleEl: HTMLElement; private fanEl: HTMLElement; private handEl: HTMLElement; private photoEl: HTMLElement; private credEl: HTMLElement; private btn: Record<string, HTMLButtonElement> = {};
   private rib = 0; private infoEl = h('div.info.num.hide'); private infoKey = ''; private infoT = 0; private list: TrayCard[] = [];
   private dials: { box: HTMLElement; got: HTMLElement; ticks: SVGLineElement[]; lit: number; free: boolean }[] = []; private seen = new Set<string>(); private cardEls = new Map<string, HTMLElement>(); private labs: HTMLElement[] = []; private rates: HTMLElement[] = []; private toastT = 0; private armed: string | null = null; private tagKey = ''; private cardKey = ''; sheetOpen: HTMLElement | null = null; touch = matchMedia('(hover: none)').matches;
 
@@ -116,7 +116,8 @@ export class UI {
 
   /* ------------------------------------------------------------------------ small talk */
 
-  tag(t: TagInfo | null, x = 0, y = 0) {
+  /** `at` is the ground the thing stands on, left, right and front, so that its card does not have to stand there too */
+  tag(t: TagInfo | null, x = 0, y = 0, at?: [number, number, number]) {
     if (!t) { this.tagEl.classList.add('hide'); this.tagKey = ''; return; }
     const key = JSON.stringify(t); if (key !== this.tagKey) {
       this.tagKey = key; set(this.tagEl, h('h4', null, t.title, t.pct ? h('span.pc', null, t.pct) : null), t.state ? h('div.st' + (t.bad ? '.bad' : ''), null, t.state) : null,
@@ -125,8 +126,10 @@ export class UI {
         t.tiers ? h('div.belts', { style: 'box-shadow:none;margin-bottom:8px' }, t.tiers.list.map((n) => h(`button.t${n}` + (n === t.tiers!.on ? '.on' : ''), { type: 'button', style: 'flex:1', onclick: () => this.on('retier', n) }, h('i'), String([60, 120, 240][n - 1])))) : null,
         t.acts.length ? h('div.acts', null, t.acts.map((a) => h('button' + (a.k === 'bin' ? '.del' : ''), { type: 'button', onclick: () => this.on('act', a.k) }, icon(a.icon), a.label))) : null);
     }
-    this.tagEl.classList.remove('hide'); const w = this.tagEl.offsetWidth, hh = this.tagEl.offsetHeight, below = y - hh < 70; this.tagEl.classList.toggle('below', below);
-    this.tagEl.style.left = Math.max(w / 2 + 8, Math.min(innerWidth - w / 2 - 8, x)) + 'px'; this.tagEl.style.top = (below ? Math.min(innerHeight - hh - 8, y + 60) : y - 10) + 'px';
+    this.tagEl.classList.remove('hide'); const w = this.tagEl.offsetWidth, hh = this.tagEl.offsetHeight, below = y - hh < 70, sill = Math.min(innerHeight, this.foot.getBoundingClientRect().top) - 8; this.tagEl.classList.toggle('below', below); let top = below ? Math.min(innerHeight - hh - 8, y + 60) : y - 10;
+    /* no room above it: in front of it, then, or beside it */
+    if (below && at) { const [l, r, f] = at; if (f + 14 + hh <= sill) top = f + 14; else if (r + 14 + w <= innerWidth - 8 || l - 14 - w >= 8) { x = r + 14 + w <= innerWidth - 8 ? r + 14 + w / 2 : l - 14 - w / 2; top = Math.max(70, Math.min(sill - hh, (y + f - hh) / 2)); } }
+    this.tagEl.style.left = Math.max(w / 2 + 8, Math.min(innerWidth - w / 2 - 8, x)) + 'px'; this.tagEl.style.top = top + 'px';
   }
   note(text: string | null, x = 0, y = 0, bad = false) { if (!text) { this.noteEl.classList.add('hide'); return; } if (this.noteEl.textContent !== text) this.noteEl.textContent = text; this.noteEl.classList.toggle('no', bad); this.noteEl.classList.remove('hide'); const w = this.noteEl.offsetWidth / 2 + 6; this.noteEl.style.left = Math.max(w, Math.min(innerWidth - w, x)) + 'px'; this.noteEl.style.top = Math.max(40, y) + 'px'; }
   toast(text: string | null, bad = false, ms = 2600) { if (!text) { this.toastEl.classList.add('hide'); return; } this.toastEl.textContent = text; this.toastEl.classList.toggle('no', bad); this.toastEl.classList.remove('hide'); clearTimeout(this.toastT); this.toastT = window.setTimeout(() => this.toastEl.classList.add('hide'), ms + text.length * 22); }

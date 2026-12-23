@@ -38,7 +38,7 @@ function ground(engine: any, id: string, sizes: { w: number; h: number }[]) {
 
 /** the glass, which only remembers what it was told */
 function glass() {
-  const s: any = { won_: null, title_: false, sheet_: null, fan_: null, cards_: [], note_: null, touch: false, on: () => {}, el: element(), page_: [] };
+  const s: any = { won_: null, title_: false, sheet_: null, fan_: null, cards_: [], note_: null, touch: false, on: () => {}, el: element(), tagEl: new Target(), page_: [] };
   const f: any = {
     won: (w: any) => { s.won_ = w; }, title: (t: any) => { s.title_ = !!t; }, sheet: (t: string) => { s.sheet_ = t; return element(); }, closeSheet: () => { s.sheet_ = null; }, fan: (c: any[]) => { s.fan_ = c.length ? c : null; }, closeFan: () => { s.fan_ = null; }, page: (...a: any[]) => { s.page_ = a; },
     toast: (t: any) => { if (t) log.push(t); }, say: (t: any) => { if (t) log.push('“' + t + '”'); }, note: (t: any) => { s.note_ = t; }, cards: (l: any[]) => { s.cards_ = l; }, insets: () => ({ top: 84, bottom: 134, side: 26 }), cardAt: () => ({ left: 600, top: 700, width: 60, height: 60 }),
