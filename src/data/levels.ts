@@ -24,6 +24,8 @@ export interface Level {
   rocks?: [number, number, number, number, ('rock' | 'tree' | 'water' | 'ruin')?][];
   tray: Card[]; tiers: number[];
   boxes?: boolean; maxForks?: number;
+  /** how many ways one fork may split */
+  maxOut?: number;
   /** how many of a thing may exist; a box is counted once however often it is copied */
   stock?: Partial<Record<MachineType, number>>;
   law?: string;                                               // the constraint, as the page prints it
@@ -200,7 +202,7 @@ export const LEVELS: Level[] = [
   /* ------------------------------------------------------------------ IV. Memory */
   { id: 'two-one', world: 3, title: 'Two to One', ...GOLD,
     lamps: [['light', 60, 2, 11]], bells: [['light', 40, 6.5, 11, 1], ['light', 20, 11, 11, 1]],
-    tray: [], tiers: [1, 2], law: 'Each bell takes one belt.',
+    tray: [], tiers: [1, 2], maxOut: 2, law: 'A fork splits in two.',
     solution: [['belt', 'in1', 'b2', 1, [2, 10, 2, 6.5, 4, 6.5, 4, 3, 11, 3, 11, 9.5]], ['belt', [4, 6.5], 'b1', 1, [4, 6.5, 4, 8, 6.5, 8, 6.5, 9.5]],
       ['belt', [9, 3], [4, 6.5], 1, [9, 3, 9, 6.5, 4, 6.5]]] },
 

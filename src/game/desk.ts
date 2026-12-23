@@ -3,14 +3,14 @@
 
 import type { Card, Level } from '../data/levels.ts';
 import { levelById } from '../data/levels.ts';
-import { MACHINES, type MachineType } from '../sim/defs.ts';
+import { MACHINES, type ItemId, type MachineType, type Recipe } from '../sim/defs.ts';
 import { solvePlot } from '../sim/flatten.ts';
 import { connect, follow, fork, instance, move, place, plotAt, putAt, refuse, remove, rename, setRecipe, setTier, type Attempt, type Handle, type PlaceArgs, type Rules } from '../model/edit.ts';
 import { foldLevel, openBox, openLevel, score, solved, verdict } from '../model/level.ts';
 import { pack, unpack } from '../model/pack.ts';
 import { entById, footprint, linkById, type Ent, type Plot } from '../model/types.ts';
 
-export interface TrayCard extends Card { key: string; name: string; note?: string; left?: number | null; design?: string; def?: Plot | null; count?: number }
+export interface TrayCard extends Card { key: string; name: string; note?: string; left?: number | null; design?: string; def?: Plot | null; count?: number; /** what it makes of what, on this page */ does?: Recipe[]; blurb?: string; /** how a folded page shares out what goes into it */ share?: string[]; /** never put down by this player yet */ unmet?: boolean }
 interface Snap { root: Plot; path: string[]; designs: Record<string, Plot> }
 
 export class Desk {
@@ -31,7 +31,7 @@ export class Desk {
   get plot(): Plot { return plotAt(this.root, this.path) || this.root; }
   /** what should be on screen: the plan if there is one, otherwise the fact */
   get view(): Plot { return this.shown; }
-  get rules(): Rules { return { maxForks: this.path.length ? undefined : this.level.maxForks, tiers: this.level.tiers }; }
+  get rules(): Rules { return { maxForks: this.path.length ? undefined : this.level.maxForks, maxOut: this.level.maxOut, tiers: this.level.tiers }; }
   ent(id: string) { return entById(this.plot, id); }
   link(id: string) { return linkById(this.plot, id); }
 
@@ -79,7 +79,8 @@ export class Desk {
   /** lay a whole plot down at once */
   fill(p: Plot) { const q = unpack(pack(p)); if (!q) return false; this.past.push(this.snap()); this.future = []; this.path = []; this.trial = null; this.edits++; this.adopt(q); this.gather(q); this.onChange('fill'); return true; }
 
-  connect(a: Handle, b: Handle, tier: number, stroke?: number[]) { return connect(this.plot, a, b, { tier, stroke, rules: this.rules }); }
+  /** `hand`: how broad whatever drew it is, against a mouse */
+  connect(a: Handle, b: Handle, tier: number, stroke?: number[], hand = 1) { return connect(this.plot, a, b, { tier, stroke, rules: this.rules, hand }); }
   place(q: PlaceArgs) { return place(this.plot, q, this.rules); }
   move(id: string, x: number, z: number, rot?: number) { return move(this.plot, id, x, z, rot); }
   remove(id: string) { const t = this.ent(id)?.type; if ((t === 'termIn' || t === 'termOut') && this.plot.ents.filter((e) => e.type === t).length < 2) return this.not('A box needs a way in and a way out.'); return this.do((p) => remove(p, id), 'remove'); }
@@ -109,18 +110,25 @@ export class Desk {
   cards(): TrayCard[] {
     const out: TrayCard[] = [], p = this.root;
     for (const c of this.level.tray) {
-      if (c.fold) { const L = levelById(c.fold); const there = p.ents.some((e) => e.type === 'box' && !e.self && e.name === L.title); out.push({ ...c, key: 'fold:' + c.fold, name: L.title, left: there ? 0 : 1, def: this.folded(c.fold) }); continue; }
-      if (c.self) { out.push({ ...c, key: 'self', name: 'This page', left: p.ents.some((e) => e.type === 'box' && e.self) ? 0 : 1 }); continue; }
+      if (c.fold) { const L = levelById(c.fold); const there = p.ents.some((e) => e.type === 'box' && !e.self && e.name === L.title); const def = this.folded(c.fold); out.push({ ...c, key: 'fold:' + c.fold, name: L.title, left: there ? 0 : 1, def, share: shares(def), blurb: 'A finished page, folded.' }); continue; }
+      if (c.self) { out.push({ ...c, key: 'self', name: 'This page', left: p.ents.some((e) => e.type === 'box' && e.self) ? 0 : 1, share: shares(p), blurb: 'There is one law.' }); continue; }
       const m = MACHINES[c.type], s = this.level.stock?.[c.type]; let left: number | null = s != null ? s - this.used(p, c.type) : null;
       if (c.type === 'drill') left = this.path.length ? 0 : p.nodes.length - p.ents.filter((e) => e.type === 'drill').length;
       const r = c.recipe ? m.recipes.find((q) => q.id === c.recipe) : null;
-      out.push({ ...c, key: c.type + (c.recipe ? ':' + c.recipe : ''), name: m.name, left, note: r ? r.label : undefined });
+      out.push({ ...c, key: c.type + (c.recipe ? ':' + c.recipe : ''), name: m.name, left, note: r ? r.label : undefined, does: this.does(c), blurb: m.blurb });
     }
     /* not the boxes we are in, nor any that has one of those in it: nothing may end up inside itself by way of something else */
     const open = this.path.map((_, i) => this.boxAt(this.path.slice(0, i + 1))?.design), holds = (q: Plot): boolean => q.ents.some((e) => !!e.def && (open.includes(e.design) || holds(e.def)));
-    if (this.level.boxes) for (const n of Object.keys(this.designs)) { if (this.path.length && (open.includes(n) || holds(this.designs[n]))) continue; out.push({ type: 'box', key: 'design:' + n, name: n, design: n, def: this.designs[n], count: p.ents.filter((e) => e.design === n).length }); }
+    if (this.level.boxes) for (const n of Object.keys(this.designs)) { if (this.path.length && (open.includes(n) || holds(this.designs[n]))) continue; out.push({ type: 'box', key: 'design:' + n, name: n, design: n, def: this.designs[n], count: p.ents.filter((e) => e.design === n).length, blurb: 'Change one, and they all change.' }); }
     return out;
   }
+  private can: Set<string> | null = null;
+  /** everything that could ever be on a belt here */
+  private get reach(): Set<string> {
+    if (this.can) return this.can; const s = new Set<string>(this.root.nodes.map((n) => n.item as string)); for (const e of this.root.ents) if (e.type === 'source' && e.item) s.add(e.item);
+    for (let n = -1; n !== s.size; ) { n = s.size; for (const c of this.level.tray) for (const r of MACHINES[c.type].recipes) if ((!c.recipe || c.recipe === r.id) && Object.keys(r.in).every((i) => s.has(i))) Object.keys(r.out).forEach((i) => s.add(i)); } return (this.can = s);
+  }
+  private does(c: Card): Recipe[] { const all = MACHINES[c.type].recipes.filter((r) => !c.recipe || c.recipe === r.id), here = all.filter((r) => Object.keys(r.in).every((i) => this.reach.has(i as ItemId))); return here.length ? here : all; }
   private folds = new Map<string, Plot>();
   /** A finished page, folded up: the player's own, if it will do. An answer that leans on a full belt may share out
       differently when less comes in, and then this page could not be finished with it, so it is tried first. */
@@ -164,4 +172,11 @@ export class Desk {
     for (const e of q.ents) { const f = entById(p, e.id)!; Object.assign(f, { fixed: true, item: e.item, rate: e.rate, inMax: e.inMax, index: e.index, wall: e.wall, free: e.free, name: e.name }); }
     return p;
   }
+}
+
+const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
+/** the parts a page deals its goods out in, one for each way out: 2/3 and 1/3, or something that will not come out even */
+export function shares(p: Plot): string[] {
+  const b = p.ents.filter((e) => e.type === 'bell').sort((x, y) => (x.index || 0) - (y.index || 0)), all = b.reduce((a, e) => a + (e.rate || 0), 0); if (b.length < 2 || !all) return [];
+  if (b.some((e) => e.free)) return b.map((e) => ((e.rate || 0) / all).toFixed(3) + '\u2026'); const n = b.reduce((a, e) => gcd(a, Math.round(e.rate || 0)), 0); return b.map((e) => `${Math.round(e.rate! / n)}/${Math.round(all / n)}`);
 }

@@ -6,7 +6,7 @@
 
 import { BELTS, MACHINES, recipeOf, type ItemId, type MachineType } from '../sim/defs.ts';
 import { JAM, type LinkRT } from '../sim/transport.ts';
-import { buildPath, relevel } from './path.ts';
+import { buildPath, nearest, relevel } from './path.ts';
 import { Field, corners, route, type Cand, type Route } from './route.ts';
 import { DIRS, boxPorts, entById, footprint, linkById, snap, type Ent, type Link, type Plot, type Port } from './types.ts';
 
@@ -21,10 +21,11 @@ export interface Attempt {
   fresh: Set<string>;                 // belts whose course is new
   ent?: Ent; link?: Link;
   swapped?: boolean;                  // drawn backwards
+  again?: boolean;                    // not a new belt: one that was there, drawn over
   carry: (() => void)[];              // hand items across where a belt was cut or joined. Run once, on commit.
   crossings?: number;
 }
-export interface Rules { maxForks?: number; tiers?: number[] }
+export interface Rules { maxForks?: number; /** ways out of one fork */ maxOut?: number; tiers?: number[] }
 
 /* ------------------------------------------------------------------------------- small helpers */
 
@@ -196,6 +197,8 @@ function taps(p: Plot, l: Link, way: 'in' | 'out', near?: [number, number], reac
   return out;
 }
 
+/** anywhere on the run that arrives somewhere */
+const joinRun = (p: Plot, last: Link, at?: [number, number]): Cand[] => [...taps(p, last, 'in', at, Infinity), ...forksBy(p, last, 'in', at || [last.way[last.way.length - 2], last.way[last.way.length - 1]], Infinity).map((c) => ({ ...c, c: c.c * 0.3 }))];
 /** anywhere on the run that leaves a machine's output */
 function tapRun(p: Plot, first: Link): Cand[] {
   const out: Cand[] = [], seen = new Set<string>(), q = [first];
@@ -285,7 +288,59 @@ function forksBy(p: Plot, l: Link, way: 'in' | 'out', at: [number, number], reac
 
 /* ------------------------------------------------------------------------------- belts */
 
-export interface ConnectOpts { tier: number; stroke?: number[]; rules?: Rules }
+export interface ConnectOpts { tier: number; stroke?: number[]; rules?: Rules; /** drawn by somebody, just now, and how unsteadily: a finger is broader than a mouse */ hand?: number }
+
+/** Every way that things already go from one place to another, by nothing but belts and forks. */
+function runs(p: Plot, from: Handle, to: Handle, port?: number): Link[][] {
+  if (from.k === 'point' || to.k === 'point') return [];
+  const out: Link[][] = [], there = (l: Link) => (to.k === 'link' ? l.id === to.id : l.to === to.id && (to.port == null || (l.toPort || 0) === to.port));
+  const go = (l: Link, before: Link[]) => {
+    if (out.length > 24 || before.includes(l)) return; const s = [...before, l];
+    if (there(l)) { out.push(s); return; }
+    if (entById(p, l.to)?.type === 'junction') for (const n of p.links) if (n.from === l.to) go(n, s);
+  };
+  for (const l of p.links) if (from.k === 'link' ? l.id === from.id : l.from === from.id && (port == null || (l.fromPort || 0) === port)) go(l, []);
+  return out;
+}
+/** Was this line drawn along belts that are there already? How much of it was, in metres; or -1 if it was not. */
+function traced(p: Plot, ls: Link[], s: number[], slack: number): number {
+  const ends = [entById(p, ls[0].from), entById(p, ls[ls.length - 1].to)].filter((e) => e && e.type !== 'junction') as Ent[];
+  let n = 0, close = 0, long = 0;
+  for (let i = 0; i + 3 < s.length; i += 2) {
+    const L = Math.hypot(s[i + 2] - s[i], s[i + 3] - s[i + 1]), m = Math.max(1, Math.ceil(L / 0.25));
+    for (let k = i ? 1 : 0; k <= m; k++) {
+      const x = s[i] + ((s[i + 2] - s[i]) * k) / m, z = s[i + 1] + ((s[i + 3] - s[i + 1]) * k) / m;
+      if (ends.some((e) => { const f = footprint(e); return Math.abs(x - e.x) < f.w / 2 + 0.5 && Math.abs(z - e.z) < f.h / 2 + 0.5; })) continue;
+      const d = Math.min(...ls.map((l) => nearest(l.path, x, z).d)); if (d > 1.25 * slack) return -1;
+      n++; long += L / m; if (d < 0.75 * slack) close++;
+    }
+  }
+  return close >= n * 0.8 ? long : -1;
+}
+/** A belt drawn where there is one already is that belt again: in the grade that was chosen, and by the way it was
+    drawn. Null if this is something new. */
+function redraw(a: Attempt, from: Handle, to: Handle, s: number[] | undefined, o: ConnectOpts): Attempt | null {
+  const p = a.plot, slack = o.hand || 1, all = [...runs(p, from, to), ...(from.k === 'link' || to.k === 'link' ? runs(p, to, from) : [])]; if (!all.length) return null;
+  const same = from.k === 'link' && to.k === 'link' && from.id === to.id;
+  const grade = (ls: Link[], quiet: boolean): Attempt => {
+    const n = ls.filter((l) => (l.tier || 1) !== o.tier); if (!n.length) return fail(a, quiet ? '' : 'That belt is already there.');
+    for (const l of n) { l.tier = o.tier; l.cap = BELTS[o.tier - 1].cap; a.fresh.add(l.id); } a.link = ls[ls.length - 1]; a.again = true; return a;
+  };
+  /* along it */
+  if (s && s.length >= 4) {
+    let best: Link[] | null = null, long = -1; for (const ls of all) { const d = traced(p, ls, s, slack); if (d >= 0 && (!best || ls.length < best.length)) { best = ls; long = d; } }
+    if (best) { const whole = from.k === 'ent' && to.k === 'ent', len = best.reduce((q, l) => q + l.length!, 0); return whole || long > Math.min(1.5, len * 0.5) ? grade(best, !whole) : fail(a, ''); }
+  }
+  /* by another way. A mouth only has one belt to give, so a second one to the same place could only be the first */
+  if (from.k !== 'ent' || to.k !== 'ent' || same) return null;
+  const A = entById(p, from.id)!, B = entById(p, to.id)!, l = all.find((q) => q.length === 1)?.[0]; if (!l || A.type === 'junction') return null;
+  if (B.type === 'box' && to.port == null && faces(p, B, 'in').length) return null;
+  if (!s || s.length < 4) return grade([l], false);
+  const skip = new Set([l.id]), r = route(new Field(p, skip), faces(p, A, 'out', skip, A.type === 'box' ? l.fromPort : null), faces(p, B, 'in', skip, B.type === 'box' ? l.toPort : null), { stroke: s, hand: true }); if (!r) return grade([l], false);
+  const was = l.length!; l.tier = o.tier; l.cap = BELTS[o.tier - 1].cap; lay(l, r.way); a.fresh.add(l.id); a.link = l; a.again = true; const rt = rtOf(l), k = l.length! / was;
+  a.carry.push(() => { if (rt) { rt.it = rt.it.map((q) => q * k); for (let i = 1; i < rt.it.length; i++) rt.it[i] = Math.min(rt.it[i], rt.it[i - 1] - JAM); } });
+  a.crossings = relevel(p.links).length; return a;
+}
 
 /** Draw a belt. Either end may be a machine, a belt or a fork; a belt grows a fork where it is met.
     Drawn backwards is fine, if only one direction makes sense. */
@@ -299,11 +354,15 @@ export function connect(p0: Plot, h1: Handle, h2: Handle, o: ConnectOpts): Attem
     if (stroke) { const r: number[] = []; for (let i = stroke.length - 2; i >= 0; i -= 2) r.push(stroke[i], stroke[i + 1]); stroke = r; }
   }
   if (no) return fail(a, no);
+  if (o.hand) { const r = redraw(a, from, to, stroke, o); if (r) return r; }
 
   /* once there are as many forks as there may be, the ones that stand are the only ones to be had */
   const most = o.rules?.maxForks, full = most != null && forkCount(p) >= most, all = most === 1 ? 'One fork is all there is.' : `Only ${most} forks.`;
   const open = (c: Cand[]) => (full ? c.filter((q) => !(q.tag as Tag | undefined)?.cut) : c);
-  const along = (l: Link, way: 'in' | 'out', at: [number, number]) => open([...taps(p, l, way, at), ...forksBy(p, l, way, at, full ? 3.2 : 1.6)]);
+  /* and one that has split as often as a fork may here has nothing more to give */
+  const wide = o.rules?.maxOut, spent = (id?: string) => wide != null && !!id && entById(p, id)?.type === 'junction' && p.links.filter((l) => l.from === id).length >= wide, enough = `A fork splits in ${['none', 'one', 'two', 'three'][wide || 3]} here. That one has.`;
+  const fresh = (c: Cand[]) => c.filter((q) => !spent((q.tag as Tag | undefined)?.ent));
+  const along = (l: Link, way: 'in' | 'out', at: [number, number]) => { const c = open([...taps(p, l, way, at), ...forksBy(p, l, way, at, full ? 3.2 : 1.6)]); return way === 'out' ? fresh(c) : c; };
 
   /* where it can leave */
   const near = stroke && stroke.length ? ([stroke[0], stroke[1]] as [number, number]) : undefined;
@@ -313,10 +372,10 @@ export function connect(p0: Plot, h1: Handle, h2: Handle, o: ConnectOpts): Attem
   else if (from.k === 'link') { const l = linkById(p, from.id); if (l) starts = along(l, 'out', [from.x, from.z]); if (!starts.length) return fail(a, full ? all : 'There is no room for a fork there.'); }
   else {
     const e = entById(p, from.id)!;
-    if (e.type === 'junction') { starts = faces(p, e, 'out'); if (!starts.length) return fail(a, 'A fork has four sides. Those are all taken.'); }
+    if (e.type === 'junction') { if (spent(e.id)) return fail(a, enough); starts = faces(p, e, 'out'); if (!starts.length) return fail(a, 'A fork has four sides. Those are all taken.'); }
     else if (e.type === 'box') {
       starts = faces(p, e, 'out', undefined, from.port, near);
-      if (!starts.length) for (const l of p.links.filter((x) => x.from === e.id && (from.port == null || x.fromPort === from.port))) starts.push(...open(tapRun(p, l)));
+      if (!starts.length) for (const l of p.links.filter((x) => x.from === e.id && (from.port == null || x.fromPort === from.port))) starts.push(...fresh(open(tapRun(p, l))));
       if (!starts.length && full) return fail(a, all);
     } else {
       const r = recipeOf(e.type, e.recipe), want = takes(p, to);
@@ -328,7 +387,7 @@ export function connect(p0: Plot, h1: Handle, h2: Handle, o: ConnectOpts): Attem
       }
       /* one mouth per product: once it is in use, branch the belt instead */
       const busy = p.links.find((l) => l.from === e.id && (l.fromPort || 0) === fromPort);
-      starts = busy ? open(tapRun(p, busy)) : faces(p, e, 'out');
+      starts = busy ? fresh(open(tapRun(p, busy))) : faces(p, e, 'out');
       if (!starts.length) return fail(a, busy ? (full ? all : 'There is no room for a fork on that belt.') : `There is no free side on ${THE(e)}.`);
     }
   }
@@ -341,12 +400,14 @@ export function connect(p0: Plot, h1: Handle, h2: Handle, o: ConnectOpts): Attem
     if (e.type === 'bell' && e.inMax && p.links.filter((l) => l.to === e.id).length >= e.inMax)
       return fail(a, e.inMax === 1 ? 'This bell takes one belt. Bring them together first.' : `This bell takes ${['no', 'one', 'two', 'three', 'four'][e.inMax] || e.inMax} belts.`);
     goals = faces(p, e, 'in', undefined, to.port, far);
+    /* a way in that is taken can still be shared, by joining what goes there already */
+    if (!goals.length && e.type !== 'junction') { const g = gives(p, from); for (const l of p.links) if (l.to === e.id && (e.type !== 'box' || to.port == null || (l.toPort || 0) === to.port) && l.from !== (from.k === 'ent' ? from.id : '') && !(from.k === 'link' && l.id === from.id) && (!l.item || !g || g.has(l.item))) goals.push(...open(joinRun(p, l, e.type === 'box' ? far : undefined))); if (!goals.length && full) return fail(a, all); }
     if (!goals.length) return fail(a, e.type === 'junction' ? 'A fork has four sides. Those are all taken.' : e.type === 'box' ? 'Every way in is already in use.' : `There is no free side on ${THE(e)}.`);
   }
 
   /* a loop from a belt back to itself has to go somewhere first */
   if (from.k === 'link' && to.k === 'link' && from.id === to.id) goals = goals.filter((g) => !starts.some((s) => s.x === g.x && s.z === g.z));
-  const r = route(new Field(p), starts, goals, { stroke });
+  const r = route(new Field(p), starts, goals, { stroke, hand: !!o.hand });
   if (!r) return fail(a, 'There is no way through.');
 
   /* what did it touch? */

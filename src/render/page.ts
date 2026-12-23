@@ -3,7 +3,7 @@
 
 import * as THREE from 'three';
 import type { Plot } from '../model/types.ts';
-import { ITEMS } from '../sim/defs.ts';
+import { ITEMS, type ItemId } from '../sim/defs.ts';
 import { Kit, P } from './kit.ts';
 import { U, dress } from './shade.ts';
 
@@ -37,6 +37,13 @@ export function printPage(p: Plot, o: PagePrint, maxPx = 2560): THREE.CanvasText
     g.fillStyle = s; g.textAlign = align; g.textBaseline = 'alphabetic'; g.save(); g.translate(x, y); g.scale(1 / 40, 1 / 40); (g as any).letterSpacing = `${space * 40}px`; g.font = `${style} ${size * 40}px ${font}, serif`; g.fillText(t, 0, 0); g.restore();
   };
 
+  /** writing that follows a circle, along the bottom of it */
+  const around = (t: string, cx: number, cy: number, r: number, size: number, s: string, font = "'EB Garamond'", style = '', space = 0) => {
+    g.font = `${style} ${size * 40}px ${font}, serif`; const w = [...t].map((q) => g.measureText(q).width / 40 + space), all = w.reduce((a, b) => a + b, 0) - space; let a = Math.PI / 2 + all / 2 / (r + size * 0.3);
+    [...t].forEach((q, i) => { const m = a - (w[i] - space) / 2 / (r + size * 0.3); g.save(); g.translate(cx + Math.cos(m) * (r + size * 0.68), cy + Math.sin(m) * (r + size * 0.68)); g.rotate(m - Math.PI / 2); g.scale(1 / 40, 1 / 40); g.fillStyle = s; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.font = `${style} ${size * 40}px ${font}, serif`; g.fillText(q, 0, 0); g.restore(); a -= w[i] / (r + size * 0.3); });
+  };
+  const amount = (n: number) => (Math.abs(n - Math.round(n)) < 1e-6 ? String(Math.round(n)) : n.toFixed(4) + '\u2026');
+
   /* a quiet lattice, one mark to the metre */
   for (let x = 1; x < p.w; x++) for (let y = 1; y < p.h; y++) { const five = x % 5 === 0 && y % 5 === 0, a = five ? 0.34 : 0.15, d = five ? 0.09 : 0.03; line(x - d, y, x + d, y, 0.018, INK(a)); if (five) line(x, y - d, x, y + d, 0.018, INK(a)); }
   rect(0, 0, p.w, p.h, 0.035, INK(0.75)); rect(0.14, 0.14, p.w - 0.28, p.h - 0.28, 0.014, INK(0.45));
@@ -64,11 +71,12 @@ export function printPage(p: Plot, o: PagePrint, maxPx = 2560): THREE.CanvasText
     const n = Math.round((e.rate || 30) / 5), cx = e.x, cy = e.z;
     ring(cx, cy, 1.78, 0.02, INK(0.6)); ring(cx, cy, 1.9, 0.045, INK(0.7));
     if (n <= 40) for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2 - Math.PI / 2; line(cx + Math.cos(a) * 1.78, cy + Math.sin(a) * 1.78, cx + Math.cos(a) * 1.95, cy + Math.sin(a) * 1.95, 0.05, INK(0.85)); }
+    if (e.item) around(`${amount(e.rate || 30)} ${ITEMS[e.item as ItemId].plural}`, cx, cy, 2.06, 0.36, INK(0.88), "'EB Garamond'", 'italic', 0.012);
   }
   /* seams are surveyed: contour lines */
   for (const o2 of p.nodes) {
     for (let i = 0; i < 3; i++) { const r = 1.35 + i * 0.26, seed = o2.x * 1.3 + o2.z * 2.1; g.strokeStyle = INK(0.5 - i * 0.13); g.lineWidth = 0.026; g.beginPath(); for (let a = 0; a <= 48; a++) { const t = (a / 48) * Math.PI * 2, q = r + 0.09 * Math.sin(t * 3 + seed) + 0.07 * Math.sin(t * 5 + seed * 2); const X = o2.x + Math.cos(t) * q, Y = o2.z + Math.sin(t) * q; a ? g.lineTo(X, Y) : g.moveTo(X, Y); } g.stroke(); }
-    text(ITEMS[o2.item].name.toLowerCase(), o2.x, o2.z + 2.24, 0.3, INK(0.85), "'EB Garamond'", 'center', 'italic');
+    around(`${amount(o2.rate)} ${ITEMS[o2.item].plural}`, o2.x, o2.z, 2.0, 0.34, INK(0.85), "'EB Garamond'", 'italic', 0.012);
   }
   /* margins */
   if (o.margins !== false) {
@@ -76,7 +84,9 @@ export function printPage(p: Plot, o: PagePrint, maxPx = 2560): THREE.CanvasText
     for (const [x, y] of [[-mx + 0.4, -mt + 0.4], [p.w + mx - 0.4, -mt + 0.4], [-mx + 0.4, p.h + mf - 0.4], [p.w + mx - 0.4, p.h + mf - 0.4]]) { ring(x, y, 0.2, 0.03, GOLD(0.95)); ring(x, y, 0.09, 0.05, GOLD(0.95)); }
     if (o.title) text(o.title, 0.02, -0.52, 0.92, INK(0.95), "'EB Garamond'", 'left', '500');
     if (o.folio) text(o.folio, p.w - 0.02, -0.52, 0.92, INK(0.95), "'EB Garamond'", 'right', '500');
-    if (o.movement) text(o.movement.toUpperCase(), p.w / 2, -0.6, 0.27, INK(0.75), "Jost", 'center', '500', 0.14);
+    if (o.movement) { /* in the middle, if the title leaves room for it there; between the title and the number, if it leaves any */
+      g.font = `500 ${0.92 * 40}px 'EB Garamond', serif`; const a = o.title ? g.measureText(o.title).width / 40 + 0.5 : 0, b = p.w - (o.folio ? g.measureText(o.folio).width / 40 + 0.5 : 0); g.font = `500 ${0.27 * 40}px Jost, serif`; const m = o.movement.toUpperCase(), w = g.measureText(m).width / 40 + m.length * 0.14, x = Math.max(a + w / 2, Math.min(b - w / 2, p.w / 2)); if (b - a >= w) text(m, x, -0.6, 0.27, INK(0.75), 'Jost', 'center', '500', 0.14);
+    }
     if (o.law) {
       text(o.law, p.w / 2, p.h + 0.98, 0.5, INK(0.92), "'EB Garamond'", 'center', 'italic');
       const tw = 3.4; line(p.w / 2 - tw - 2.2, p.h + 0.82, p.w / 2 - tw, p.h + 0.82, 0.02, INK(0.6)); line(p.w / 2 + tw, p.h + 0.82, p.w / 2 + tw + 2.2, p.h + 0.82, 0.02, INK(0.6));

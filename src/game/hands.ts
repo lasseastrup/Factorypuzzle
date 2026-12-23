@@ -37,14 +37,15 @@ export class Hands {
 
   /* ------------------------------------------------------------------------ what is under there */
 
-  /** `wide`: how much further to reach, in metres. The end of a belt would like to be joined to something. */
-  at(px: number, py: number, touch = false, wide = 0): Hit {
+  /** `wide`: how much further to reach, in metres. The end of a belt would like to be joined to something, and not
+      to the machine it has just left (`but`), which may well be standing in front of it. */
+  at(px: number, py: number, touch = false, wide = 0, but = ''): Hit {
     const g = this.g, d = g.desk, v = g.view, none: Hit = { ent: null, link: null, x: 0, z: 0, ppm: 20 }; if (!d || !v) return none;
     const M = d.path.length ? v.frameOf(d.path) : v.M, inv = M.clone().invert(), k = new THREE.Vector3().setFromMatrixColumn(M, 0).length(), r = g.stage.ray(px, py), o = r.origin.clone().applyMatrix4(inv), q = r.direction.clone().transformDirection(inv); if (q.y > -0.02) return none;
     const at = (y: number) => { const t = (y - o.y) / q.y; return [o.x + q.x * t, o.z + q.z * t]; }, [x, z] = at(BELT_Y), ppm = (g.stage.cssH / (2 * Math.tan((g.stage.cam.fov * Math.PI) / 360) * r.origin.distanceTo(new THREE.Vector3(x, 0, z).applyMatrix4(M)))) * k, slack = (touch ? 20 : 9) / ppm;
     let best = Infinity, ent: Ent | null = null; const p = d.plot;
     for (const e of p.ents) {
-      if (e.type === 'junction') continue; const f = footprint(e), H = TALL[e.type] ?? 2; let t0 = 0, t1 = 1e9;
+      if (e.type === 'junction' || e.id === but) continue; const f = footprint(e), H = TALL[e.type] ?? 2; let t0 = 0, t1 = 1e9;
       for (const [a, b, lo, hi] of [[o.x, q.x, e.x - f.w / 2, e.x + f.w / 2], [o.y, q.y, 0, H], [o.z, q.z, e.z - f.h / 2, e.z + f.h / 2]]) { if (Math.abs(b) < 1e-9) { if (a < lo || a > hi) t1 = -1; continue; } const u = (lo - a) / b, w = (hi - a) / b; t0 = Math.max(t0, Math.min(u, w)); t1 = Math.min(t1, Math.max(u, w)); }
       if (t1 >= t0 && t0 < best) { best = t0; ent = e; }
     }
@@ -112,9 +113,8 @@ export class Hands {
   }
   private offPage(h: Hit) { const p = this.g.desk!.plot; return h.x < -6 || h.z < -6 || h.x > p.w + 6 || h.z > p.h + 6; }
   private tapWorld(q: Ptr) {
-    const g = this.g, w = g.world, p = g.stage.ground(q.x, q.y, 0.5); if (!p) return;
+    const g = this.g, w = g.world, p = g.stage.ground(q.x, q.y, 0.5), D = w.def.dome; if (D && g.overGlass(q.x, q.y, 1.25)) { if (g.mayEnter(D.world)) g.director.stepIn(); else g.ui.toast(g.worldId === 'meadow' ? 'It is dark in there.' : ''); return; } if (!p) return;
     if (w.fox && Math.hypot(w.fox.x - p.x, w.fox.z - p.z) < 2.6) { g.director.fox(); return; }
-    const D = w.def.dome; if (D && w.glass && Math.hypot(p.x - D.x, p.z - D.z) < 7.5) { if (g.mayEnter(D.world)) g.director.stepIn(); else g.ui.toast(g.worldId === 'meadow' ? 'It is dark in there.' : ''); return; }
     w.slots.forEach((s, i) => { if (s.view && s.goal >= 1 && Math.abs(p.x - s.x) < s.w / 2 + 2 && Math.abs(p.z - s.z) < s.h / 2 + 2.4) g.go(i); });
   }
 
@@ -126,7 +126,7 @@ export class Hands {
     if (this.mode === 'belt' || this.mode === 'move' || this.mode === 'carry') { if (this.dirty) this.follow(); return; }
     const px = innerHeight * dt * 0.9; let kx = 0, ky = 0; for (const [k, x, y] of [['arrowleft', 1, 0], ['a', 1, 0], ['arrowright', -1, 0], ['d', -1, 0], ['arrowup', 0, 1], ['w', 0, 1], ['arrowdown', 0, -1], ['s', 0, -1]] as const) if (this.keys.has(k)) { kx += x; ky += y; } if (kx || ky) { const cx = innerWidth / 2, cy = innerHeight / 2; g.pan(cx, cy, cx + kx * px, cy + ky * px); }
     if (this.keys.has('+') || this.keys.has('=')) g.zoom(Math.exp(-dt * 1.4), innerWidth / 2, innerHeight / 2); if (this.keys.has('-')) g.zoom(Math.exp(dt * 1.4), innerWidth / 2, innerHeight / 2);
-    if (this.mode !== 'none' && this.mode !== 'press') return; if (!g.desk) { if (this.dirty && this.mouse.over) { const w = g.world, p = g.stage.ground(this.mouse.x, this.mouse.y, 0.5); g.canvas.style.cursor = p && !g.cine && w.slots.some((s) => s.view && Math.abs(p.x - s.x) < s.w / 2 + 2 && Math.abs(p.z - s.z) < s.h / 2 + 2) ? 'pointer' : ''; this.dirty = false; } return; }
+    if (this.mode !== 'none' && this.mode !== 'press') return; if (!g.desk) { if (this.dirty && this.mouse.over) { const w = g.world, p = g.stage.ground(this.mouse.x, this.mouse.y, 0.5); g.canvas.style.cursor = !g.cine && ((p && w.slots.some((s) => s.view && Math.abs(p.x - s.x) < s.w / 2 + 2 && Math.abs(p.z - s.z) < s.h / 2 + 2)) || (g.mayEnter(w.def.dome?.world || '') && g.overGlass(this.mouse.x, this.mouse.y, 1.25))) ? 'pointer' : ''; this.dirty = false; } return; }
     if (g.armed && this.mouse.over) { this.ghost(this.mouse.x, this.mouse.y); g.canvas.style.cursor = 'none'; return; }
     if (this.dirty && this.mode === 'none') { this.dirty = false; if (this.mouse.over && !this.fan && !g.cine) { const h = this.at(this.mouse.x, this.mouse.y), was = g.hover; g.hover = h.ent || h.link; if (g.hover && g.hover !== was) g.sound.ui('hover'); g.canvas.style.cursor = g.hover ? (g.select === g.hover && this.movable(h.ent) ? 'grab' : 'crosshair') : ''; } else { g.hover = null; g.canvas.style.cursor = ''; } }
   }
@@ -135,11 +135,14 @@ export class Hands {
   }
   /** the belt, as it would be if let go of now */
   private lay(q: Ptr) {
-    const g = this.g, d = g.desk!, h = this.at(q.x, q.y, q.touch, 0.4), n = this.stroke.length; if (Math.hypot(h.x - this.stroke[n - 2], h.z - this.stroke[n - 1]) > STEP) this.stroke.push(h.x, h.z);
+    const g = this.g, d = g.desk!, n = this.stroke.length, hand = q.touch ? 1.3 : 1; let h = this.at(q.x, q.y, q.touch, 0.4);
+    /* what it is wanted for may be standing behind the machine it comes from */
+    if (this.from!.k === 'ent' && h.ent === (this.from as any).id && Math.hypot(h.x - this.stroke[0], h.z - this.stroke[1]) > 1) { const b = this.at(q.x, q.y, q.touch, 0.4, h.ent!); if ((b.ent || b.link) && d.connect(this.from!, this.handle(b), g.tier, [...this.stroke, b.x, b.z], hand).ok) h = b; }
+    if (Math.hypot(h.x - this.stroke[n - 2], h.z - this.stroke[n - 1]) > STEP) this.stroke.push(h.x, h.z);
     const p = d.plot, f = this.from!; let to = this.handle(h); if (to.k === 'ent' && f.k === 'ent' && to.id === f.id) to = { k: 'point', x: h.x, z: h.z }; if (to.k === 'link' && f.k === 'link' && to.id === f.id && Math.hypot(to.x - f.x, to.z - f.z) < 1.2) to = { k: 'point', x: h.x, z: h.z };
     const pt: Handle = { k: 'point', x: clamp(h.x, 0.5, p.w - 0.5), z: clamp(h.z, 0.5, p.h - 0.5) }; let a: Attempt; this.why = ''; if (to.k === 'point') to = pt;
-    const s = [...this.stroke, h.x, h.z]; a = d.consider(() => d.connect(f, to, g.tier, s)); this.loose = to.k === 'point';
-    if (!a.ok) { this.why = this.loose && Math.hypot(h.x - this.stroke[0], h.z - this.stroke[1]) < 3.4 ? '' /* it has hardly set out */ : a.why || ''; if (!this.loose) d.consider(() => d.connect(f, pt, g.tier, s)); this.plan = null; } else this.plan = this.loose ? null : a;
+    const s = [...this.stroke, h.x, h.z]; a = d.consider(() => d.connect(f, to, g.tier, s, hand)); this.loose = to.k === 'point';
+    if (!a.ok) { this.why = this.loose && Math.hypot(h.x - this.stroke[0], h.z - this.stroke[1]) < 3.4 ? '' /* it has hardly set out */ : a.why || ''; if (!this.loose) d.consider(() => d.connect(f, pt, g.tier, s, hand)); this.plan = null; } else this.plan = this.loose ? null : a;
     this.wire = { x: h.x, z: h.z, ok: !this.why }; const flow = this.plan?.link?.flow || 0, item = this.plan?.link?.item; g.ui.note(this.why || (this.plan ? (flow > 0.05 ? `${fmt(flow)} ${ITEMS[item as ItemId]?.plural || ''} a minute` : null) : null), q.x, q.y - (q.touch ? 58 : 26), !!this.why); g.canvas.style.cursor = 'crosshair';
   }
   private endBelt(q: Ptr) {
@@ -158,7 +161,7 @@ export class Hands {
   private endMove(q: Ptr) {
     const g = this.g, d = g.desk!, e = d.ent(this.moving!), a = this.plan; g.ui.note(null); this.ghostKey = ''; this.moving = null; this.plan = null; const r = g.rot; g.rot = 0; g.ghosts = []; g.skip = null; if (!e) { d.forget(); return; }
     if (document.elementFromPoint(q.x, q.y)?.closest('.foot')) { d.forget(); if (d.remove(e.id).ok) g.sound.ui('remove'); return; }
-    if (a && (a.ent!.x !== e.x || a.ent!.z !== e.z || r)) { if (d.commit(a, 'move')) g.thud(a.ent!); g.sound.ui('place', g.panOf(a.ent!)); } else { d.forget(); if (!a) g.no(this.why); }
+    if (a && (a.ent!.x !== e.x || a.ent!.z !== e.z || r)) { if (d.commit(a, 'move')) { g.thud(a.ent!); g.S.flags.moved = 1; } g.sound.ui('place', g.panOf(a.ent!)); } else { d.forget(); if (!a) g.no(this.why); }
   }
   /** the machine in hand, where it would go */
   /** if it will not quite go there, then the nearest place that it will */

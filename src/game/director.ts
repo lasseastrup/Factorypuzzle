@@ -16,14 +16,16 @@ import { Flow } from './flow.ts';
 import { ATELIER, ORDINAL, START, type Game } from './game.ts';
 import * as sheets from './sheets.ts';
 import { copyDay, running, today } from './daily.ts';
+import type { Desk } from './desk.ts';
 
 const WIDE = 0.74, TAU = Math.PI * 2;
 interface Pull { rate: number; goal: number; k: number; x: number; y: number; z: number; pitch?: number; hug: number }
 
 export class Director {
   g: Game; private scene: Flow | null = null; private coach: Flow | null = null; coaching = false; private pull: Pull | null = null; private orbit: { yaw: number; dist: number; pitch: number } | null = null; private life: { to: number; k: number } | null = null; private drift = 0; private greeted = new Set<string>();
-  /** the page that contains itself is only offered once it has been missed */
-  offered = false; private near = false; private beamAt: { x: number; z: number; until: () => boolean } | null = null; private hands: { a: () => [number, number] | null; b: () => [number, number] | null; t: number } | null = null; private onSkip: (() => void) | null = null;
+  /** the page that contains itself is only offered once it has been missed. That is remembered. */
+  get offered() { return !!this.g.S.flags.offered; } set offered(v: boolean) { this.g.S.flags.offered = v ? 1 : 0; this.g.store.touch(); }
+  private near = false; /** how brightly the sentence at the foot of the page is being pointed at */ private law = { to: 0, now: 0 }; private beamAt: { x: number; z: number; until: () => boolean } | null = null; private hands: { a: () => [number, number] | null; b: () => [number, number] | null; t: number } | null = null; private onSkip: (() => void) | null = null;
   /** falling into the page */
   fall: { rate: number; goal: number; F: THREE.Vector3; yaw: number; n: number; loops: number; open: boolean; from: number; t: number } | null = null;
   /** where the light comes from while falling, relative to whoever is falling */
@@ -34,11 +36,15 @@ export class Director {
   private run(f: (q: Flow) => Promise<void>) { this.scene?.kill(); this.onSkip = null; const q = (this.scene = new Flow()); void f(q).then(() => { if (this.scene === q) { this.scene = null; this.onSkip = null; this.g.ui.skip(false); } }); return q; }
   /** everything off the glass; the camera is ours */
   private hush(on = true) { const g = this.g; g.cine = on; if (on) { g.unarm(); g.pick(null); g.hover = null; g.canvas.style.cursor = ''; } g.dress(); }
-  skip() { if (this.onSkip) { const f = this.onSkip; this.onSkip = null; this.g.ui.skip(false); f(); return true; } if (this.scene && this.g.story.speaking) { this.g.story.hurry(); this.scene.skip(); return true; } return false; }
-  tapped() { if (this.onSkip) this.g.ui.skip(true); }
+  /** how a page is met that mentions what is printed at the foot of it: the words go to the top, out of its way */
+  private lawful(...lines: number[]) { return { cls: 'high', onLine: (i: number) => { this.law.to = lines.includes(i) ? 1 : 0; } }; }
+  skip() { if (this.onSkip) { const f = this.onSkip; this.onSkip = null; this.g.ui.skip(false); f(); return true; } if (this.scene && this.g.story.speaking) { this.g.story.hurry(); this.scene.skip(); this.g.ui.skip(false); return true; } return false; }
+  tapped() { if (this.onSkip || (this.scene && this.g.story.speaking)) this.g.ui.skip(true); }
 
+  /** in a while, by the game's clock */
+  private later(s: number, f: () => void) { this.soon.push({ s, f }); } private soon: { s: number; f: () => void }[] = [];
   step(dt: number) {
-    const g = this.g, st = g.stage; this.scene?.step(dt); this.coach?.step(dt);
+    const g = this.g, st = g.stage; this.scene?.step(dt); this.coach?.step(dt); if (this.soon.length) { const due = this.soon.filter((q) => (q.s -= dt) <= 0); this.soon = this.soon.filter((q) => q.s > 0); due.forEach((q) => q.f()); }
     if (this.pull) { const p = this.pull, a = st.at, e = 1 - Math.exp(-dt * p.k); p.rate += (p.goal - p.rate) * e; a.dist *= Math.exp(p.rate * dt); const h = 1 - Math.exp(-dt * p.hug); a.x += (p.x - a.x) * h; a.y += (p.y - a.y) * h; a.z += (p.z - a.z) * h; a.pitch += ((p.pitch ?? WIDE) - a.pitch) * h; a.yaw += (0 - a.yaw) * h; a.roll = (a.roll || 0) * (1 - h); a.aperture = (a.aperture || 0) + (0.35 - (a.aperture || 0)) * h; Object.assign(st.to, a); }
     if (this.orbit) { const o = this.orbit; st.to.yaw += o.yaw * dt; st.to.dist *= Math.exp(o.dist * dt); st.to.pitch += (o.pitch - st.to.pitch) * Math.min(1, dt * 0.5); }
     if (this.life) { const w = g.world, L = this.life; w.lifeAll += Math.sign(L.to - w.lifeAll) * Math.min(Math.abs(L.to - w.lifeAll), dt * L.k); if (w.lifeAll === L.to) this.life = null; }
@@ -47,7 +53,9 @@ export class Director {
     if (this.fall) this.falling(dt);
   }
   /** things drawn on the page to point at something */
-  draw(v: PlotView) { const b = this.beamAt; if (!b) return; if (b.until()) { this.beamAt = null; return; } const t = this.g.clock, k = 0.5 + 0.5 * Math.sin(t * 3); v.beam(b.x, b.z, 2.2, 3.4, [1.3, 0.95, 0.5], 0.22 + 0.12 * k); v.ringAt(b.x, 0.06, b.z, 1.35 + 0.12 * k, [1.5, 1.1, 0.6], 0.9); }
+  draw(v: PlotView) {
+    const w = this.law, d = this.g.desk; if (!this.g.story.speaking) w.to = 0; w.now += (w.to - w.now) * 0.05; if (w.now > 0.01 && d && !d.path.length) { const p = d.root, k = w.now * (0.8 + 0.2 * Math.sin(this.g.clock * 2.4)); v.glowStrip(p.w / 2, p.h + 0.84, 3.3, 0.62, [1.5 * k, 1.05 * k, 0.5 * k]); }
+    const b = this.beamAt; if (!b) return; if (b.until()) { this.beamAt = null; return; } const t = this.g.clock, k = 0.5 + 0.5 * Math.sin(t * 3); v.beam(b.x, b.z, 2.2, 3.4, [1.3, 0.95, 0.5], 0.22 + 0.12 * k); v.ringAt(b.x, 0.06, b.z, 1.35 + 0.12 * k, [1.5, 1.1, 0.6], 0.9); }
   private tdist = 46;
 
   /* ------------------------------------------------------------------------ the cover */
@@ -64,22 +72,24 @@ export class Director {
   begin() {
     const g = this.g, S = g.S, fresh = !Object.keys(S.done).length && !S.flags.begun; g.ui.title(null); g.sound.scene('begin'); S.flags.begun = 1; g.store.touch();
     if (fresh) { void this.prologue(); return; }
+    if (S.flags.ending) { this.epilogue(true); return; } /* the book was shut before the last words */
     if (g.ended) { this.run(async (q) => { this.hush(); g.above(g.worldId, 1.6, 118); if (g.store.once('after.back')) await g.story.tell('after.back', { flow: q, lead: 1 }); this.hush(false); }); return; }
-    if (this.closing()) return; const cur = g.current(), i = cur ? g.levelsOf(g.worldId).indexOf(cur) : -1; if (i >= 0) { g.take(i, true, 1.1); if (cur) setTimeout(() => this.greet(cur, true), 900); } else { g.above(); g.dress(); }
+    if (this.closing()) return; const cur = g.current(), i = cur ? g.levelsOf(g.worldId).indexOf(cur) : -1; if (i >= 0) { g.take(i, true, 1.1); if (cur) this.later(0.9, () => { if (g.level === cur) this.greet(cur, true); }); } else { g.above(); g.dress(); }
   }
   /** It was all here once. */
   private async prologue() {
     const g = this.g, w = g.world, L0 = LEVELS[0]; this.run(async (q) => {
-      this.hush(); this.allow(() => { w.slots.forEach((_, i) => { if (i) w.close(i); }); w.lifeAll = 0; this.life = null; this.firstPage(); });
-      g.stage.go({ x: -4, y: 0, z: 4, dist: innerWidth < innerHeight ? 170 : 128, pitch: 0.66, yaw: 0 }, 1.7); await q.wait(2.6);
-      g.sound.scene('drain'); this.life = { to: 0, k: 0.22 }; const order = [3, 4, 5, 2, 1, 0]; for (const i of order) { w.slots[i].goal = 0; await q.wait(0.42); } await q.wait(2.4); w.slots.forEach((_, i) => w.close(i)); await q.wait(0.6);
+      this.hush(); this.allow(() => { w.slots.forEach((_, i) => { if (i) w.close(i); }); w.lifeAll = 0; this.life = null; this.run((r) => this.firstPageScene(r, L0, true)); });
+      g.stage.go({ x: -4, y: 0, z: 4, dist: innerWidth < innerHeight ? 170 : 128, pitch: 0.66, yaw: 0 }, 1.6); await q.wait(1.4); g.ui.skip(true); await q.wait(0.8);
+      g.sound.scene('drain'); this.life = { to: 0, k: 0.26 }; const order = [3, 4, 5, 2, 1, 0]; for (const i of order) { w.slots[i].goal = 0; await q.wait(0.36); } await q.wait(1.9); w.slots.forEach((_, i) => w.close(i)); await q.wait(0.4);
       this.onSkip = null; g.ui.skip(false); await this.firstPageScene(q, L0);
     });
   }
-  private firstPage() { this.run((q) => this.firstPageScene(q, LEVELS[0])); }
-  private async firstPageScene(q: Flow, L0: Level) {
-    const g = this.g, w = g.world; g.cine = true; w.slots.forEach((_, i) => w.close(i)); g.lay(w, 0, L0, false); g.sound.scene('rise'); g.cine = false; g.take(0, false); g.cine = true; g.dress(); const f = g.fit(g.frameMatrix(), L0.w, L0.h, { ins: { top: 90, bottom: 190, side: 30 } }); g.stage.go({ ...f, dist: f.dist * 1.12, pitch: 0.8 }, 1.0);
-    await g.story.tell('open', { flow: q, lead: 1.2, gap: 0.7, cls: 's1' }); this.hush(false); g.frame(0.8); this.teach();
+  /** Page one. The hands are free again as soon as it has been said what is missing; it can be mended while the rest is being said. */
+  private async firstPageScene(q: Flow, L0: Level, quick = false) {
+    const g = this.g, w = g.world; g.cine = true; w.slots.forEach((_, i) => w.close(i)); g.lay(w, 0, L0, false); g.sound.scene('rise'); g.cine = false; g.take(0, false); g.cine = true; g.dress(); const f = g.fit(g.frameMatrix(), L0.w, L0.h, { ins: { top: 90, bottom: 190, side: 30 } }); g.stage.go({ ...f, dist: f.dist * 1.12, pitch: 0.8 }, quick ? 0.6 : 1.0);
+    let at = -1; void g.story.tell('open', { lead: quick ? 0.5 : 1.2, gap: 0.7, cls: (i) => (i && !quick ? 's2' : quick ? '' : 's1'), onLine: (i) => { at = i; } });
+    if (quick) await q.wait(0.9); else { await q.until(() => at >= 1, 6); await q.wait(1.2); } this.hush(false); g.frame(0.8); this.teach();
   }
   private allow(f: () => void) { this.onSkip = f; }
 
@@ -88,12 +98,15 @@ export class Director {
   private teach() {
     const g = this.g; this.coaching = true; this.coach?.kill(); const q = (this.coach = new Flow()), d = g.desk!, P = () => d.root, has = (t: string) => P().ents.find((e) => e.type === t), linked = (a?: Ent, b?: Ent) => !!a && !!b && P().links.some((l) => l.from === a.id && l.to === b.id); const n0 = P().nodes[0];
     const mid = (k: string): [number, number] | null => { const r = g.ui.cardAt(k); return r ? [r.left + r.width / 2, r.top + r.height / 2] : null; }, on = (x: number, z: number): [number, number] | null => { if (!g.view || g.desk !== d) return null; const s = g.toScreen(x, 0.4, z); return [s.x, s.y]; }, over = (e?: Ent) => (e ? on(e.x, e.z) : null);
+    /* what is being said is allowed to finish; and nothing is explained that has been done meanwhile */
+    const say = async (k: string, done: () => boolean) => { await q.until(() => !g.story.speaking || done(), 9); if (!done()) this.say(k); };
     void (async () => {
-      if (!has('drill')) { this.say('between.drill'); g.ui.point('drill'); this.beamAt = { x: n0.x, z: n0.z, until: () => !!has('drill') || g.desk !== d }; await q.wait(1.2); this.hands = { a: () => mid('drill'), b: () => on(n0.x, n0.z), t: 0 }; await q.until(() => !!has('drill')); this.hands = null; g.ui.hand(null); await q.wait(0.4); }
-      if (!has('furnace')) { this.say('between.furnace'); g.ui.point('furnace'); this.beamAt = { x: 7.5, z: 4.5, until: () => !!has('furnace') || g.desk !== d }; await q.wait(2.4); if (!has('furnace')) this.hands = { a: () => mid('furnace'), b: () => on(7.5, 4.5), t: 0 }; await q.until(() => !!has('furnace')); this.hands = null; g.ui.hand(null); await q.wait(0.4); }
-      g.ui.point(null); if (!linked(has('drill'), has('furnace'))) { this.say('between.line'); await q.wait(1.2); this.hands = { a: () => over(has('drill')), b: () => over(has('furnace')), t: 0 }; await q.until(() => linked(has('drill'), has('furnace'))); this.hands = null; g.ui.hand(null); await q.wait(0.3); this.say('between.good'); await q.wait(3.4); }
-      const bell = P().ents.find((e) => e.type === 'bell')!; if (!linked(has('furnace'), bell)) { this.say('between.bell'); await q.wait(1); this.hands = { a: () => over(has('furnace')), b: () => over(P().ents.find((e) => e.type === 'bell')), t: 0 }; await q.until(() => linked(has('furnace'), P().ents.find((e) => e.type === 'bell'))); this.hands = null; g.ui.hand(null); }
-      const B = () => P().ents.find((e) => e.type === 'bell')!; await q.until(() => { const m = rtOfEnt(B()).marks; return m.some((x) => x.t <= (g.view?.sim.t || 0)); }); this.say('between.oh'); await q.wait(4); this.coaching = false; this.coach = null;
+      const drill = () => !!has('drill'), furnace = () => !!has('furnace'), line = () => linked(has('drill'), has('furnace')), bell = () => linked(has('furnace'), has('bell'));
+      if (!drill()) { g.ui.point('drill'); this.beamAt = { x: n0.x, z: n0.z, until: () => drill() || g.desk !== d }; await q.wait(0.6); this.hands = { a: () => mid('drill'), b: () => on(n0.x, n0.z), t: 0 }; await say('between.drill', drill); await q.until(drill); this.hands = null; g.ui.hand(null); await q.wait(0.4); }
+      if (!furnace()) { g.ui.point('furnace'); this.beamAt = { x: 7.5, z: 4.5, until: () => furnace() || g.desk !== d }; await say('between.furnace', furnace); await q.wait(1.6); if (!furnace()) this.hands = { a: () => mid('furnace'), b: () => on(7.5, 4.5), t: 0 }; await q.until(furnace); this.hands = null; g.ui.hand(null); await q.wait(0.4); }
+      g.ui.point(null); if (!line()) { await say('between.line', line); await q.wait(0.8); this.hands = { a: () => over(has('drill')), b: () => over(has('furnace')), t: 0 }; await q.until(line); this.hands = null; g.ui.hand(null); await q.wait(0.3); if (!bell()) { this.say('between.good'); await q.until(bell, 3.4); } }
+      if (!bell()) { await say('between.bell', bell); await q.wait(0.6); this.hands = { a: () => over(has('furnace')), b: () => over(has('bell')), t: 0 }; await q.until(bell); this.hands = null; g.ui.hand(null); }
+      await q.until(() => rtOfEnt(has('bell')!).marks.some((x) => x.t <= (g.view?.sim.t || 0))); this.say('between.oh'); await q.wait(4); this.coaching = false; this.coach = null;
     })();
   }
   private say(k: string) { void this.g.story.tell(k, { lead: 0.15 }); }
@@ -101,8 +114,8 @@ export class Director {
 
   /** a page met for the first time */
   greet(l: Level, again = false) {
-    const g = this.g; if (l.id === 'self' && (g.S.done.self || (g.hint.get('self') || 0) > 0)) this.offered = true; if (l.id === 'between') { if (!g.S.done.between && !this.coaching) this.teach(); return; }
-    if (g.extra?.level === l) { if (g.extra.kind === 'daily' && g.store.once('said.' + l.id)) void g.story.tell('daily.in', { lead: 1.2 }); return; } const k = l.id + '.in'; if (this.greeted.has(k) || !SCRIPT[k]) return; this.greeted.add(k); if (again && g.S.flags['said.' + k]) return; g.S.flags['said.' + k] = 1; void g.story.tell(k, { lead: 0.6 });
+    const g = this.g, d = g.desk; if (l.id === 'self') { if (g.S.done.self || (g.hint.get('self') || 0) > 0) this.offered = true; else if (d?.level === l && !this.offered && this.missed(d)) { this.offer(); return; } } if (l.id === 'between') { if (!g.S.done.between && !this.coaching) this.teach(); return; }
+    if (g.extra?.level === l) { if (g.extra.kind === 'daily' && g.store.once('said.' + l.id)) void g.story.tell('daily.in', { lead: 1.2 }); return; } const k = l.id + '.in'; if (this.greeted.has(k) || !SCRIPT[k]) return; this.greeted.add(k); if (again && g.S.flags['said.' + k]) return; g.S.flags['said.' + k] = 1; void g.story.tell(k, { lead: 0.6, ...(l.id === 'even-breath' ? this.lawful(1, 2) : {}) });
   }
   greetAtelier() { const g = this.g; if (g.store.once('atelier.greet')) void g.story.tell(g.ended ? 'atelier.after' : 'atelier.in', { lead: 0.8 }); }
   fox() { const g = this.g; g.sound.ui('fox'); if (!g.story.speaking) void g.story.tell('bark.fox'); if (g.world.fox) g.world.fox.wait = 4; }
@@ -110,15 +123,23 @@ export class Director {
   /** the player did something; does the Manual have anything to say about it? */
   edited(why: string) {
     const g = this.g, d = g.desk; if (!d || why === 'enter' || why === 'leave') return; const id = d.level.id;
-    if (id === 'ninety' && why === 'connect') { const jam = d.root.links.some((l) => l.item === 'screw' && l.cap === 60 && (l.flow || 0) > 59); if (jam && g.store.once('ninety.jam')) setTimeout(() => { if (g.desk === d) this.say('ninety.jam'); }, 3500); }
-    if (id === 'self' && !this.offered) { const b = d.root.ents.find((e) => e.type === 'box' && e.def?.golden), v = d.verdict(); if (b && v.bells.every((x) => x.got > 20) && !v.ok) this.offer(); }
+    if (id === 'ninety' && why === 'connect') { const jam = d.root.links.some((l) => l.item === 'screw' && l.cap === 60 && (l.flow || 0) > 59); if (jam && g.store.once('ninety.jam')) this.later(3.5, () => { if (g.desk === d) this.say('ninety.jam'); }); }
+    if (id === 'self' && !this.offered && this.missed(d)) this.offer();
   }
-  private offer() { const g = this.g, d = g.desk; if (this.near) return; this.near = true; const q = (this.coach = new Flow()); void (async () => { await q.wait(2.5); if (g.desk !== d) { this.near = false; return; } void g.story.tell('self.close', { gap: 0.8 }); await q.until(() => g.story.speaking !== 'self.close', 40); await q.wait(1); this.offered = true; g.cards(true); g.sound.scene('card'); void g.story.tell('self.card', { gap: 0.9 }); this.coach = null; })(); }
+  /** everything has been done that can be, short of breaking the law, and it is not quite enough */
+  private missed(d: Desk) { const v = d.verdict(); return !v.ok && d.root.ents.some((e) => e.type === 'box' && !!e.def?.golden) && v.bells.every((x) => x.got > 20); }
+  private offer() {
+    const g = this.g, d = g.desk; if (this.near || !d) return; this.near = true; const q = (this.coach = new Flow()), gone = () => { if (g.desk === d) return false; this.near = false; if (this.coach === q) this.coach = null; return true; };
+    void (async () => {
+      await q.wait(2.5); if (gone()) return; void g.story.tell('self.close', { gap: 0.8 }); await q.until(() => g.story.speaking !== 'self.close', 40); if (gone()) return; await q.wait(1); if (gone()) return;
+      this.offered = true; this.near = false; this.coach = null; if (d.path.length === 0) g.frame(1.2); g.cards(true); g.sound.scene('card'); void g.story.tell('self.card', { gap: 0.9, ...this.lawful(2, 3) });
+    })();
+  }
 
   /* ------------------------------------------------------------------------ a shape closes */
 
   closed(l: Level) {
-    const g = this.g; if (l === ATELIER) return; const x = g.extra && l === g.extra.level ? g.extra : null; if (x?.kind === 'visit') { if (g.store.once('visit.rings')) g.ui.toast('It rings for you, too.'); return; } if (l.id === 'self') { this.stopCoach(); g.record(l); void this.finale(); return; }
+    const g = this.g; if (l === ATELIER) return; const x = g.extra && l === g.extra.level ? g.extra : null; if (x?.kind === 'visit') { if (g.store.once('visit.rings')) g.ui.toast('It rings for you, too.'); return; } if (l.id === 'self') { this.stopCoach(); void this.finale(); return; }
     if (l.id === 'between') this.stopCoach();
     const { d, fresh, first, score } = g.record(l, x ? g.S.daily : undefined), p = par(l.id); if (!first && !fresh.some(Boolean)) return;
     const i = LEVELS.indexOf(l), last = START.includes(i + 1), nx = LEVELS[i + 1], less = score.machines < p.machines || score.belt < p.belt - 0.5 || score.ore < p.ore;
@@ -166,7 +187,7 @@ export class Director {
   private lastPage() {
     const g = this.g, id = g.worldId; this.told.add(id); this.run(async (q) => {
       g.drop(); this.hush(); g.above(id, 1.5, 120); g.world.wakeAll(); g.sound.scene('world'); await q.wait(2.4); await g.story.tell(id + '.back', { flow: q, gap: 0.8 });
-      g.cine = false; g.dress(); g.ui.setPlacard(null); g.ui.toast(g.ui.touch ? 'Pinch. All the way out.' : 'Scroll. All the way out.', false, 9000); await q.until(() => g.worldId !== id || g.stage.to.dist > 165 || !!g.desk, 9); if (g.worldId === id && !g.desk) this.leaving(q);
+      g.cine = false; g.dress(); g.ui.setPlacard(null); g.ui.toast(g.ui.touch ? 'Pinch. All the way out.' : 'Scroll. All the way out.', false, 9000); await q.until(() => g.worldId !== id || g.stage.to.dist > 165 || !!g.desk, 16); if (g.worldId === id && !g.desk) this.leaving(q);
     });
   }
   private leaving(_q?: Flow) { const g = this.g; g.ui.toast(null); g.stage.get(parentOf(g.worldId)); this.hush(); g.sound.scene('out'); this.pull = { rate: 0.05, goal: 0.42, k: 1.1, x: 0, y: 0, z: 0, hug: 0.9 }; }
@@ -175,7 +196,9 @@ export class Director {
   stepIn() {
     const g = this.g, D = g.world.def.dome; if (!D || this.scene || !g.mayEnter(D.world)) return; const from = g.worldId, y = g.world.glass!.position.y; this.run(async (q) => {
       g.stage.get(D.world); this.hush(); g.sound.scene('in'); this.pull = { rate: -0.05, goal: -0.75, k: 1.4, x: D.x, y: y + 1.2, z: D.z, hug: 1.8 }; await q.until(() => g.worldId !== from, 25); if (g.worldId === from) { this.pull = null; this.hush(false); return; }
-      this.pull = null; if (g.worldId === 'void') { g.stage.go({ x: 0, y: 0, z: 0, dist: 62, pitch: WIDE, yaw: 0 }, 0.8); } else g.above(g.worldId, 0.8); await q.wait(1.3); this.hush(false);
+      this.pull = null; /* the light was left on over the empty page */
+      if (g.worldId === 'void' && g.store.once('atelier.way')) { g.cine = false; g.take(1, false); g.cine = true; g.dress(); g.frame(1.1); await q.wait(1.8); this.hush(false); g.frame(0.5); this.greetAtelier(); return; }
+      g.above(g.worldId, 0.8); await q.wait(1.3); this.hush(false);
     });
   }
   /** called at the instant the glass is passed. True if a scene is looking after it. */
@@ -228,13 +251,21 @@ export class Director {
   private stopFall() { const g = this.g, v = g.view; if (v) { v.outer = 0; v.hue = 0; } if (g.worldId === 'void') { g.world.bare(false); g.world.turn = 0; } this.fall = null; this.hue = this.hueNow = 0; }
   private epilogue(first: boolean, q0?: Flow) {
     const g = this.g; void q0; this.run(async (q) => {
-      const st = g.stage; g.S.flags.ended = 1; g.store.flush(); st.white = 1; g.cine = true; g.ui.say(null); g.drop(); g.dress(); g.stage.worlds.forEach((w, k) => { if (k === 'meadow') { w.dispose(); g.stage.worlds.delete(k); } }); g.worldId = 'meadow'; g.ui.world('meadow'); st.enter('meadow'); const w = g.world; w.lifeAll = 1; this.flash = null;
+      const st = g.stage, L = levelById('self'); if (g.desk?.level === L) g.record(L); /* only now: whoever shuts the book while falling finds the page as it was, and can fall again */
+      Object.assign(g.S.flags, { ended: 1, ending: 1 }); g.store.flush(); st.white = 1; g.cine = true; g.ui.say(null); g.drop(); g.dress(); g.stage.worlds.forEach((w, k) => { if (k === 'meadow') { w.dispose(); g.stage.worlds.delete(k); } }); g.worldId = 'meadow'; g.ui.world('meadow'); st.enter('meadow'); const w = g.world; w.lifeAll = 1; this.flash = null;
       const s = w.slots[0]; st.cut({ x: s.x, y: 1.2, z: s.z, dist: 15, pitch: 0.5, yaw: -0.5, roll: 0, aperture: 1.2, fov: 24 }); st.to = { ...st.at }; g.sound.scene('home'); st.go({ x: 0, y: 1, z: 4, dist: 104, pitch: 0.34, yaw: 0.25, aperture: 0.5 }, 6); await q.wait(0.6); for (let i = 40; i >= 0; i--) { st.white = i / 40; await q.wait(0.05); }
-      await q.wait(3.2); await g.story.tell('fin.name', { flow: q, lead: 0.5, gap: 1.4, cls: 's1' }); sheets.word(g, true); g.sound.scene('title'); await q.wait(4.5); await g.story.tell('fin.thanks', { flow: q, cls: 's1' }); await q.wait(2.4); sheets.word(g, false);
+      await q.wait(3.2); await g.story.tell('fin.name', { flow: q, lead: 0.5, gap: 1.4, cls: 'mid' }); sheets.word(g, true); g.sound.scene('title'); await q.wait(4.5); await g.story.tell('fin.thanks', { flow: q, cls: 'mid' }); g.S.flags.ending = 0; g.store.touch(); await q.wait(2.4); sheets.word(g, false);
       const secs = 58; this.orbit = { yaw: 0.02, dist: 0.0012, pitch: 0.42 }; sheets.credits(g, secs); this.allow(() => { this.orbit = null; g.ui.credits(null); this.home(first); }); await q.wait(secs * 0.96); this.onSkip = null; g.ui.credits(null); this.home(first);
     });
   }
-  private home(first: boolean) { this.run(async (q) => { const g = this.g; this.orbit = null; g.above('meadow', 1.6); await q.wait(1.8); this.hush(false); if (first) g.ui.toast('There is a light on, under the glass on the hill.', false, 7000); }); }
+  /** and then it is an ordinary day in the meadow, but for one thing */
+  private home(first: boolean) {
+    this.run(async (q) => {
+      const g = this.g, D = g.world.def.dome!, y = g.world.glass!.position.y; this.orbit = null; g.S.flags.ending = 0; g.store.touch();
+      if (first) { g.stage.go({ x: D.x - 7, y: y * 0.5, z: D.z + 12, dist: innerWidth < innerHeight ? 112 : 84, pitch: 0.36, yaw: -0.32, roll: 0, fov: 24, aperture: 0.4 }, 1.8); await q.wait(3); } else { g.above('meadow', 1.6); await q.wait(1.8); }
+      this.hush(false); if (first) g.ui.toast('There is a light on, under the glass on the hill.', false, 9000);
+    });
+  }
 
   menu() { sheets.menu(this.g); }
   photo(on: boolean) { sheets.photo(this.g, on); }

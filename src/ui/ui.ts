@@ -3,13 +3,14 @@
 
 import { ITEMS, MACHINES, type ItemId } from '../sim/defs.ts';
 import type { TrayCard } from '../game/desk.ts';
+import { footprint, type Plot } from '../model/types.ts';
 import type { Icons } from '../render/icons.ts';
 import { framed, h, icon, jewel, set, svg, type Kid } from './dom.ts';
 
 export interface DialInfo { item: ItemId; want: number; free?: boolean }
 export interface TagInfo {
   id: string; title: string; pct?: string; state?: string; bad?: boolean;
-  io?: { item: ItemId; got: number; want: number; out?: boolean; low?: boolean }[];
+  io?: { item: ItemId; got: number; want: number; out?: boolean; low?: boolean; stuck?: boolean }[]; /** something worth knowing, until it is known */ tip?: string;
   recipes?: { id: string; label: string; on: boolean }[]; acts: { k: string; icon: string; label: string; on?: boolean }[]; tiers?: { list: number[]; on: number };
 }
 export interface LabelInfo { i: number; title: string; folio: string; jewels: [boolean, boolean, boolean] | null; next?: boolean; lock?: boolean }
@@ -18,10 +19,19 @@ export type Handler = (k: string, v?: any, e?: Event) => void;
 
 const f1 = (v: number) => (Math.abs(v - Math.round(v)) < 0.05 ? String(Math.round(v)) : v.toFixed(1));
 export const fmt = f1;
+/** a box as it would be drawn on paper, for telling one from another */
+const COLOURS: Partial<Record<string, string>> = { drill: '#b98432', furnace: '#a5452e', press: '#3f6f9c', mill: '#5d8a4c', lathe: '#7a5a9a', bench: '#c79a3c', crucible: '#3b9a93', tumbler: '#8a6f55', loom: '#a87fd0', box: '#d9a044' };
+function schematic(p: Plot): SVGElement {
+  const S = (x: number, z: number, w: number, h: number, c: string, r = 0.5) => `<rect x="${x - w / 2}" y="${z - h / 2}" width="${w}" height="${h}" rx="${r}" fill="${c}"/>`; let g = `<rect x="-1.1" y="-1.1" width="${p.w + 2.2}" height="${p.h + 2.2}" rx="1.4" fill="#7a4726"/><rect width="${p.w}" height="${p.h}" rx=".5" fill="#efe2c6"/>`;
+  for (const l of p.links) { let d = ''; for (let i = 0; i < l.path.n; i += 3) d += `${i ? 'L' : 'M'}${l.path.x[i].toFixed(1)} ${l.path.z[i].toFixed(1)}`; g += `<path d="${d}L${l.path.x[l.path.n - 1].toFixed(1)} ${l.path.z[l.path.n - 1].toFixed(1)}" fill="none" stroke="#3a3530" stroke-width=".9" stroke-linecap="round" stroke-linejoin="round"/>`; }
+  for (const e of p.ents) { const f = footprint(e); g += e.type === 'junction' ? `<circle cx="${e.x}" cy="${e.z}" r=".8" fill="#b98432"/>` : e.type === 'termIn' || e.type === 'termOut' ? `<circle cx="${e.x}" cy="${e.z}" r="1.15" fill="#d9a044" stroke="#7a4726" stroke-width=".4"/>` : S(e.x, e.z, f.w, f.h, COLOURS[e.type] || '#777'); }
+  return svg(`-1.6 -1.6 ${p.w + 3.2} ${p.h + 3.2}`, g);
+}
 
 export class UI {
   el: HTMLElement; icons: Icons; on: Handler = () => {};
   private left: HTMLElement; private right: HTMLElement; private nm: HTMLElement; private dl: HTMLElement; private foot: HTMLElement; private tray: HTMLElement; private belts: HTMLElement; private sayEl: HTMLElement; private skipEl: HTMLElement; private noteEl: HTMLElement; private toastEl: HTMLElement; private tagEl: HTMLElement; private labEl: HTMLElement; private rateEl: HTMLElement; private wonEl: HTMLElement; private placard: HTMLElement; private titleEl: HTMLElement; private fanEl: HTMLElement; private handEl: HTMLElement; private photoEl: HTMLElement; private credEl: HTMLElement; private btn: Record<string, HTMLButtonElement> = {};
+  private infoEl = h('div.info.num.hide'); private infoKey = ''; private infoT = 0; private list: TrayCard[] = [];
   private dials: { box: HTMLElement; got: HTMLElement; ticks: SVGLineElement[]; lit: number; free: boolean }[] = []; private seen = new Set<string>(); private cardEls = new Map<string, HTMLElement>(); private labs: HTMLElement[] = []; private rates: HTMLElement[] = []; private toastT = 0; private armed: string | null = null; private tagKey = ''; private cardKey = ''; sheetOpen: HTMLElement | null = null; touch = matchMedia('(hover: none)').matches;
 
   constructor(host: HTMLElement, icons: Icons) {
@@ -32,14 +42,14 @@ export class UI {
     this.dl = h('div.dials.num.hide'); this.tray = h('div.tray', { role: 'toolbar', 'aria-label': 'Machines' }); this.belts = h('div.belts.num', { role: 'radiogroup', 'aria-label': 'Belt grade' }); this.foot = h('div.foot.hide', null, this.tray, this.belts);
     this.sayEl = h('div.say', { 'aria-live': 'polite' }); this.skipEl = h('button.skip.hide', { onclick: () => this.on('skip') }, 'Skip'); this.noteEl = h('div.note.hide'); this.toastEl = h('div.toast.hide', { role: 'status' }); this.tagEl = h('div.tag.num.hide'); this.labEl = h('div.hide'); this.rateEl = h('div.num'); this.wonEl = h('div.won.num.hide'); this.placard = h('div.placard.hide'); this.titleEl = h('div.title.hide'); this.fanEl = h('div.fan.num.hide'); this.handEl = h('div.hand.hide', null, icon('hand')); this.photoEl = h('div.photo.hide'); this.credEl = h('div.credits.hide');
     this.labEl.style.cssText = this.rateEl.style.cssText = 'position:absolute;inset:0;pointer-events:none'; this.el = h('div', { id: 'ui' });
-    this.el.append(this.labEl, this.rateEl, this.placard, this.left, this.right, this.dl, this.sayEl, this.foot, this.wonEl, this.tagEl, this.fanEl, this.noteEl, this.toastEl, this.handEl, this.credEl, this.titleEl, this.photoEl, this.skipEl); host.append(this.el);
+    this.el.append(this.labEl, this.rateEl, this.placard, this.left, this.right, this.dl, this.sayEl, this.foot, this.wonEl, this.tagEl, this.fanEl, this.infoEl, this.noteEl, this.toastEl, this.handEl, this.credEl, this.titleEl, this.photoEl, this.skipEl); host.append(this.el);
   }
   world(id: string) { document.documentElement.dataset.world = id; }
   scale(k: number) { document.documentElement.style.setProperty('--k', String(k)); }
   hud(o: { page?: boolean; menu?: boolean; tray?: boolean; labels?: boolean }) {
     this.left.classList.toggle('hide', !o.page && !o.labels); this.dl.classList.toggle('hide', !o.page); this.foot.classList.toggle('hide', !o.tray); this.labEl.classList.toggle('hide', !o.labels); this.right.classList.toggle('hide', !o.menu && !o.page);
     for (const k of ['undo', 'redo', 'wind', 'rates', 'hint']) this.btn[k].style.display = o.page ? '' : 'none'; this.nm.style.display = o.page ? '' : 'none';
-    if (!o.page) { this.tag(null); this.note(null); this.closeFan(); }
+    if (!o.page) { this.tag(null); this.note(null); this.closeFan(); } if (!o.tray) this.info(null);
   }
   btns(o: { undo?: boolean; redo?: boolean; rates?: boolean; wind?: boolean; hint?: boolean; home?: boolean }) { if (o.undo != null) this.btn.undo.disabled = !o.undo; if (o.redo != null) this.btn.redo.disabled = !o.redo; if (o.rates != null) this.btn.rates.classList.toggle('on', o.rates); if (o.wind != null) this.btn.wind.classList.toggle('on', o.wind); if (o.hint != null) this.btn.hint.classList.toggle('on', o.hint); if (o.home != null) this.btn.home.disabled = !o.home; }
 
@@ -65,21 +75,35 @@ export class UI {
     if (d.lit !== lit) { d.ticks.forEach((l, j) => l.classList.toggle('lit', j < lit)); d.box.classList.toggle('shut', d.ticks.length > 0 && lit >= d.ticks.length); d.lit = lit; }
   }
   cards(list: TrayCard[], tiers: number[], tier: number, force = false) {
-    const key = list.map((c) => `${c.key}:${c.left}:${c.count}`).join() + '|' + tiers + tier; if (key === this.cardKey && !force) return; this.cardKey = key; let fresh = 0;
-    this.cardEls.clear(); set(this.tray, list.map((c, i) => {
+    const key = list.map((c) => `${c.key}:${c.left}:${c.count}:${c.unmet}`).join() + '|' + tiers + tier; if (key === this.cardKey && !force) return; this.cardKey = key; let fresh = 0; this.list = list; const met = list.some((c) => this.ribbon(c));
+    this.el.style.setProperty('--rib', met ? '32px' : '0px'); this.cardEls.clear(); set(this.tray, list.map((c, i) => {
       const isNew = !this.seen.has(c.key); this.seen.add(c.key); const off = c.left === 0;
-      const e = h('button.card' + (off ? '.none' : '') + (isNew ? '.new' : ''), { type: 'button', style: isNew ? `animation-delay:${0.08 * fresh++}s` : '', 'aria-label': c.name + (c.note ? ', ' + c.note : ''), 'aria-pressed': this.armed === c.key, onpointerdown: (ev: PointerEvent) => { if (ev.button === 0) this.on('card', c, ev); }, onclick: (ev: MouseEvent) => { if (ev.detail === 0) this.on('cardkey', c, ev); } },
-        h('img', { src: c.self || c.fold ? this.icons.gold() : c.type === 'bench' && c.recipe ? this.icons.machine(c.type, c.recipe) : this.icons.machine(c.type), alt: '', draggable: 'false' }), i < 9 ? h('kbd', null, String(i + 1)) : null, c.left != null && c.left > 0 && !c.fold && !c.self ? h('span.left', null, String(c.left)) : c.count ? h('span.left', null, '×' + c.count) : null, h('b', null, c.name.length > 13 ? c.name.slice(0, 12) + '…' : c.name), c.note ? h('small', null, c.note) : null);
+      const e = h('button.card' + (off ? '.none' : '') + (isNew ? '.new' : ''), { type: 'button', style: isNew ? `animation-delay:${0.08 * fresh++}s` : '', 'aria-label': c.name + (c.note ? ', ' + c.note : ''), 'aria-pressed': this.armed === c.key, onpointerenter: (ev: PointerEvent) => { if (ev.pointerType === 'mouse' && !ev.buttons) this.info(c, 260); }, onpointerleave: (ev: PointerEvent) => { if (ev.pointerType === 'mouse') this.info(null); }, onfocus: (ev: Event) => { if ((ev.target as HTMLElement).matches(':focus-visible')) this.info(c); }, onblur: () => this.info(null), onpointerdown: (ev: PointerEvent) => { if (ev.button === 0) this.on('card', c, ev); }, onclick: (ev: MouseEvent) => { if (ev.detail === 0) this.on('cardkey', c, ev); } },
+        this.ribbon(c), c.design && c.def ? h('span.sch', null, schematic(c.def)) : h('img', { src: c.self || c.fold ? this.icons.gold() : c.type === 'bench' && c.recipe ? this.icons.machine(c.type, c.recipe) : this.icons.machine(c.type), alt: '', draggable: 'false' }), i < 9 ? h('kbd', null, String(i + 1)) : null, c.left != null && c.left > 0 && !c.fold && !c.self ? h('span.left', null, String(c.left)) : c.count ? h('span.left', null, '×' + c.count) : null, h('b', null, c.name.length > 13 ? c.name.slice(0, 12) + '…' : c.name), c.note ? h('small', null, c.note) : null);
       e.classList.toggle('on', this.armed === c.key); this.cardEls.set(c.key, e); return e;
     }));
     this.belts.style.display = tiers.length > 1 ? '' : 'none';
     set(this.belts, tiers.map((t) => h(`button.t${t}` + (t === tier ? '.on' : ''), { type: 'button', role: 'radio', 'aria-checked': t === tier, 'aria-label': `Belt grade ${t}: up to ${[60, 120, 240][t - 1]} a minute`, onclick: () => this.on('tier', t) }, h('i'), String([60, 120, 240][t - 1]))));
     this.lift();
   }
+  private amounts(r: Partial<Record<ItemId, number>>) { return Object.keys(r).map((i) => [h('img', { src: this.icons.item(i as ItemId), alt: ITEMS[i as ItemId].name }), h('span', null, String(r[i as ItemId]))]); }
+  /** over the card of something that has not been used yet: what it does, in as little as possible */
+  private ribbon(c: TrayCard): HTMLElement | null {
+    if (!c.unmet || c.left === 0) return null; const r = c.does?.[0]; if (c.share?.length) return h('span.rib', null, c.share.join(' + ')); return r ? h('span.rib', null, this.amounts(r.in), icon('next'), this.amounts(r.out)) : null;
+  }
+  /** what a machine takes and gives, over its card */
+  info(c: TrayCard | null, wait = 0) {
+    clearTimeout(this.infoT); if (!c) { this.infoEl.classList.add('hide'); this.el.style.setProperty('--info', '0px'); this.infoKey = ''; return; } if (wait) { this.infoT = window.setTimeout(() => this.info(c), wait); return; }
+    const at = this.cardEls.get(c.key)?.getBoundingClientRect(); if (!at) return; const k = c.key + (c.left ?? ''); if (this.infoKey !== k) {
+      this.infoKey = k; const rows = c.type === 'drill' ? [h('div.rc', null, 'Whatever the seam gives.')] : c.share?.length ? [h('div.rc', null, `In at one side. Out again as ${c.share.join(' and ')}.`)] : (c.does || []).map((r) => h('div.rc', null, this.amounts(r.in), icon('next'), this.amounts(r.out), h('em', null, 'a minute')));
+      set(this.infoEl, h('h4', null, c.name, c.note ? h('i', null, c.note) : null), rows, c.blurb && c.type !== 'drill' ? h('p', null, c.type === 'box' && !c.design && !c.share ? 'A small plot of its own. Build in it once, and use it as often as you like.' : c.blurb) : null);
+    }
+    this.infoEl.classList.remove('hide'); const w = this.infoEl.offsetWidth / 2 + 8, x = at.left + at.width / 2; this.infoEl.style.left = Math.max(w, Math.min(innerWidth - w, x)) + 'px'; this.infoEl.style.bottom = innerHeight - at.top + 14 + 'px'; this.el.style.setProperty('--info', this.infoEl.offsetHeight + 12 + 'px');
+  }
   /** the words sit just above the tray, however tall it is */
   lift() { const p = this.photoEl; this.el.style.setProperty('--foot', (p && !p.classList.contains('hide') ? p.offsetHeight : this.foot.offsetHeight) + 'px'); }
   forgetCards() { this.seen.clear(); this.cardKey = ''; }
-  arm(key: string | null) { this.armed = key; for (const [k, e] of this.cardEls) { e.classList.toggle('on', k === key); e.setAttribute('aria-pressed', String(k === key)); } }
+  arm(key: string | null) { this.armed = key; for (const [k, e] of this.cardEls) { e.classList.toggle('on', k === key); e.setAttribute('aria-pressed', String(k === key)); } if (this.touch) this.info(key ? this.list.find((c) => c.key === key) || null : null); }
   point(key: string | null) { for (const [k, e] of this.cardEls) e.classList.toggle('point', k === key); }
   cardAt(key: string) { return this.cardEls.get(key)?.getBoundingClientRect() || null; }
   /** how much of the window the page may use */
@@ -92,7 +116,7 @@ export class UI {
     const key = JSON.stringify(t); if (key !== this.tagKey) {
       this.tagKey = key; set(this.tagEl, h('h4', null, t.title, t.pct ? h('span.pc', null, t.pct) : null), t.state ? h('div.st' + (t.bad ? '.bad' : ''), null, t.state) : null,
         t.recipes?.length ? h('div.recs', null, t.recipes.map((r) => h('button' + (r.on ? '.on' : ''), { type: 'button', onclick: () => this.on('recipe', r.id) }, h('img', { src: this.icons.item(r.id as ItemId), alt: '' }), r.label))) : null,
-        t.io?.length ? h('div.io', null, t.io.map((r) => [h('img', { src: this.icons.item(r.item), alt: '' }), h('div', null, h('span', null, ITEMS[r.item].name), h('div.bar', null, h('i' + (r.low ? '.lo' : ''), { style: `width:${Math.min(100, (r.got / Math.max(1e-6, r.want)) * 100)}%` }))), h('span', null, h('em', null, r.out ? '→ ' : ''), f1(r.got), h('em', null, ' / ' + f1(r.want)))])) : null,
+        t.io?.length ? h('div.io', null, t.io.map((r) => [h('img', { src: this.icons.item(r.item), alt: '' }), h('div', null, h('span', null, ITEMS[r.item].name), h('div.bar', null, h('i' + (r.low ? '.lo' : ''), { style: `width:${Math.min(100, (r.got / Math.max(1e-6, r.want)) * 100)}%` }))), h('span' + (r.stuck ? '.stuck' : ''), null, h('em', null, r.out ? '→ ' : ''), f1(r.got), h('em', null, ' / ' + f1(r.want)))])) : null, t.tip ? h('div.tip2', null, t.tip) : null,
         t.tiers ? h('div.belts', { style: 'box-shadow:none;margin-bottom:8px' }, t.tiers.list.map((n) => h(`button.t${n}` + (n === t.tiers!.on ? '.on' : ''), { type: 'button', style: 'flex:1', onclick: () => this.on('retier', n) }, h('i'), String([60, 120, 240][n - 1])))) : null,
         t.acts.length ? h('div.acts', null, t.acts.map((a) => h('button' + (a.k === 'bin' ? '.del' : ''), { type: 'button', onclick: () => this.on('act', a.k) }, icon(a.icon), a.label))) : null);
     }
@@ -110,6 +134,9 @@ export class UI {
   fan(cards: TrayCard[], x: number, y: number) { this.closeFan(); if (!cards.length) return; set(this.fanEl, cards.map((c, i) => h('button.card', { type: 'button', style: `animation-delay:${i * 0.04}s`, onclick: () => { this.closeFan(); this.on('fan', c); } }, h('img', { src: this.icons.machine(c.type, c.type === 'bench' ? c.recipe : null), alt: '' }), h('b', null, c.name)))); this.fanEl.classList.remove('hide'); const w = cards.length * 41 + 10; this.fanEl.style.left = Math.max(w, Math.min(innerWidth - w, x)) + 'px'; this.fanEl.style.top = Math.max(130, Math.min(innerHeight - 170, y)) + 'px'; }
   closeFan() { this.fanEl.classList.add('hide'); } get fanOpen() { return !this.fanEl.classList.contains('hide'); }
 
+  private portEls: HTMLElement[] = [];
+  /** small writing at the ways in and out of a folded page */
+  ports(list: { x: number; y: number; text: string }[]) { while (this.portEls.length < list.length) { const e = h('div.port'); this.rateEl.append(e); this.portEls.push(e); } this.portEls.forEach((e, i) => { const r = list[i]; e.style.display = r ? '' : 'none'; if (!r) return; if (e.textContent !== r.text) { e.textContent = r.text; e.classList.toggle('in', r.text === 'in'); } e.style.left = r.x + 'px'; e.style.top = r.y + 'px'; }); }
   setRates(list: { x: number; y: number; item?: ItemId | null; text: string; cls?: string }[]) {
     while (this.rates.length < list.length) { const e = h('div.rate'); this.rateEl.append(e); this.rates.push(e); }
     this.rates.forEach((e, i) => { const r = list[i]; if (!r) { e.style.display = 'none'; return; } e.style.display = ''; const k = `${r.item}|${r.text}|${r.cls}`; if (e.dataset.k !== k) { e.dataset.k = k; e.className = 'rate ' + (r.cls || ''); set(e, r.item ? h('img', { src: this.icons.item(r.item), alt: '' }) : null, r.text); } e.style.left = r.x + 'px'; e.style.top = r.y + 'px'; });

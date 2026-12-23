@@ -62,7 +62,7 @@ describe('the hand', () => {
 
 describe('going on', () => {
   test('an answer that is right, but for ever one beat short, is taken all the same', async () => {
-    const g = await sit('everything'), d = g.desk, p = Desk.load(d.level, JSON.parse(readFileSync(new URL('./data/out-of-step.json', import.meta.url), 'utf8')))!; d.fill(p); assert.ok(d.verdict().ok); await wait(g, 60, 15); assert.ok(!g.S.done.everything, 'not at once'); assert.ok(await until(g, () => !!g.S.done.everything, 140));
+    const g = await sit('everything'), d = g.desk, p = Desk.load(d.level, JSON.parse(readFileSync(new URL('./data/out-of-step.json', import.meta.url), 'utf8')))!; d.fill(p); assert.ok(d.verdict().ok); await wait(g, 20, 15); assert.ok(!g.S.done.everything, 'not at once'); assert.ok(await until(g, () => !!g.S.done.everything, 140));
   });
   test('the next page is there, whichever way the last one was left', async () => {
     const g = await sit('between'), h = new Hand(g); g.desk.fill(solved('between').plot); assert.ok(await until(g, () => !!g.S.done.between, 60)); await until(g, () => !g.cine && !g.director.busy, 60); h.key('Escape'); await wait(g, 2); if (g.desk) { h.key('Escape'); await wait(g, 2); }
@@ -81,5 +81,42 @@ describe('going on', () => {
   });
   test('two tabs: the one that has done nothing does not undo the other', async () => {
     const a = game({}), b = game({ keep: true }); a.store.data.done.between = { at: 1, jewels: [true, false, false], best: { machines: 1, belt: 1, ore: 1 }, edits: 1, undos: 0 }; a.store.touch(); a.store.flush(); win.fire('pagehide'); void b; assert.ok(JSON.parse(disk.get('ratio.v2')!).done.between);
+  });
+});
+
+describe('waiting for a page to fill', () => {
+  test('the clock is wound on when there is nothing left to do, and let go of again', async () => {
+    const g = await sit('one-line'); g.desk.fill(solved('one-line').plot); await wait(g, 3); assert.equal(g.speedTo, 1, 'not at once'); assert.ok(await until(g, () => g.speedTo > 1, 30), 'it is wound on'); assert.ok(await until(g, () => !!g.S.done['one-line'], 90)); assert.equal(g.speedTo, 1, 'and the last of it is heard as it is');
+  });
+  test('it is not, on the first two pages, or once somebody has said no, until something changes', async () => {
+    for (const id of ['between', 'three-two']) { const g = await sit(id); g.desk.fill(solved(id).plot); let fast = false; await until(g, () => { fast ||= g.speedTo > 1; return !!g.S.done[id]; }, 90); assert.equal(fast, false, id); }
+    const g = await sit('one-line'); g.desk.fill(solved('one-line').plot); await until(g, () => g.speedTo > 1, 30); g.ask('wind'); assert.equal(g.speedTo, 1); let again = false; await until(g, () => { again ||= g.speedTo > 1; return !!g.S.done['one-line']; }, 90); assert.equal(again, false); assert.ok(g.S.done['one-line']);
+  });
+  test('a page that is finished from inside a box is seen from outside', async () => {
+    const g = await sit('even-breath'); g.desk.fill(solved('even-breath').plot); g.desk.enter(g.desk.root.ents.find((e: any) => e.type === 'box').id); await wait(g, 1); assert.equal(g.desk.path.length, 1);
+    assert.ok(await until(g, () => !!g.S.done['even-breath'], 90)); assert.equal(g.desk?.path.length ?? 0, 0, 'back on the page'); assert.ok(await until(g, () => g.ui.wonOpen, 20), 'and it is said that it is finished');
+  });
+});
+
+describe('the last page, and after it', () => {
+  /** everything on it that can be done without breaking the law */
+  const nearly = async () => { const g = await sit('self'); for (const w of ['meadow', 'highlands', 'sea', 'snow']) g.S.flags['out.' + w] = 1; await new Hand(g).perform([['fold', 'five-three', 'x'], ...LEVELS.at(-1)!.solution.slice(1)]); assert.ok(g.director.missed(g.desk), 'it is close'); return g; };
+  const again = async () => { const g = game({ keep: true }); g.director.cover(); g.ask('begin'); await wait(g, 2); return g; }, offered = (g: any) => g.ui.cards_.some((c: any) => c.self);
+  test('what is offered there is still offered tomorrow', async () => {
+    let g = await nearly(); assert.ok(await until(g, () => g.director.offered, 90)); assert.ok(offered(g)); g.store.flush();
+    g = await again(); assert.equal(g.level?.id, 'self'); assert.ok(offered(g), 'after the book was shut and opened again');
+  });
+  test('and if the book was shut before it could be said, it is said then', async () => {
+    let g = await nearly(); await wait(g, 1); assert.ok(!g.director.offered); g.store.flush(); g = await again(); assert.ok(!offered(g)); assert.ok(await until(g, () => g.director.offered, 90)); assert.ok(offered(g));
+  });
+  test('shutting the book while falling loses nothing: the fall is there again', async () => {
+    let g = await nearly(); g.director.offered = true; g.desk.fill(solved('self').plot); assert.ok(await until(g, () => !!g.director.fall, 60)); g.store.flush(); assert.ok(!g.S.done.self);
+    g = await again(); assert.equal(g.level?.id, 'self'); assert.ok(await until(g, () => !!g.director.fall, 60)); assert.ok(await until(g, () => !!g.S.done.self, 200)); assert.ok(g.ended);
+  });
+  test('shutting it before the last words brings them back, and then there is a light under the glass', async () => {
+    let g = await nearly(); g.director.offered = true; g.desk.fill(solved('self').plot); assert.ok(await until(g, () => !!g.S.flags.ending, 260)); g.store.flush();
+    g = await again(); assert.ok(await until(g, () => log.some((t) => /a word on my cover/.test(t)), 60)); assert.ok(await until(g, () => !g.S.flags.ending && !g.director.busy, 200), 'and then it is over'); assert.equal(g.worldId, 'meadow');
+    const G = g.world.glass.position, p = g.stage.project(G.clone().setY(G.y + 2)); assert.ok(p.x > 0 && p.x < 1280 && p.y > 0 && p.y < 800 && p.z < 1, `the glass is in the picture: ${p.x.toFixed()}, ${p.y.toFixed()}`);
+    new Hand(g).click([p.x, p.y]); assert.ok(await until(g, () => g.worldId === 'void' && !g.director.busy, 60)); assert.equal(g.level?.id, 'atelier', 'it was on over the empty page');
   });
 });

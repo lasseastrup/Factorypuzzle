@@ -348,7 +348,12 @@ export class PlotView {
     const c = g.blue ? [0.35, 0.75, 1.2] : g.ok ? [0.75, 0.95, 1.1] : [1.4, 0.28, 0.2], pulse = 0.75 + 0.25 * Math.sin(this.sim.t * 5);
     const an: Anim = { t: this.sim.t, ph: 0, since: 99, period: 1, run: 0, spin: 0, seed: 0, f: 0, item: g.item, rim: (g.ok ? 0.5 : 1.1) * pulse * a, r: c[0], g: c[1], b: c[2] };
     if (g.blue) { B.veil = 0.5; an.r = an.g = an.b = 1; an.rim = 0; }
-    if (g.type === 'box') B.draw(g.self || g.def?.golden ? 'box.gold' : 'box', m2, c[0], c[1], c[2], 1, 0, an.rim);
+    if (g.type === 'box') {
+      const gold = !!g.self || !!g.def?.golden, k = gold ? GOLDEN : TRAY, d = g.self ? this.plot : g.def; B.draw(gold ? 'box.gold' : 'box', m2, c[0], c[1], c[2], 1, 0, an.rim);
+      /* with what is in it, so that it can be told from any other */
+      if (d && d.w === 21 && d.h === 13) { B.draw(gold ? 'box.goldpage' : 'box.page', local(m3, m2, -10.5 * k.s, k.y, -6.5 * k.s, 0, 0, 0, k.s)); if (d.ents.length) { this.echo++; this.plotAt(d, m3.clone(), k.s, `ghost${g.blue ? '+' : ''}/`, { ppu: o.ppu, quiet: true }, false, g.self ? 22 : 1); this.echo--; } }
+      local(m2, this.G, g.x, 0.02, g.z, 0, (g.rot * Math.PI) / 2, 0);
+    }
     else if (g.type === 'junction') B.draw('fork', m2, c[0], c[1], c[2], 1, 0, an.rim);
     else drawMachine(B, g.type, m2, an);
     B.veil = 1; const f = footprint(e); this.frameRect(g.x, g.z, f.w, f.h, g.blue ? [0.3, 0.8, 1.4] : g.ok ? [0.9, 0.75, 0.4] : [1.6, 0.2, 0.12], 0.9 * a); void o;
@@ -358,6 +363,8 @@ export class PlotView {
     const B = this.shop.batch, l = 0.07, y = 0.03; for (const [X, Z, W, H] of [[x, z - h / 2, w + l, l], [x, z + h / 2, w + l, l], [x - w / 2, z, l, h - l], [x + w / 2, z, l, h - l]]) { local(m1, this.G, X, y, Z, 0, 0, 0, W, 1, H); B.draw('g.quad', m1, c[0], c[1], c[2], a); }
   }
   ringAt(x: number, y: number, z: number, r: number, c: number[], a: number) { local(m1, this.G, x, y, z, 0, 0, 0, r, 1, r); this.shop.batch.draw('g.ring', m1, c[0], c[1], c[2], a); }
+  /** a soft light lying on the page, and past the edge of it */
+  glowStrip(x: number, z: number, hw: number, hh: number, c: number[]) { local(m1, this.G, x, 0.03, z, 0, 0, 0, hw * 2.6, 1, hh * 3.4); this.shop.batch.draw('g.quad', m1, c[0], c[1], c[2], 1, 0, 1); }
   beam(x: number, z: number, w: number, h: number, c: number[], a: number, yaw = 0) { for (const q of [0, Math.PI / 2]) { local(m1, this.G, x, 0.02, z, 0, yaw + q, 0, w, h, w); this.shop.batch.draw('g.beam', m1, c[0], c[1], c[2], a, 1, 1); } }
 
   /** the frame overlays are drawn in */

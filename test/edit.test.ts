@@ -84,6 +84,42 @@ describe('drawing belts', () => {
   });
 });
 
+describe('drawing where there is a belt already', () => {
+  const over = (p: Plot, a: any, b: any, stroke: number[] | undefined, tier = 2, rules = {}) => connect(p, a, b, { tier, stroke, rules, hand: 1 });
+  const d = 'd', f = 'f';
+  test('along it: the same belt, as wide as was chosen', () => {
+    const p = base(), l = p.links.find((x) => x.from === d)!, a = over(p, E(d), E(f), [3, 4.4, 5, 4.8, 7.5, 4.5]); const q = ok(a); assert.ok(a.again);
+    assert.equal(q.links.length, 2); assert.equal(q.ents.filter((e) => e.type === 'junction').length, 0); const m = q.links.find((x) => x.id === l.id)!; assert.equal(m.tier, 2); assert.equal(m.cap, 120); assert.deepEqual(m.way, l.way); sound(q);
+    assert.match(over(p, E(d), E(f), [3, 4.5, 7.5, 4.5], 1).why!, /already there/);
+    /* tapped, and not drawn at all */ const t = ok(over(p, E(d), E(f), undefined)); assert.equal(t.links.length, 2); assert.equal(t.links.find((x) => x.id === l.id)!.tier, 2);
+  });
+  test('by another way: the same belt, going that way, with everything still on it', () => {
+    const p = base(), tr = new Transport(); tr.load(solvePlot(p).flat); for (let i = 0; i < 900; i++) { tr.step(1 / 60); tr.events.length = 0; } const l = p.links.find((x) => x.from === d)!, n = rtOfLink(l).it.length; assert.ok(n);
+    const q = ok(over(p, E(d), E(f), [3, 4.5, 3, 1.5, 7.5, 1.5, 7.5, 4.5], 1)), m = q.links.find((x) => x.id === l.id)!; assert.equal(q.links.length, 2); assert.ok(m.length! > l.length! + 3, `${l.length} → ${m.length}`); assert.equal(rtOfLink(m).it.length, n); assert.ok(rtOfLink(m).it.every((v, i, a) => !i || a[i - 1] - v > 0.41)); sound(q);
+  });
+  test('through a fork: every piece of it that was gone over', () => {
+    let p = ok(place(base(), { type: 'furnace', id: 'g', x: 7.5, z: 7.5 })); p = ok(connect(p, E(d), E('g'), { tier: 1 })); const j = p.ents.find((e) => e.type === 'junction')!, w = p.links.find((l) => l.to === j.id)!, x = p.links.find((l) => l.from === j.id && l.to === f)!, y = p.links.find((l) => l.to === 'g')!;
+    const q = ok(over(p, E(d), E(f), [...w.way, ...x.way.slice(2)])); assert.equal(q.links.length, p.links.length); const T = (id: string) => q.links.find((l) => l.id === id)!.tier; assert.deepEqual([T(w.id), T(x.id), T(y.id)], [2, 2, 1]); sound(q);
+  });
+  test('letting go over the belt one started from does nothing', () => {
+    const p = base(), l = p.links.find((x) => x.from === d)!, at = (x: number) => ({ k: 'link' as const, id: l.id, x, z: 4.5 });
+    for (const [a, b, s] of [[E(d), at(5.5), [3, 4.5, 4.6, 4.7, 5.5, 4.5]], [at(4.6), at(6.2), [4.6, 4.5, 6.2, 4.5]], [at(6.2), at(4.6), [6.2, 4.5, 4.6, 4.5]]] as any) { const t = over(p, a, b, s, 1); assert.equal(t.ok, false); assert.equal(t.why, ''); }
+    assert.equal(ok(over(p, at(4.6), at(6.3), [4.6, 4.5, 6.3, 4.5])).links.find((x) => x.id === l.id)!.tier, 2, 'but going over it with a wider one is wanting it wider');
+  });
+  test('a second arm from a fork is still a second arm', () => {
+    const L = levelById('thirds'), p = replay(openLevel(L), L.solution, 3).plot, j = p.ents.find((e) => e.type === 'junction')!, q = ok(over(p, E(j.id), { k: 'link', id: p.links.find((l) => l.from === j.id && l.to === 'b1')!.id, x: 10, z: 3.5 }, [7, 6, 7, 3.5, 10, 3.5], 1)); assert.equal(q.links.length, p.links.length + 2); sound(q); assert.ok(Math.abs(solvePlot(q).output.b1.sand! - 40) < 1e-3);
+  });
+  test('a way out that is taken is shared', () => {
+    let p = openBox(); p = ok(place(p, { type: 'furnace', id: 'f1', x: 10, z: 4 })); p = ok(place(p, { type: 'furnace', id: 'f2', x: 10, z: 9 })); p = ok(connect(p, E('f1'), E('o1'), { tier: 1 }));
+    p = ok(over(p, E('f2'), E('o1'), [10, 9, 15, 9, 20.5, 6.5], 1)); assert.equal(p.links.filter((l) => l.to === 'o1').length, 1); assert.equal(p.ents.filter((e) => e.type === 'junction').length, 1); sound(p);
+  });
+  test('where a fork only splits in two, it does', () => {
+    const L = levelById('two-one'), p = replay(openLevel(L), L.solution).plot, j = p.ents.find((e) => e.type === 'junction' && p.links.filter((l) => l.from === e.id).length === 2)!; assert.equal(L.maxOut, 2);
+    assert.match(over(p, E(j.id), { k: 'point', x: 8, z: 11 }, [j.x, j.z, 8, 11], 1, { maxOut: 2 }).why!, /splits in two/);
+    let q = openLevel(L); q = ok(connect(q, E('in1'), E('b2'), { tier: 1, stroke: [2, 10, 2, 4, 11, 4, 11, 9.5] })); for (let i = 0; i < 8; i++) { const a = over(q, E('in1'), E('b1'), [2, 10, 2, 5 + i * 0.4, 6.5, 6, 6.5, 11], 1, { maxOut: 2 }); if (a.ok) q = ok(a); } for (const e of q.ents) if (e.type === 'junction') assert.ok(q.links.filter((l) => l.from === e.id).length <= 2);
+  });
+});
+
 describe('placing things', () => {
   test('dropped on a belt, a machine joins the line', () => {
     let p = openLevel(levelById('three-two'));
